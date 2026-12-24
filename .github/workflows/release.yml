@@ -1,0 +1,42 @@
+# Runs when a tag such as v1.2.3 is pushed, see docs/RELEASING.md.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  test:
+    uses: ./.github/workflows/test.yml
+  release:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release # holds the secret, and can ask for the consent of a person
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Build the archive and its description
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" node tools/release.ts build "$RUNNER_TEMP/release"
+      - name: Sign the description, and check everything like a forum does
+        env:
+          RELEASE_KEY: ${{ secrets.RELEASE_KEY }}
+        run: node tools/release.ts sign "$RUNNER_TEMP/release"
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cp install.sh "$RUNNER_TEMP/release/"
+          cd "$RUNNER_TEMP/release"
+          gh release create "$TAG" denofy-*.tar.gz release.json release.json.sig install.sh --verify-tag --title "Denofy ${TAG#v}" --notes-file notes.md

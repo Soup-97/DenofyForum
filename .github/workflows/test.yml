@@ -3,6 +3,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:
 permissions:
   contents: read
 concurrency:
@@ -61,3 +62,14 @@ jobs:
           docker exec forum node src/make-backup.ts
           docker stop forum
           docker run --rm --volumes-from forum denofy sh -c 'node src/restore.ts "$(ls /data/backups | grep manual | head -1)"'
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: shellcheck install.sh uninstall.sh server/denofy tests/server.sh
+      - name: Install, update, go back and remove with a real systemd
+        run: sudo env "PATH=$PATH" sh tests/server.sh
