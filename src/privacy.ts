@@ -10,7 +10,7 @@ export function exportUser(u: Row) {
   const dated = (rows: Row[]) => rows.map((r) => ({ ...r, created_at: iso(r.created_at) }));
   return {
     exported_at: iso(Date.now()),
-    account: { id: u.id, name: u.username, email: u.email, email_confirmed_at: iso(u.email_verified_at), email_notifications: { mentions: !!u.mail_mentions, replies: !!u.mail_replies, messages: !!u.mail_messages, topics: !!u.mail_topics, weekly: !!u.mail_weekly }, invited_by: u.invited_by, title: u.title, location: u.location, bio: u.bio, language: u.language, registered_at: iso(u.created_at), last_seen_at: iso(u.last_seen_at), agreed_to_rules_at: iso(u.rules_at) },
+    account: { id: u.id, name: u.username, email: u.email, email_confirmed_at: iso(u.email_verified_at), email_notifications: { mentions: !!u.mail_mentions, replies: !!u.mail_replies, messages: !!u.mail_messages, topics: !!u.mail_topics, weekly: !!u.mail_weekly }, invited_by: u.invited_by, title: u.title, location: u.location, bio: u.bio, language: u.language, theme: u.skin, registered_at: iso(u.created_at), last_seen_at: iso(u.last_seen_at), agreed_to_rules_at: iso(u.rules_at) },
     posts: dated(db.all("SELECT p.id, t.title topic, p.body, p.created_at FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.user_id = ? ORDER BY p.id", u.id)),
     messages: dated(db.all("SELECT c.title subject, m.html, m.created_at FROM messages m JOIN conversations c ON c.id = m.conversation_id WHERE m.user_id = ? ORDER BY m.id", u.id)),
     drafts: db.all("SELECT key, title, body, updated_at FROM drafts WHERE user_id = ?", u.id).map((d) => ({ ...d, updated_at: iso(d.updated_at) })),
@@ -54,7 +54,7 @@ export async function deleteUser(u: Row, withPosts: boolean) {
   const name = `Deleted member ${u.id}`; // contains spaces, so nobody can register it
   db.tx(() => {
     db.run(
-      `UPDATE users SET username = ?, username_key = ?, email = ?, pass_hash = ?, group_id = 2, title = '', location = '', bio = '',
+      `UPDATE users SET username = ?, username_key = ?, email = ?, pass_hash = ?, group_id = 2, title = '', location = '', bio = '', skin = '',
          avatar_at = NULL, cover_at = NULL, invited_by = NULL, mail_weekly = 0, email_verified_at = NULL, mail_token = NULL, totp_secret = NULL, totp_at = NULL, ban_id = NULL, ban_reason = '', trust_fixed = NULL, held = 0, last_seen_at = 0, deleted_at = ? WHERE id = ?`, name, name.toLowerCase(), `deleted-${u.id}`, hash, Date.now(), u.id);
     for (const table of ["avatars", "sessions", "password_resets", "follows", "topic_reads", "notifications", "email_tokens", "mail_queue", "recovery_codes", "login_challenges", "known_devices", "blocks", "decisions", "drafts", "scheduled", "member_notes", "announcements_seen", "user_groups", "group_requests", "covers", "profile_values", "user_badges", "watches", "bookmarks", "alerts", "push_devices", "invites", "api_keys", "passkeys", "identities", "client_codes", "client_tokens", "client_grants"]) db.run(`DELETE FROM ${table} WHERE user_id = ?`, u.id);
     // Open reports of illegal content still have to be looked at, but no longer say who sent them.

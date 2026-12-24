@@ -256,10 +256,10 @@ test("Extensions: switch and word filter", async () => {
   assert.equal((await anna.post("/admin/extensions/word-filter", { on: "1" })).status, 403);
   assert.equal((await admin.post("/admin/extensions/..%2Fsrc", { on: "1" })).status, 404);
   assert.match((await admin.get("/admin/extensions")).text, /Word filter/);
-  await admin.post("/admin/extensions/word-filter", { on: "1" });
-  await (await import("../src/extension.ts")).loadExtensions(); // equivalent to a restart
-  assert.equal((await anna.get("/admin/word-filter")).status, 403);
-  await admin.post("/admin/word-filter", { words: "Rubbish\nc++" });
+  assert.equal((await admin.post("/admin/extensions/word-filter", { on: "1" })).location, "/admin/extensions/word-filter");
+  assert.equal((await anna.get("/admin/extensions/word-filter")).status, 403);
+  assert.equal((await anna.post("/admin/extensions/word-filter/settings", { "s-words": "x" })).status, 403);
+  await admin.post("/admin/extensions/word-filter/settings", { "s-words": "Rubbish\nc++" });
   await newTopic(admin, open, "What RUBBISH", "Rubbishbin and rubbish and c++");
   assert.equal(db.value("SELECT title FROM topics ORDER BY id DESC LIMIT 1"), "What ＊＊＊＊＊＊＊");
   assert.equal(db.value("SELECT body FROM posts ORDER BY id DESC LIMIT 1"), "Rubbishbin and ＊＊＊＊＊＊＊ and ＊＊＊");

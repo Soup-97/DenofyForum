@@ -133,9 +133,9 @@ async function start(id: string): Promise<string> {
   try {
     if (!ids().includes(id)) throw new Error("The folder or its extension.json is missing.");
     const m = manifest(id);
-    if (m.denofy !== API) throw new Error(`It was made for version ${m.denofy || "?"} of the extension interface, this forum has version ${API}.`);
+    if (m.denofy !== API) throw new Error(tr`It was made for version ${m.denofy || "?"} of the extension interface, this forum has version ${API}.`);
     const missing = m.needs.filter((x) => !running.has(x));
-    if (missing.length) throw new Error(`It needs these extensions first: ${missing.join(", ")}.`);
+    if (missing.length) throw new Error(tr`It needs these extensions first: ${missing.join(", ")}.`);
     running.set(id, r);
     const code = await inTime(import(pathToFileURL(join(dir(id), "index.ts")).href));
     await inTime(Promise.resolve(code.default.setup(apiFor(id, r))));
@@ -177,7 +177,7 @@ export function listExtensions(): Info[] {
     catch (e) { return { name: id, description: "", version: "", author: "", homepage: "", denofy: 0, needs: [], ...state, error: `extension.json: ${(e as Error).message}` }; }
   });
 }
-function remember(id: string, on: boolean) { saveSettings({ extensions: JSON.stringify([...enabledIds().filter((x) => x !== id), ...(on ? [id] : [])]) }); }
+export function remember(id: string, on: boolean) { saveSettings({ extensions: JSON.stringify([...enabledIds().filter((x) => x !== id), ...(on ? [id] : [])]) }); }
 export const exists = (id: string) => ids().includes(id);
 
 let queue: Promise<unknown> = Promise.resolve();

@@ -1,0 +1,7 @@
+{
+  "denofy": 1,
+  "name": "Info box",
+  "description": "A box with your own text on the first page, for example opening hours or links.",
+  "version": "1.0.0",
+  "author": "Denofy"
+}

@@ -16,6 +16,11 @@ Run `npm run denofy` without a command for the list. Most commands work while th
 | `backup` | Make a backup now |
 | `rebuild [counters\|search\|posts]` | Calculate stored values again |
 | `language <code> [name]` | Create or update a translation, see [TRANSLATING.md](TRANSLATING.md) |
+| `extensions` | List all extensions |
+| `extension <folder> on\|off` | Switch an extension on or off with the next start |
+| `extension:new <folder>` | Create an extension, see [EXTENSIONS.md](EXTENSIONS.md) |
+| `theme [name]` | List all themes, or choose one |
+| `theme:new <folder>` | Copy the theme in use, see [THEMES.md](THEMES.md) |
 | `keys` | List API keys |
 | `import …` | See [IMPORT.md](IMPORT.md) |
 

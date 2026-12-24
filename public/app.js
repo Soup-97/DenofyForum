@@ -360,7 +360,7 @@ for (const box of $$("[data-asset]")) {
         canvas.getContext("2d").drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 512, 512);
         body = await new Promise((ok) => canvas.toBlob(ok, "image/png"));
       }
-      const r = await fetch(`/admin/style/${box.dataset.asset}`, { method: "POST", body, headers: { Accept: "application/json" } });
+      const r = await fetch(box.dataset.to ?? `/admin/style/${box.dataset.asset}`, { method: "POST", body, headers: { Accept: "application/json" } });
       if (!r.ok) throw new Error((await r.json()).error);
       location.reload();
     } catch (e) { status.textContent = e.message || tr("This image can't be used."); }
@@ -389,9 +389,10 @@ if ("user" in document.body.dataset) {
       if (!r.ok || r.redirected) return;
       const s = await r.json();
       for (const [key, name] of [["notices", "Notifications"], ["messages", "Messages"]]) {
-        const el = document.querySelector(`[data-count=${key}]`);
-        el.textContent = s[key]; el.hidden = !s[key];
-        el.parentElement.setAttribute("aria-label", `${name}, ${s[key]} unread`);
+        for (const el of $$(`[data-count=${key}]`)) {
+          el.textContent = s[key]; el.hidden = !s[key];
+          if (el.closest(".me")) el.parentElement.setAttribute("aria-label", `${name}, ${s[key]} unread`);
+        }
       }
       if (live && last) {
         live.hidden = !s.fresh;

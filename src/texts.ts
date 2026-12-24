@@ -56,13 +56,13 @@ export function literals(src: string): Found[] {
 /** Written with capitals, but nothing to translate. */
 const NAMES = new Set("NULL Ed25519 HEAD OPTIONS JWT RSA EC OKP Person Comment Quote ListItem BreadcrumbList InteractionCounter DiscussionForumPosting WebSite Edge Opera Firefox Chrome Safari Android Windows Mac ChromeOS Linux Discord Retry-After User-Agent Referrer-Policy WWW-Authenticate".split(" "));
 /** Not part of the interface, or English on purpose: the command line, the description of the API, imports. */
-const SKIP = /^(cli|agents|backup-files|errors|extension|fetch|hooks|images|push|oidc|seed|make-backup|restore|reset-2fa|migrations|main|texts|i18n|html|smtp|markdown|highlight|db|config|files|links|mail|live|totp|old-passwords)\.ts$|^import\/|^routes\/api\.ts$/;
+const SKIP = /^(cli|agents|backup-files|errors|fetch|hooks|images|push|oidc|seed|make-backup|restore|reset-2fa|migrations|main|texts|i18n|html|smtp|markdown|highlight|db|config|files|links|mail|live|totp|old-passwords)\.ts$|^import\/|^routes\/api\.ts$/;
 /** Texts that are put together from parts or live in the database from the start. */
 const MORE = ["Guests", "Moderators", "Administrators", "Off topic or repeated posts", "Advertising", "Insults or harassment", "First words", "Wrote a first post", "Conversation starter", "Started 10 topics",
   "Problem solver", "Wrote a reply that solved a topic", "Expert", "Solved 25 topics", "Appreciated", "Received 50 reactions", "One year", "A member for a year",
   ...["pinned", "unpinned", "locked", "unlocked", "removed", "restored", "moved", "slow mode changed", "labelled"].map((x) => `Topic ${x}`), ...["pinned", "unpinned", "locked", "unlocked", "removed", "restored", "moved", "slow mode changed"].map((x) => `Topic ${x}.`),
   "Group joined", "Group left", "Group request declined", "Badge given", "Badge taken away", "Maintenance mode turned on", "Maintenance mode turned off", "Login service turned on", "Login service turned off", "Member banned", "removed", "kept", "Post restored."];
-const isText = (s: string) => !NAMES.has(s) && !/^[A-Z][a-z]+-[A-Z]|^[A-Z]+\d*$|^M\d+[ .]|^[A-Z]{2}\d*$|^FROM |^Authorization,|^Denofy|robots|^OR |^Disallow|^User-agent/.test(s) && /^[A-Z“][^/<>=_]*\p{L}/u.test(s) && !/^(SELECT|INSERT|UPDATE|DELETE|WITH|GET|POST|PRAGMA|ORDER|AND|JOIN|EXISTS|Content-|Cache-|X-|Bearer|Set-Cookie|Mozilla)/.test(s);
+const isText = (s: string) => !NAMES.has(s) && !/^[A-Z][a-z]+-[A-Z]|^[A-Z]+\d*$|^M\d+[ .]|^[A-Z]{2}\d*$|^FROM |^Authorization,|^Denofy|robots|^OR |^Disallow|^User-agent/.test(s) && /^[A-Z“][^/<>=_]*\p{L}/u.test(s) && !/serif$/.test(s) && !/^(SELECT|INSERT|UPDATE|DELETE|WITH|GET|POST|PRAGMA|ORDER|AND|JOIN|EXISTS|Content-|Cache-|X-|Bearer|Set-Cookie|Mozilla)/.test(s);
 
 /** All English texts of the interface, with the file they were first seen in. Words that depend on a number are in `counted`. */
 export function allTexts(): { texts: Map<string, string>; counted: Map<string, string> } {
@@ -80,6 +80,8 @@ export function allTexts(): { texts: Map<string, string>; counted: Map<string, s
     }
     for (const m of src.matchAll(/\b(?:plural|counted)\((?:[^()"]|\([^()]*\)|"[^"]*"(?=\)))*?, "([^"]*)", "([^"]*)"\)/g)) counted.set(m[2], m[1]);
   }
+  const folder = fileURLToPath(new URL("../themes/", import.meta.url));
+  for (const id of readdirSync(folder)) { const t = JSON.parse(readFileSync(`${folder}${id}/theme.json`, "utf8")); for (const x of [t.name, t.description]) if (!texts.has(x)) texts.set(x, `themes/${id}`); }
   for (const t of MORE) if (!texts.has(t)) texts.set(t, "src/texts.ts");
   for (const t of scriptTexts) if (!texts.has(t)) texts.set(t, "public/app.js");
   return { texts, counted };

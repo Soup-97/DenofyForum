@@ -75,7 +75,7 @@ const refused = (s: ReturnType<typeof settings>) => [...(s.blockAi === "1" ? AI_
 
 /** Returns an answer if the request shall not reach the forum. */
 export function guard(c: Ctx): Res | undefined {
-  if (ALWAYS.has(c.path) || c.path.startsWith("/asset/")) return undefined;
+  if (ALWAYS.has(c.path) || c.path.startsWith("/asset/") || c.path.startsWith("/ext/")) return undefined;
   const s = settings();
   if (!c.user) {
     const agent = String(c.req.headers["user-agent"] ?? "").toLowerCase();

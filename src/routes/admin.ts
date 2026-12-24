@@ -12,9 +12,8 @@ import { fmt, shortDate, url } from "../util.ts";
 import { field, layout, pager, problem, select, userLink } from "../views/layout.ts";
 import { labels, logAction } from "../forum.ts";
 import { labelTag } from "../views/layout.ts";
-import { listExtensions, setEnabled } from "../extension.ts";
 
-const TABS = [["/admin", "General"], ["/admin/style", "Style"], ["/admin/forums", "Forums"], ["/admin/members", "Members"], ["/admin/groups", "Groups"], ["/admin/labels", "Labels"], ["/admin/fields", "Profile fields"], ["/admin/badges", "Badges"], ["/admin/warnings", "Warnings"], ["/admin/rules", "Rules"], ["/admin/announcements", "Announcements"], ["/admin/pages", "Pages"], ["/admin/logins", "Logins"], ["/admin/webhooks", "Webhooks"], ["/admin/extensions", "Extensions"], ["/admin/system", "System"]];
+const TABS = [["/admin", "General"], ["/admin/themes", "Themes"], ["/admin/style", "Style"], ["/admin/forums", "Forums"], ["/admin/members", "Members"], ["/admin/groups", "Groups"], ["/admin/labels", "Labels"], ["/admin/fields", "Profile fields"], ["/admin/badges", "Badges"], ["/admin/warnings", "Warnings"], ["/admin/rules", "Rules"], ["/admin/announcements", "Announcements"], ["/admin/pages", "Pages"], ["/admin/logins", "Logins"], ["/admin/webhooks", "Webhooks"], ["/admin/extensions", "Extensions"], ["/admin/system", "System"]];
 export function adminPage(c: Ctx, title: string, body: Raw) {
   return layout(c, { title: tr`Admin: ${tr(title)}`, body: html`<h1>Admin</h1><nav class="tabs" aria-label="Admin sections">${TABS.map(([h, l]) =>
     html`<a href="${h}"${(h === "/admin" ? c.path === h : c.path.startsWith(h)) && raw(' aria-current="page"')}>${tr(l)}</a>`)}</nav>${body}` });
@@ -114,6 +113,7 @@ function nodeForm(c: Ctx, n: Row, error = ""): Raw {
       ${field({ label: tr("Title"), name: "title", value: n.title, attrs: 'required maxlength="80"' })}
       ${isForum && html`${field({ label: tr("Description"), name: "description", value: n.description, attrs: 'maxlength="200"' })}${area(tr("Hint for new topics"), "hint", n.hint, tr("Shown above the form, for example what to include."))}${area(tr("Questions for new topics"), "questions", n.questions, tr("One per line, eight at most. Put a * at the end if an answer is required, for example: Which device? *"))}${select(tr("Located in"), "parent", parents, n.parent_id ?? "")}`}
       ${isForum && html`<label class="check"><input type="checkbox" name="voting"${n.voting && raw(" checked")}> Members can vote for topics here, for example for ideas</label>`}
+      ${isForum && field({ label: tr("Emoji"), name: "icon", value: n.icon, hint: tr("Shown in front of the forum. Without one, it is the first letter."), attrs: 'maxlength="20" autocomplete="off"' })}
       ${field({ label: tr("Order"), name: "position", type: "number", value: n.position ?? 0, hint: tr("Smaller numbers come first.") })}
       ${isForum && html`<fieldset><legend>Permissions</legend><div class="scroll"><table class="rights"><thead><tr><th>Group</th>${RIGHTS.map(([, l]) => html`<th>${tr(l)}</th>`)}</tr></thead><tbody>
         ${groups.map((g) => {
@@ -134,7 +134,7 @@ async function saveNode(c: Ctx, old?: Row) {
   const f = await c.form();
   const type = old?.type ?? (f.str("type") === "category" ? "category" : "forum");
   const parentId = type === "forum" ? f.int("parent") || null : null;
-  const v: Row = { ...old, type, title: f.str("title", 80), description: f.str("description"), hint: f.text("hint").slice(0, 1000), questions: f.text("questions").split("\n").map((q) => q.trim().slice(0, 150)).filter((q) => q && q !== "*").slice(0, 8).join("\n"), parent_id: parentId, position: f.int("position"), voting: f.has("voting") ? 1 : 0 };
+  const v: Row = { ...old, type, title: f.str("title", 80), description: f.str("description"), hint: f.text("hint").slice(0, 1000), questions: f.text("questions").split("\n").map((q) => q.trim().slice(0, 150)).filter((q) => q && q !== "*").slice(0, 8).join("\n"), parent_id: parentId, position: f.int("position"), voting: f.has("voting") ? 1 : 0, icon: [...new Intl.Segmenter().segment(f.str("icon", 40))][0]?.segment ?? "" };
   if (!v.title) return c.html(nodeForm(c, v, "Enter a title."), 422);
   // At most category > forum > subforum, and never inside itself.
   for (let p = parentId ? c.access.nodes.get(parentId) : undefined, depth = 0; p; p = c.access.nodes.get(p.parent_id), depth++) {
@@ -143,8 +143,8 @@ async function saveNode(c: Ctx, old?: Row) {
   if (parentId && !c.access.nodes.has(parentId)) return c.html(nodeForm(c, v, "The parent forum doesn't exist."), 422);
   const id = db.tx(() => {
     let nodeId = old?.id;
-    if (nodeId) db.run("UPDATE nodes SET title = ?, description = ?, hint = ?, questions = ?, parent_id = ?, position = ?, voting = ? WHERE id = ?", v.title, v.description, v.hint, v.questions, parentId, v.position, v.voting, nodeId);
-    else nodeId = db.run("INSERT INTO nodes (type, title, description, hint, questions, parent_id, position, voting) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", type, v.title, v.description, v.hint, v.questions, parentId, v.position, v.voting).id;
+    if (nodeId) db.run("UPDATE nodes SET title = ?, description = ?, hint = ?, questions = ?, parent_id = ?, position = ?, voting = ?, icon = ? WHERE id = ?", v.title, v.description, v.hint, v.questions, parentId, v.position, v.voting, v.icon, nodeId);
+    else nodeId = db.run("INSERT INTO nodes (type, title, description, hint, questions, parent_id, position, voting, icon) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", type, v.title, v.description, v.hint, v.questions, parentId, v.position, v.voting, v.icon).id;
     if (type === "forum") {
       for (const g of db.all("SELECT id FROM groups WHERE is_admin = 0")) {
         const on = (r: Right) => (f.has(`r-${g.id}-${r}`) && (g.id !== GUEST || r === "view") ? 1 : 0);
@@ -279,23 +279,4 @@ post("/admin/labels/:id/delete", (c) => {
   db.run("DELETE FROM labels WHERE id = ?", c.id);
   db.run("DELETE FROM watches WHERE kind = 'label' AND ref = ?", c.id);
   return c.redirect("/admin/labels", "Label deleted.");
-});
-
-/* ---------- Extensions ---------- */
-
-get("/admin/extensions", async (c) => {
-  c.needAdmin();
-  const list = await listExtensions();
-  return c.html(adminPage(c, tr("Extensions"), html`<p>Extensions live in the <code>extensions</code> folder and have full access to the server. Only enable code from a source you trust.</p>
-    <h2 class="sr">Installed</h2>${list.length ? html`<ul class="hits panel">${list.map((x) => html`<li><h3>${tr(x.name)}</h3><p>${tr(x.description)}</p>${x.error && html`<p class="note bad">${x.error}</p>`}
-      ${x.enabled !== x.running && !x.error && html`<p class="hint">${x.enabled ? tr("Will be active after the next server restart.") : tr("Will be turned off after the next server restart.")}</p>`}
-      <form method="post" action="/admin/extensions/${x.id}" class="row"><button class="btn quiet small" name="on" value="${x.enabled ? 0 : 1}">${x.enabled ? tr("Disable") : tr("Enable")}</button>${x.running && x.settingsPath && html`<a href="${x.settingsPath}">Settings</a>`}</form></li>`)}</ul>`
-    : html`<p class="empty panel">No extensions found.</p>`}`));
-});
-post("/admin/extensions/:name", async (c) => {
-  const me = c.needAdmin();
-  const on = (await c.form()).str("on") === "1";
-  if (!setEnabled(c.params.name, on)) throw notFound();
-  logAction(me.id, on ? "Extension enabled" : "Extension disabled", c.params.name, "/admin/extensions");
-  return c.redirect("/admin/extensions", "Saved. Restart the server for the change to take effect.");
 });

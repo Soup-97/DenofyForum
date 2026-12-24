@@ -1,7 +1,9 @@
-/** The look chosen by the administrators: colours, fonts, corners, logo and own CSS. */
+/** The look: a theme, changed by what the administrators chose: colours, fonts, corners, logo and own CSS. */
 import { createHash } from "node:crypto";
+import { config } from "./config.ts";
 import { db } from "./db.ts";
 import { ACCENTS, settings, type Settings } from "./settings.ts";
+import { COLORS, DEFAULT_THEME, theme, type Colors, type Theme } from "./themes.ts";
 
 /* ---------- Colours that stay readable ---------- */
 
@@ -21,13 +23,15 @@ function until(c: Rgb, goal: Rgb, passes: (hex: string) => boolean): string {
   for (let step = 0; step < 60 && !passes(text(c)); step++) c = mix(c, goal, 0.94);
   return text(c);
 }
-const BLACK: Rgb = [0, 0, 0], WHITE: Rgb = [255, 255, 255], PANEL = "#1a1f1e", BACK = "#eef1f0";
-const washOf = (hex: string, dark: boolean) => text(mix(parse(hex), dark ? parse(PANEL) : WHITE, dark ? 0.16 : 0.12));
+const BLACK: Rgb = [0, 0, 0], WHITE: Rgb = [255, 255, 255];
+const LIGHT = { bg: "#f4f6f5", panel: "#ffffff" }, DARK = { bg: "#101413", panel: "#181d1c" };
 
-/** Any two colours become a set that can be read in light and dark. */
-export function palette(bar: string, accent: string) {
-  const day = until(parse(accent), BLACK, (h) => contrast(h, washOf(h, false)) >= 4.7 && contrast(h, BACK) >= 4.7);
-  const night = until(parse(accent), WHITE, (h) => contrast(h, washOf(h, true)) >= 4.7 && contrast(h, PANEL) >= 7);
+/** Any two colours become a set that can be read in light and dark on the panels of the theme. */
+export function palette(bar: string, accent: string, t?: Pick<Theme, "light" | "dark">) {
+  const on = { light: { ...LIGHT, ...t?.light }, dark: { ...DARK, ...t?.dark } };
+  const washOf = (hex: string, dark: boolean) => text(mix(parse(hex), parse(dark ? on.dark.panel : on.light.panel), dark ? 0.16 : 0.12));
+  const day = until(parse(accent), BLACK, (h) => contrast(h, "#ffffff") >= 4.7 && contrast(h, washOf(h, false)) >= 4.7 && contrast(h, on.light.bg) >= 4.7);
+  const night = until(parse(accent), WHITE, (h) => contrast(h, washOf(h, true)) >= 4.7 && contrast(h, on.dark.panel) >= 7);
   return { bar: until(parse(bar), BLACK, (h) => contrast(h, "#ffffff") >= 7), day, night, washDay: washOf(day, false), washNight: washOf(night, true) };
 }
 
@@ -35,7 +39,8 @@ export function palette(bar: string, accent: string) {
 
 /** Fonts that devices bring along, so nothing has to be loaded from anywhere. */
 export const FONTS: Record<string, [label: string, stack: string]> = {
-  "": ["Standard", ""],
+  "": ["As the theme has it", ""],
+  standard: ["Standard", '"Avenir Next", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif'],
   system: ["The device's own", "system-ui, sans-serif"],
   classic: ["Classic", 'Helvetica, Arial, "Liberation Sans", sans-serif'],
   wide: ["Wide", 'Verdana, "DejaVu Sans", sans-serif'],
@@ -43,7 +48,7 @@ export const FONTS: Record<string, [label: string, stack: string]> = {
   round: ["Round", 'ui-rounded, "SF Pro Rounded", Quicksand, "Arial Rounded MT Bold", Calibri, sans-serif'],
   own: ["Your own, uploaded below", '"Forum font", system-ui, sans-serif'],
 };
-export const CORNERS: Record<string, string> = { "0": "Square", "4": "Slightly round", "8": "Round", "16": "Very round" };
+export const CORNERS: Record<string, string> = { "": "As the theme has them", "0": "Square", "4": "Slightly round", "8": "Round", "12": "Rounder", "16": "Very round" };
 
 /* ---------- Logo, icon and font file ---------- */
 
@@ -68,31 +73,75 @@ export function asset(name: string): string {
 
 /* ---------- The style sheet ---------- */
 
-/** Added by extensions, before the administrators' own CSS. */
-export const extensionStyles: string[] = [];
+export type Look = Pick<Settings, "accent" | "colorBar" | "colorAccent" | "font" | "fontHeads" | "corners" | "header">;
+/** Bar and accent of the choices offered. */
+const SEEDS: Record<string, [bar: string, accent: string]> = { green: ["#174a38", "#17634a"], blue: ["#1d3a66", "#23539c"], red: ["#6b1f33", "#8f2743"], slate: ["#2c3440", "#3a4a60"], violet: ["#3d2a6b", "#6442b8"], orange: ["#6e3210", "#a8480c"] };
+const paletteFor = (s: Look, t: Theme) => {
+  const seed = s.accent === "own" ? [isColor(s.colorBar) ? s.colorBar : "#174a38", isColor(s.colorAccent) ? s.colorAccent : "#17634a"] : SEEDS[s.accent];
+  return seed && palette(seed[0], seed[1], t);
+};
+const headerOf = (s: Look, t: Theme) => s.header === "color" || s.header === "plain" ? s.header : t.header;
 
-export type Look = Pick<Settings, "accent" | "colorBar" | "colorAccent" | "font" | "fontHeads" | "corners">;
-/** Only settings that differ from the standard produce CSS. */
-export function lookCss(s: Look): string {
+/** The theme as CSS. */
+export function themeCss(t: Theme): string {
   let css = "";
-  if (s.accent === "own") {
-    const p = palette(isColor(s.colorBar) ? s.colorBar : "#174a38", isColor(s.colorAccent) ? s.colorAccent : "#17634a");
-    css += `:root[data-accent] { --bar: ${p.bar}; --accent: light-dark(${p.day}, ${p.night}); --btn: light-dark(${p.day}, ${p.night}); --wash: light-dark(${p.washDay}, ${p.washNight}); }\n`;
-  }
-  const font = asset("font");
+  const pair = (n: keyof Colors) => { const a = t.light[n] ?? t.dark[n], b = t.dark[n] ?? a; return a === b ? a : `light-dark(${a}, ${b})`; };
+  const colors = COLORS.filter((n) => t.light[n] || t.dark[n]).map((n) => `--${n}: ${pair(n)};`);
+  if (colors.length) css += `:root { ${colors.join(" ")} }\n`;
+  if (t.scheme !== "both") css += `:root:root { color-scheme: ${t.scheme}; }\n`;
+  return css + t.css;
+}
+/** What the administrators changed about a theme. */
+export function lookCss(s: Look, t: Theme): string {
+  let css = "";
+  const p = paletteFor(s, t);
+  if (p) css += `:root:root { --bar: ${p.bar}; --accent: light-dark(${p.day}, ${p.night}); --btn: light-dark(${p.day}, ${p.night}); --btnink: light-dark(#ffffff, #0d1a15); --wash: light-dark(${p.washDay}, ${p.washNight}); }\n`;
+  if (headerOf(s, t) === "color") css += `:root:root { --top: var(--bar); --topink: #fff; }\n`;
+  const font = asset("font"), body = FONTS[s.font || t.font]?.[1], heads = FONTS[s.fontHeads || t.fontHeads]?.[1];
   if (font && (s.font === "own" || s.fontHeads === "own")) css += `@font-face { font-family: "Forum font"; src: url("${font}") format("woff2"); font-weight: 100 900; font-display: swap; }\n`;
-  if (FONTS[s.font]?.[1]) css += `:root { --font: ${FONTS[s.font][1]}; }\n`;
-  if (FONTS[s.fontHeads]?.[1]) css += `h1, h2, h3, .brand { font-family: ${FONTS[s.fontHeads][1]}; }\n`;
-  if (s.corners !== "8" && Object.hasOwn(CORNERS, s.corners)) css += `:root { --radius: ${Number(s.corners)}px; }\n`;
+  if (body) css += `:root:root { --font: ${body}; }\n`;
+  if (heads) css += `:root:root { --heads: ${heads}; }\n`;
+  const corners = Object.hasOwn(CORNERS, s.corners) && s.corners !== "" ? Number(s.corners) : t.corners;
+  if (corners !== 12) css += `:root:root { --radius: ${corners}px; }\n`;
   return css;
 }
 /** Without `own`, the administrators' CSS is left out, so that they can repair it. */
-export const styleSheet = (own = true): string => { const s = settings(); return [lookCss(s), ...extensionStyles, own ? s.css : ""].filter(Boolean).join("\n"); };
-export function styleLink(own = true): string {
-  const css = styleSheet(own);
-  return css && `/style.css?${own ? "" : "plain=1&"}v=${createHash("sha256").update(css).digest("base64url").slice(0, 10)}`;
+export function styleSheet(id = settings().theme, own = true): string {
+  if (config.safeMode) return "";
+  const s = settings(), t = theme(id);
+  return [themeCss(t), lookCss(s, t), own ? s.css : ""].filter(Boolean).join("\n");
 }
-const BARS: Record<string, string> = { green: "#174a38", blue: "#1d3a66", red: "#6b1f33", slate: "#2c3440" };
+const versions = new Map<string, string>();
+export function styleLink(id: string, own = true): string {
+  const css = styleSheet(id, own);
+  if (!css) return "";
+  let v = versions.get(css);
+  if (!v) { if (versions.size > 50) versions.clear(); versions.set(css, v = createHash("sha256").update(css).digest("base64url").slice(0, 10)); }
+  return `/style.css?theme=${id}${own ? "" : "&plain=1"}&v=${v}`;
+}
 /** Colour of the header, for the frame around the app on phones. */
-export const barColor = (s = settings()) => s.accent === "own" && isColor(s.colorBar) ? palette(s.colorBar, "#17634a").bar : BARS[s.accent] ?? BARS.green;
-export const accents = () => ({ ...ACCENTS, own: "Your own" });
+export function barColor(id = settings().theme) {
+  const s = settings(), t = theme(id);
+  return headerOf(s, t) === "color" ? paletteFor(s, t)?.bar ?? t.light.bar ?? t.dark.bar ?? "#174a38" : t.scheme === "dark" ? t.dark.panel ?? DARK.panel : t.light.panel ?? LIGHT.panel;
+}
+/** Text on this theme that is hard to read. For whoever makes or uploads one. */
+export function weakSpots(t: Theme): string[] {
+  const pairs: [keyof Colors, keyof Colors][] = [["ink", "bg"], ["ink", "panel"], ["ink", "sunk"], ["ink", "wash"], ["soft", "bg"], ["soft", "panel"], ["soft", "sunk"], ["accent", "bg"], ["accent", "panel"], ["accent", "wash"], ["btnink", "btn"], ["tally", "panel"], ["bad", "panel"], ["bad", "badwash"]];
+  const out: string[] = [], base = theme(DEFAULT_THEME);
+  for (const scheme of ["light", "dark"] as const) {
+    if (t.scheme !== "both" && t.scheme !== scheme) continue;
+    const c = { ...base[scheme], ...t[scheme] };
+    for (const [a, b] of pairs) if (c[a] && c[b] && contrast(c[a], c[b]) < 4.5) out.push(`${a} / ${b} (${scheme}) ${contrast(c[a], c[b]).toFixed(1)}`);
+  }
+  return out;
+}
+export const accents = () => ({ "": "As the theme has them", ...ACCENTS, own: "Your own" });
+
+/** The theme in use together with everything that was changed about it, as a theme of its own. */
+export function lookAsTheme(): Theme {
+  const s = settings(), t = theme(s.theme), p = paletteFor(s, t);
+  const corners = s.corners !== "" && Object.hasOwn(CORNERS, s.corners) ? Number(s.corners) : t.corners, own = (chosen: string, other: string) => chosen && chosen !== "own" ? chosen : other;
+  return { ...t, name: s.name.slice(0, 40), description: "", author: "", version: "", header: headerOf(s, t), corners, font: own(s.font, t.font), fontHeads: own(s.fontHeads, t.fontHeads),
+    light: { ...t.light, ...(p ? { bar: p.bar, accent: p.day, btn: p.day, btnink: "#ffffff", wash: p.washDay } : {}) }, dark: { ...t.dark, ...(p ? { bar: p.bar, accent: p.night, btn: p.night, btnink: "#0d1a15", wash: p.washNight } : {}) },
+    css: [t.css, s.css].filter(Boolean).join("\n") };
+}

@@ -26,7 +26,7 @@ const uid = (n: string) => db.value("SELECT id FROM users WHERE username = ?", n
 
 /** A made-up language in which every translated text stands between ⟦ and ⟧. Whatever is outside was forgotten. */
 const { texts, counted } = allTexts();
-for (const t of ["Word filter", "Replaces unwanted words in titles, posts and messages with asterisks."]) texts.set(t, "extension");
+for (const x of (await import("../src/extension.ts")).listExtensions()) for (const t of [x.name, x.description, x.author]) texts.set(t, "extension");
 const wrap = (t: string) => `⟦${t.replace(/\{\d+\}/g, "⟧$&⟦")}⟧`;
 I.languages.set("xx", { code: "xx", name: "zz", words: Object.fromEntries([...texts.keys(), ...counted.keys(), ...counted.values()].map((t) => [t, wrap(t)])) });
 
@@ -62,7 +62,7 @@ test("Browsers say which language they want", () => {
 const forgotten = (page: string): string[] => {
   const attributes = [...page.matchAll(/\s(?:aria-label|title|placeholder|alt|data-confirm)="([^"]*)"/g)].map((m) => m[1]);
   const body = page.replace(/<(script|style|svg|pre|code|time|textarea)\b[\s\S]*?<\/\1>/g, " ").replace(/<[^>]*\blang="[^"]*"[^>]*>[^<]*/g, " ").replace(/<\/?(?:a|b|strong|em|i|br|q|mark|abbr)\b[^>]*>/g, "").replace(/<[^>]+>/g, "\n");
-  return [...body.split("\n"), ...attributes].map((t) => t.replace(/⟦[^⟦⟧]*⟧/g, " ").replace(/&#?\w+;/g, " ").replace(/\S*zz\S*|English|Deutsch|\byy\b|https?:\/\/\S*|pdf, .*ods|\b\d+ [kM]B\b|Discord|OpenID|(?:\p{L}+ )?\d{1,2},? \d{4}( at [\d: APM]+)?/giu, " ").trim())
+  return [...body.split("\n"), ...attributes].map((t) => t.replace(/⟦[^⟦⟧]*⟧/g, " ").replace(/&#?\w+;/g, " ").replace(/\S*zz\S*|English|Deutsch|\byy\b|\bDenofy\b|\d+\.\d+\.\d+|https?:\/\/\S*|pdf, .*ods|\b\d+ [kM]B\b|Discord|OpenID|(?:\p{L}+ )?\d{1,2},? \d{4}( at [\d: APM]+)?/giu, " ").trim())
     .filter((t) => /\p{L}{2}/u.test(t) && !/^\d{1,2}\.? \p{L}+\.? \d{4}\W*$/u.test(t));
 };
 
