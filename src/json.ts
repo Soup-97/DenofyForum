@@ -12,7 +12,7 @@ const person = (id: number, name?: string) => ({ id, name: name ?? (db.value("SE
 const state = (x: Row) => x.pending ? "waiting" : x.deleted_at ? "removed" : "visible";
 
 export const forumJson = (n: Row, a?: Access) => ({
-  id: n.id, type: n.type, kind: n.kind || "forum", parent_id: n.parent_id, title: n.title, description: n.description, topics: n.topic_count, posts: n.post_count, private_topics: !!n.private_topics,
+  id: n.id, type: n.type, kind: n.kind || "forum", parent_id: n.parent_id, title: n.title, description: n.description, topics: n.topic_count, posts: n.post_count, private_topics: !!n.private_topics, answer_votes: !!n.answers && !n.kind,
   ...(a && n.type === "forum" ? { may_start_topics: a.can("topic", n.id), may_reply: a.can("reply", n.id), questions: questionsOf(n).map((q) => ({ text: q.text, required: q.must })) } : {}),
   ...(n.kind === "data" ? { fields: fieldsOf(n.id).map((f) => ({ id: f.id, name: f.title, type: f.type, required: !!f.must, options: optionsOf(f) })) } : {}),
   url: absolute(url("forum", n.id, n.title)),
@@ -31,7 +31,7 @@ export function postJson(p: Row, userId = 0) {
   const reactions = db.all("SELECT type, COUNT(*) n, MAX(user_id = ?) mine FROM reactions WHERE post_id = ? GROUP BY type", userId, p.id);
   return {
     id: p.id, topic_id: p.topic_id, author: person(p.user_id, p.username), text: p.body, html: p.html, created_at: iso(p.created_at), edited_at: iso(p.edited_at),
-    reactions: Object.fromEntries(reactions.map((r) => [r.type, r.n])), my_reaction: reactions.find((r) => r.mine)?.type ?? null, state: state(p), url: absolute(`/post/${p.id}`),
+    reactions: Object.fromEntries(reactions.map((r) => [r.type, r.n])), my_reaction: reactions.find((r) => r.mine)?.type ?? null, votes: p.vote_count, my_vote: !!db.get("SELECT 1 FROM post_votes WHERE post_id = ? AND user_id = ?", p.id, userId), state: state(p), url: absolute(`/post/${p.id}`),
   };
 }
 export const memberJson = (u: Row) => ({

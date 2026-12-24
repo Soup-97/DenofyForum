@@ -184,8 +184,8 @@ for (const [method, on] of [["PUT", true], ["DELETE", false]] as const) {
 /* ---------- Posts ---------- */
 
 const postRow = (c: Ctx, id: number) => postJson(db.get("SELECT * FROM posts WHERE id = ?", id)!, c.user?.id);
-call({ method: "GET", path: "/topics/:id/posts", about: "The posts of a topic, oldest first", query: { after: ["integer", "Only posts with a higher number. Good for asking what is new"], ...PAGING }, gives: "posts, page, more",
-  fn: (c) => { const t = topicOr404(c, c.id); return paged(c, "posts", (n, o) => db.all("SELECT p.*, u.username FROM posts p JOIN users u ON u.id = p.user_id WHERE p.topic_id = ? AND p.deleted_at IS NULL AND p.id > ? ORDER BY p.id LIMIT ? OFFSET ?", t.id, Number(c.q("after")) || 0, n, o), (p) => postJson(p, c.user?.id)); } });
+call({ method: "GET", path: "/topics/:id/posts", about: "The posts of a topic, oldest first", query: { after: ["integer", "Only posts with a higher number. Good for asking what is new"], order: ["string", "“votes” for the best answers first"], ...PAGING }, gives: "posts, page, more",
+  fn: (c) => { const t = topicOr404(c, c.id); return paged(c, "posts", (n, o) => db.all("SELECT p.*, u.username FROM posts p JOIN users u ON u.id = p.user_id WHERE p.topic_id = ? AND p.deleted_at IS NULL AND p.id > ? ORDER BY " + (c.q("order") === "votes" ? F.bestOrder(t) : "p.id") + " LIMIT ? OFFSET ?", t.id, Number(c.q("after")) || 0, n, o), (p) => postJson(p, c.user?.id)); } });
 call({ method: "POST", path: "/topics/:id/posts", scope: "write", about: "Reply to a topic", body: { text: ["string", "Markdown", true] }, gives: "The new post",
   fn: (c, f) => {
     const u = c.needConfirmed(), t = topicOr404(c, c.id), body = f.text("text");
@@ -229,6 +229,15 @@ for (const [method, on] of [["PUT", true], ["DELETE", false]] as const) {
       if (!P.maySolve(c.access, t) || p.id === t.first_post_id || p.deleted_at) throw forbidden();
       if ((t.solution_id === p.id) !== on) F.setSolution(t, p, u.id);
       return topicJson(one(c, t.id));
+    } });
+}
+for (const [method, on] of [["PUT", true], ["DELETE", false]] as const) {
+  call({ method, path: "/posts/:id/vote", scope: "write", about: on ? "Vote for an answer, in forums with “answer_votes”" : "Take the vote back", gives: "The post",
+    fn: (c) => {
+      const u = c.needConfirmed(), { p, t } = postOr404(c);
+      if (!P.mayVote(c.access, p, t)) throw forbidden("You can't vote for this post.");
+      F.votePost(u.id, p.id, on);
+      return postRow(c, p.id);
     } });
 }
 call({ method: "GET", path: "/search", about: "Search in titles and texts", query: { q: ["string", "What to look for. Can be left out if you name an author"], forum: ["integer", "Only in this forum and those below it"], author: ["string", "Name of the member who wrote it"], label: ["integer", "Only topics with this label"], from: ["string", "First day, as 2026-12-24"], to: ["string", "Last day"], state: ["string", F.SEARCH_STATE.join(", ")], within: ["string", F.SEARCH_WITHIN.join(", ")], sort: ["string", F.SEARCH_SORT.join(", ")], ...PAGING }, gives: "total (at most 10,000, then more_than_total is true), hits, page, more",

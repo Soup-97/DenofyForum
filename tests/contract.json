@@ -100,6 +100,7 @@
    "scope": "",
    "query": {
     "after": "integer",
+    "order": "string",
     "page": "integer",
     "per_page": "integer"
    },
@@ -149,6 +150,16 @@
    "body": {}
   },
   "DELETE /posts/:id/solution": {
+   "scope": "write",
+   "query": {},
+   "body": {}
+  },
+  "PUT /posts/:id/vote": {
+   "scope": "write",
+   "query": {},
+   "body": {}
+  },
+  "DELETE /posts/:id/vote": {
    "scope": "write",
    "query": {},
    "body": {}
@@ -243,6 +254,7 @@
      "topics": "number",
      "posts": "number",
      "private_topics": "boolean",
+     "answer_votes": "boolean",
      "may_start_topics": "boolean",
      "may_reply": "boolean",
      "questions": {
@@ -265,6 +277,7 @@
    "topics": "number",
    "posts": "number",
    "private_topics": "boolean",
+   "answer_votes": "boolean",
    "may_start_topics": "boolean",
    "may_reply": "boolean",
    "questions": {
@@ -386,6 +399,8 @@
      "edited_at": "nothing",
      "reactions": {},
      "my_reaction": "nothing",
+     "votes": "number",
+     "my_vote": "boolean",
      "state": "string",
      "url": "string"
     }
@@ -408,6 +423,8 @@
     "like": "number"
    },
    "my_reaction": "string",
+   "votes": "number",
+   "my_vote": "boolean",
    "state": "string",
    "url": "string"
   },

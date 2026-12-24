@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { Access } from "./access.ts";
 import { db, type Row } from "./db.ts";
 import * as files from "./files.ts";
+import { forgetVotes } from "./forum.ts";
 import { hashPassword } from "./util.ts";
 
 const iso = (t: number | null) => (t ? new Date(t).toISOString() : null);
@@ -30,6 +31,7 @@ export function exportUser(u: Row) {
     following_and_muting: db.all("SELECT kind, ref id, level FROM watches WHERE user_id = ?", u.id).map((w) => ({ kind: w.kind, id: w.id, state: w.level > 0 ? "following" : "muted" })),
     bookmarks: dated(db.all("SELECT post_id, note, remind_at, created_at FROM bookmarks WHERE user_id = ?", u.id)).map((b: Row) => ({ ...b, remind_at: iso(b.remind_at) })),
     topic_votes: dated(db.all("SELECT topic_id, created_at FROM topic_votes WHERE user_id = ?", u.id)),
+    answer_votes: dated(db.all("SELECT post_id, created_at FROM post_votes WHERE user_id = ?", u.id)),
     reading_positions: db.all("SELECT topic_id, last_post_id, position_id FROM topic_reads WHERE user_id = ?", u.id),
     invitations: dated(db.all("SELECT note, uses, max_uses, created_at FROM invites WHERE user_id = ?", u.id)),
     news: dated(db.all("SELECT text, created_at FROM alerts WHERE user_id = ?", u.id)),
@@ -61,6 +63,7 @@ export async function deleteUser(u: Row, withPosts: boolean) {
       `UPDATE users SET username = ?, username_key = ?, email = ?, pass_hash = ?, group_id = 2, title = '', location = '', bio = '', skin = '',
          avatar_at = NULL, cover_at = NULL, invited_by = NULL, mail_weekly = 0, email_verified_at = NULL, mail_token = NULL, totp_secret = NULL, totp_at = NULL, ban_id = NULL, ban_reason = '', trust_fixed = NULL, held = 0, last_seen_at = 0, deleted_at = ? WHERE id = ?`, name, name.toLowerCase(), `deleted-${u.id}`, hash, Date.now(), u.id);
     for (const table of ["avatars", "sessions", "password_resets", "follows", "topic_reads", "notifications", "email_tokens", "mail_queue", "recovery_codes", "login_challenges", "known_devices", "blocks", "decisions", "drafts", "scheduled", "member_notes", "announcements_seen", "user_groups", "group_requests", "covers", "profile_values", "user_badges", "watches", "bookmarks", "alerts", "push_devices", "invites", "api_keys", "passkeys", "identities", "client_codes", "client_tokens", "client_grants"]) db.run(`DELETE FROM ${table} WHERE user_id = ?`, u.id);
+    forgetVotes(u.id);
     // Open reports of illegal content still have to be looked at, but no longer say who sent them.
     db.run("DELETE FROM cases WHERE user_id = ? AND kind = 'contact'", u.id);
     db.run("UPDATE cases SET user_id = NULL, name = '', email = '' WHERE user_id = ?", u.id);

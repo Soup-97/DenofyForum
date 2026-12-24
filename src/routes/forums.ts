@@ -1,6 +1,7 @@
 import { counted, tr } from "../i18n.ts";
 import { get, post, forbidden, notFound, HttpError, Redirect, type Ctx } from "../http.ts";
 import { html, raw, esc, type Raw } from "../html.ts";
+import { idList } from "../access.ts";
 import { db, type Row } from "../db.ts";
 import { config } from "../config.ts";
 import { needsSetup } from "../auth.ts";
@@ -12,6 +13,7 @@ import * as A from "../areas.ts";
 import { areaList, around, blogHead, comments, extraFields, facts, filterForm, filterOf, readExtras, readingTime, type Extras } from "./areas.ts";
 import * as M from "../moderation.ts";
 import * as P from "../posting.ts";
+import { bestFirst, byDate, orderTabs, voteButton } from "./answers.ts";
 import { bulkBar, mayMakeWiki } from "./tools.ts";
 import { isNewcomer, listTabs, support, watchMenu, welcome } from "./community.ts";
 import * as C from "../community.ts";
@@ -233,10 +235,12 @@ export const mayEdit = (c: Ctx, p: Row, t: Row) => P.mayEdit(c.access, p, t);
 const mayDelete = (c: Ctx, p: Row, t: Row) => P.mayDelete(c.access, p, t);
 const maySolve = (c: Ctx, t: Row) => P.maySolve(c.access, t);
 
-export function postUrl(c: Ctx, p: Row, t: Row): string {
-  const before: number = db.value(`SELECT COUNT(*) FROM posts p WHERE topic_id = ? AND id < ?${shown(c, t)}`, t.id, p.id);
-  const page = Math.floor(before / config.postsPerPage) + 1;
-  return `${url("topic", t.id, t.title)}${page > 1 ? `?page=${page}` : ""}#p${p.id}`;
+export function postUrl(c: Ctx, p: Row, t: Row, date = byDate(c)): string {
+  const votes = P.hasAnswers(c.access, t), best = votes && !date;
+  const before: number = best ? db.value(`SELECT n - 1 FROM (SELECT p.id, row_number() OVER (ORDER BY ${F.bestOrder(t)}) n FROM posts p WHERE p.topic_id = ?${shown(c, t)}) WHERE id = ?`, t.id, p.id) ?? 0
+    : db.value(`SELECT COUNT(*) FROM posts p WHERE topic_id = ? AND id < ?${shown(c, t)}`, t.id, p.id);
+  const page = Math.floor(before / config.postsPerPage) + 1, q = [...(votes && date ? ["order=date"] : []), ...(page > 1 ? [`page=${page}`] : [])];
+  return `${url("topic", t.id, t.title)}${q.length ? "?" + q.join("&") : ""}#p${p.id}`;
 }
 
 function reactionBar(c: Ctx, p: Row, list: Row[]): Raw {
@@ -256,7 +260,7 @@ function reactionBar(c: Ctx, p: Row, list: Row[]): Raw {
 
 /** In areas, the first post is the article itself, and only comments are counted. */
 const shift = (c: Ctx, t: Row) => c.access.nodes.get(t.forum_id)?.kind ? 1 : 0;
-interface Beside { marked: Set<number>; ranks: Row[]; fields: Map<number, Row[]> }
+interface Beside { voted: Set<number>; marked: Set<number>; ranks: Row[]; fields: Map<number, Row[]> }
 function postView(c: Ctx, p: Row, t: Row, nr: number, reactions: Row[], x: Beside): Raw {
   const act = (path: string, label: string, confirm = "") =>
     html`<form method="post" action="/post/${p.id}/${path}"${confirm && html` data-confirm="${confirm}"`}><button class="act">${label}</button></form>`;
@@ -274,7 +278,7 @@ function postView(c: Ctx, p: Row, t: Row, nr: number, reactions: Row[], x: Besid
     !c.user && html`<a class="act" href="/report?post=${p.id}" rel="nofollow">Report</a>`,
   ].filter(Boolean);
   const edited = p.edited_at && html`<span>edited ${c.access.can("moderate", t.forum_id) || p.user_id === c.user?.id || (p.wiki && c.user) ? html`<a href="/post/${p.id}/history">${when(p.edited_at)}</a>` : when(p.edited_at)}</span>`;
-  const foot = html`<footer>${!p.deleted_at && reactionBar(c, p, reactions)}<div class="acts">
+  const foot = html`<footer>${voteButton(c, p, t, x.voted.has(p.id))}${!p.deleted_at && reactionBar(c, p, reactions)}<div class="acts">
         ${mayReply(c, t) && !p.deleted_at && html`<a class="act" href="?quote=${p.id}#reply" data-quote="${p.id}">Quote</a>`}
         ${c.user && !p.deleted_at && html`<a class="act" href="/post/${p.id}/bookmark">${x.marked.has(p.id) ? tr("Bookmarked") : tr("Bookmark")}</a>`}
         ${maySolve(c, t) && p.id !== t.first_post_id && !p.deleted_at && act("solution", solved ? tr("Unmark solution") : tr("Mark as solution"))}
@@ -329,12 +333,12 @@ function quoteOf(c: Ctx, id: number, topicId: number): string {
 }
 
 /** Reads posts of a topic together with everything shown beside them. `where` starts with AND. */
-function showPosts(c: Ctx, t: Row, where: string, limit: number, offset: number, number: (p: Row, i: number) => number) {
+function showPosts(c: Ctx, t: Row, where: string, limit: number, offset: number, number: (p: Row, i: number) => number, order = "p.id") {
   const posts = db.all(
     `SELECT p.*, u.username, u.avatar_at, u.title, u.bio, u.post_count, u.created_at joined_at, g.is_staff, g.name group_name
      FROM posts p JOIN users u ON u.id = p.user_id JOIN groups g ON g.id = u.group_id
-     WHERE p.id IN (SELECT p.id FROM posts p WHERE p.topic_id = ?${shown(c, t)}${where} ORDER BY p.id LIMIT ? OFFSET ?) ORDER BY p.id`, t.id, limit, offset);
-  const from = posts[0]?.id ?? 0, to = posts.at(-1)?.id ?? 0;
+     WHERE p.id IN (SELECT p.id FROM posts p WHERE p.topic_id = ?${shown(c, t)}${where} ORDER BY ${order} LIMIT ? OFFSET ?) ORDER BY ${order}`, t.id, limit, offset);
+  const ids = posts.map((p) => p.id as number), from = Math.min(...ids, Infinity), to = Math.max(...ids, 0);
   const blocked = c.user ? F.blockedBy(c.user.id) : new Set<number>();
   const reactions = new Map<number, Row[]>();
   for (const r of db.all(
@@ -343,6 +347,7 @@ function showPosts(c: Ctx, t: Row, where: string, limit: number, offset: number,
     reactions.set(r.post_id, [...(reactions.get(r.post_id) ?? []), r]);
   }
   const besides: Beside = { ranks: C.ranks(), fields: new Map([...new Set(posts.map((p) => p.user_id))].map((id) => [id, C.valuesFor(c.access, id, true)])),
+    voted: new Set(c.user && P.hasAnswers(c.access, t) ? db.all(`SELECT post_id FROM post_votes WHERE user_id = ? AND post_id IN ${idList(ids)}`, c.user.id).map((v) => v.post_id) : []),
     marked: new Set(c.user ? db.all("SELECT b.post_id FROM bookmarks b JOIN posts p ON p.id = b.post_id WHERE b.user_id = ? AND p.topic_id = ?", c.user.id, t.id).map((b) => b.post_id) : []) };
   const views = posts.map((p, i) => {
     const one = postView(c, p, t, number(p, i), reactions.get(p.id) ?? [], besides);
@@ -357,21 +362,21 @@ function topicPage(c: Ctx, t: Row, draft = "", error = "", wanted = c.page): Raw
   const writer = c.req.method === "GET" && c.q("by") ? db.get("SELECT id, username FROM users WHERE id = ?", Number(c.q("by")) || 0) : undefined;
   const only = writer ? ` AND p.user_id = ${Number(writer.id)}` : "";
   const hidden = shown(c, t) + only;
-  const slow = P.slowFor(c.access, t);
+  const slow = P.slowFor(c.access, t), votes = P.hasAnswers(c.access, t) && !writer, best = votes && bestFirst(c, t);
   const total: number = db.value(`SELECT COUNT(*) FROM posts p WHERE p.topic_id = ?${hidden}`, t.id);
   const pages = Math.max(1, Math.ceil(total / config.postsPerPage));
   const page = Math.min(wanted, pages);
   const offset = (page - 1) * config.postsPerPage;
-  const { posts, reactions, views } = showPosts(c, { ...t, forum_title: node.title }, only, config.postsPerPage, offset, (p, i) => writer ? numberOf(c, t, p.id) : offset + i + 1 - shift(c, t));
+  const { posts, reactions, views } = showPosts(c, { ...t, forum_title: node.title }, only, config.postsPerPage, offset, (p, i) => writer || best ? numberOf(c, t, p.id) : offset + i + 1 - shift(c, t), best ? F.bestOrder(t) : undefined);
   // An article stands on its own, everything after it is a comment
-  const main = kind ? posts.findIndex((p) => p.id === t.first_post_id) : -1, article = main < 0 ? "" : views[main], rest = views.filter((_, i) => i !== main);
-  const lastShown = posts.at(-1)?.id ?? 0;
+  const main = kind || votes ? posts.findIndex((p) => p.id === t.first_post_id) : -1, article = main < 0 ? "" : views[main], rest = views.filter((_, i) => i !== main);
+  const lastShown = best ? t.last_post_id : posts.at(-1)?.id ?? 0;
   // Where this member stopped reading, on whatever device. app.js reports it exactly; without it the page counts.
   const stopped: number = c.user ? db.value("SELECT position_id FROM topic_reads WHERE user_id = ? AND topic_id = ?", c.user.id, t.id) ?? 0 : 0;
-  const resume = page === 1 && !writer && stopped > (posts[2]?.id ?? stopped) && stopped < t.last_post_id && !c.q("quote") ? numberOf(c, t, stopped) : 0;
+  const resume = page === 1 && !writer && !best && stopped > (posts[2]?.id ?? stopped) && stopped < t.last_post_id && !c.q("quote") ? numberOf(c, t, stopped) : 0;
   if (c.user && !writer) {
-    F.markRead(c.user.id, t.id, lastShown);
-    if (page > 1) db.run("UPDATE topic_reads SET position_id = ? WHERE user_id = ? AND topic_id = ?", posts[0]?.id ?? 0, c.user.id, t.id);
+    if (best) F.markSeen(c.user, t.id, posts.map((p) => p.id)); else F.markRead(c.user.id, t.id, lastShown);
+    if (page > 1 && !best) db.run("UPDATE topic_reads SET position_id = ? WHERE user_id = ? AND topic_id = ?", posts[0]?.id ?? 0, c.user.id, t.id);
   }
   const following = c.user && db.get("SELECT 1 FROM follows WHERE user_id = ? AND topic_id = ?", c.user.id, t.id);
   const here = url("topic", t.id, t.title);
@@ -398,9 +403,9 @@ function topicPage(c: Ctx, t: Row, draft = "", error = "", wanted = c.page): Raw
     ${solution && html`<div class="note solution"><p>${icon("check")}<b>Solved</b> by ${userLink(solution.user_id, solution.username)}. <a href="/post/${solution.id}">Go to solution</a></p></div>`}
     ${writer ? html`<p class="note">Only posts by ${writer.username}. <a href="${here}">Show all posts</a></p>` : support(c, t)}
     ${resume > 0 && html`<p class="note resume">${kind ? tr`You stopped reading at comment ${fmt(resume)}.` : tr`You stopped reading at post ${fmt(resume)}.`} <a href="/post/${stopped}">Continue there</a></p>`}
-    ${block("topic.top", c, { topic: t })}${page === 1 && !writer && pollView(c, t)}${article && html`${article}${!writer && around(c, t, kind)}`}
+    ${block("topic.top", c, { topic: t })}${page === 1 && !writer && pollView(c, t)}${article && html`${article}${!writer && !!kind && around(c, t, kind)}`}${votes && t.reply_count > 0 && orderTabs(t, here, best)}
     ${kind && html`<h2 id="comments">${t.reply_count ? comments(t) : tr("Comments")}</h2>${page > 1 && html`<p><a href="${here}">Back to the text</a></p>`}${!rest.length && html`<p class="hint">No comments yet.</p>`}`}${pager(c, page, pages)}
-    <div data-posts>${rest}</div>
+    <div data-posts${best && raw(' data-order="votes"')}>${rest}</div>
     <p class="note live" role="status" hidden><a href="${here}?new=1">Show new posts</a></p>
     ${pager(c, page, pages, tr("Pages, below the posts"))}
     ${mayReply(c, t) ? html`<section id="reply"><h2>${kind ? tr("Write a comment") : tr("Reply")}</h2>${problem(error)}${t.slow_minutes > 0 && html`<p class="note">Slow mode: everyone can write once every ${P.duration(t.slow_minutes)}.${slow > 0 && tr` You can write again in ${P.duration(slow)}.`}</p>`}<form method="post" action="/topic/${t.id}/reply" class="panel form">
@@ -416,7 +421,7 @@ get("/topic/:id", (c) => {
   if (c.q("new") && c.user) {
     const read = Math.max(c.user.read_all_id, db.value("SELECT last_post_id FROM topic_reads WHERE user_id = ? AND topic_id = ?", c.user.id, t.id) ?? 0);
     const next = db.get("SELECT id FROM posts WHERE topic_id = ? AND id > ? AND deleted_at IS NULL ORDER BY id LIMIT 1", t.id, read) ?? { id: t.last_post_id };
-    return c.redirect(postUrl(c, next, t));
+    return c.redirect(postUrl(c, next, t, P.hasAnswers(c.access, t)));
   }
   if (c.user?.id !== t.user_id) db.run("UPDATE topics SET view_count = view_count + 1 WHERE id = ?", t.id);
   return c.html(topicPage(c, t, c.q("quote") && c.user ? quoteOf(c, Number(c.q("quote")) || 0, t.id) : ""));

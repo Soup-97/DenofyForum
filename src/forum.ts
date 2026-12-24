@@ -369,6 +369,13 @@ export function setSolution(topic: Row, post: Row, byId: number) {
 export function follow(userId: number, topicId: number, on: boolean) {
   db.run(on ? "INSERT OR IGNORE INTO follows (user_id, topic_id) VALUES (?, ?)" : "DELETE FROM follows WHERE user_id = ? AND topic_id = ?", userId, topicId);
 }
+/** The same for pages that aren't in the order of time: read up to the first post that was not on the page. */
+export function markSeen(user: Row, topicId: number, ids: number[]) {
+  const read = Math.max(user.read_all_id, db.value("SELECT last_post_id FROM topic_reads WHERE user_id = ? AND topic_id = ?", user.id, topicId) ?? 0);
+  const next = db.value(`SELECT MIN(id) FROM posts WHERE topic_id = ? AND id > ? AND deleted_at IS NULL AND id NOT IN ${idList(ids)}`, topicId, read);
+  markRead(user.id, topicId, next ? next - 1 : db.value("SELECT last_post_id FROM topics WHERE id = ?", topicId));
+  db.run(`UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL AND post_id IN ${idList(ids)}`, Date.now(), user.id);
+}
 export function markRead(userId: number, topicId: number, postId: number) {
   db.run(
     `INSERT INTO topic_reads (user_id, topic_id, last_post_id) VALUES (?, ?, ?) ON CONFLICT (user_id, topic_id)
@@ -572,6 +579,23 @@ export function voteTopic(userId: number, topicId: number, on: boolean) {
     countVotes(topicId);
   });
 }
+
+const countPostVotes = (where: string, id: number) => db.run(`UPDATE posts SET vote_count = (SELECT COUNT(*) FROM post_votes v WHERE v.post_id = posts.id) WHERE ${where}`, id);
+export function votePost(userId: number, postId: number, on: boolean) {
+  db.tx(() => {
+    if (on) db.run("INSERT OR IGNORE INTO post_votes VALUES (?, ?, ?)", postId, userId, Date.now());
+    else db.run("DELETE FROM post_votes WHERE post_id = ? AND user_id = ?", postId, userId);
+    countPostVotes("id = ?", postId);
+  });
+}
+/** For deleted accounts. */
+export function forgetVotes(userId: number) {
+  const posts = db.all("SELECT post_id id FROM post_votes WHERE user_id = ?", userId);
+  db.run("DELETE FROM post_votes WHERE user_id = ?", userId);
+  for (const p of posts) countPostVotes("id = ?", p.id);
+}
+/** The question, the marked solution, then the answers with the most votes. Needs the post `p` and the row of the topic. */
+export const bestOrder = (t: Row) => `(p.id = ${Number(t.first_post_id) || 0}) DESC, (p.id = ${Number(t.solution_id) || 0}) DESC, p.vote_count DESC, p.id`;
 
 /** What moved people lately. The formula is public: people who wrote, plus people who reacted. */
 export function highlights(a: Access, days: number, limit: number): Row[] {

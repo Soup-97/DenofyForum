@@ -433,7 +433,7 @@ if ("user" in document.body.dataset) {
   listen();
 
   /* Remember where somebody stopped reading, for all devices */
-  if (topic && list) {
+  if (topic && list && !list.dataset.order) {
     let sent = 0, wait, moved = false;
     const report = () => {
       const posts = $$(".post", list).filter((p) => p.offsetParent);
