@@ -72,4 +72,4 @@ jobs:
           node-version: "24"
       - run: shellcheck install.sh uninstall.sh server/denofy tests/server.sh
       - name: Install, update, go back and remove with a real systemd
-        run: sudo env "PATH=$PATH" sh tests/server.sh
+        run: sudo env "PATH=$PATH" sh tests/server.sh --really
