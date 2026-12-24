@@ -619,4 +619,11 @@ export const migrations: string[] = [
   CREATE INDEX posts_topic ON posts(topic_id, id, deleted_at);
   ALTER TABLE groups ADD COLUMN color INTEGER NOT NULL DEFAULT 0; -- 0 = none, see .gc-1 and so on in style.css
   `,
+  /* 13: statistics */
+  `
+  -- Only totals: nothing here says who it was
+  CREATE TABLE stats_days (day TEXT PRIMARY KEY, active INTEGER NOT NULL, views INTEGER NOT NULL, guest_views INTEGER NOT NULL) WITHOUT ROWID;
+  CREATE INDEX posts_created ON posts(created_at) WHERE deleted_at IS NULL;
+  CREATE INDEX reactions_created ON reactions(created_at);
+  `,
 ];

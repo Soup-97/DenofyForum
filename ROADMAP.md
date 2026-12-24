@@ -116,7 +116,7 @@ These promises apply to every release and settle arguments about new features.
 
 - [x] Measured with one million posts, with [published results](docs/PERFORMANCE.md)
 - [x] Search filters: author, date, label, solved, sort order
-- [ ] Statistics for administrators, without tracking people
+- [x] Statistics for administrators, without tracking people
 - [ ] Independent security review
 - [ ] Tested on Deno
 - [ ] Trial run with a real community

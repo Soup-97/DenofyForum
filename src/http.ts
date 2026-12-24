@@ -1,3 +1,4 @@
+import { countView } from "./stats.ts";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname } from "node:path";
@@ -253,6 +254,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
       else { const now = c; out = inLanguage(now.language, () => c!.html(errorPage(now, status, message), status)); }
     }
   }
+  if (c && !c.api && req.method === "GET" && out.status === 200 && !c.path.startsWith("/admin") && String(out.headers["Content-Type"]).startsWith("text/html")) countView(!!c.user, String(req.headers["user-agent"] ?? ""));
   const headers: Record<string, string | string[]> = { ...SECURITY, ...out.headers };
   if (c?.api) headers["Access-Control-Allow-Origin"] = "*";
   if (c?.api && out.status === 401) headers["WWW-Authenticate"] = "Bearer";

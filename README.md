@@ -53,6 +53,7 @@ The code only uses APIs that Deno provides too, and [deno.json](deno.json) conta
 - **Security:** two-factor login with recovery codes, mandatory for the team if you want, list of devices, email on new logins
 - **Against spam:** question at sign-up, links from new members are reviewed, remove a spammer in one step, rules for words, links, email domains, names and address ranges, optional check with stopforumspam.com (off by default)
 - **Privacy:** data export, account deletion, cookies only for login and notices, no fonts or scripts from other servers
+- **Statistics:** how fast questions get replies, whether new members stay, activity over time. Page views only as totals per day, nobody is tracked
 - **Legal pages:** rules with consent, privacy policy and imprint with starting texts, contact form, reports of illegal content without an account
 - **Findable:** descriptions, sitemap, structured data and link previews for public topics, Atom feeds for the forum, every forum and every topic
 - **Operation:** daily backups that are checked, maintenance mode, error log, health check, limits for crawlers
@@ -102,7 +103,7 @@ SMTP_URL="smtp://user:password@mail.example.org:587" MAIL_FROM="forum@example.or
 
 ## What's missing
 
-Search filters, statistics, an independent security review and tests with very large forums, among others. [ROADMAP.md](ROADMAP.md) lists everything with its order and the reasons behind it. [docs/COMPARISON.md](docs/COMPARISON.md) compares Denofy with other forums.
+An independent security review and a trial run with a real community, among others. [ROADMAP.md](ROADMAP.md) lists everything with its order and the reasons behind it. [docs/COMPARISON.md](docs/COMPARISON.md) compares Denofy with other forums.
 
 ## Contributing
 
