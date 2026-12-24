@@ -1,3 +1,4 @@
+import { throughUs } from "../pictures.ts";
 import { counted, tr } from "../i18n.ts";
 import { get, post, forbidden, notFound, HttpError, lines, Redirect, type Ctx } from "../http.ts";
 import { html, raw, esc, type Raw } from "../html.ts";
@@ -438,7 +439,7 @@ get("/api/posts/:id", (c) => {
   const { posts, view } = showPosts(c, t, ` AND p.id > ${Math.trunc(after)}`, 50, 0, (p) => numberOf(c, t, p.id));
   const last = posts.at(-1)?.id ?? after;
   F.markRead(u.id, t.id, last);
-  return c.json({ html: view.s, last });
+  return c.json({ html: throughUs(view.s), last });
 });
 const PER_PRINT = 200;
 get("/topic/:id/print", (c) => {
@@ -674,7 +675,7 @@ post("/api/preview", async (c) => {
   if (previews.blocked(key)) throw new HttpError(429, "Please slow down a little.");
   previews.hit(key);
   const body = (await c.form()).text("body");
-  return c.json({ html: F.render(body.slice(0, config.maxPostLength)).html });
+  return c.json({ html: throughUs(F.render(body.slice(0, config.maxPostLength)).html) });
 });
 get("/api/status", (c) => {
   const u = c.need();

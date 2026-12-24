@@ -12,6 +12,7 @@ import * as webhooks from "./webhooks.ts";
 import * as stats from "./stats.ts";
 import * as team from "./team.ts";
 import * as links from "./links.ts";
+import * as pictures from "./pictures.ts";
 import * as incoming from "./incoming.ts";
 import * as mailings from "./mailings.ts";
 import * as stops from "./stops.ts";
@@ -21,7 +22,7 @@ import { MIN } from "./util.ts";
 export function startJobs() {
   let counted = 0;
   const round = async () => {
-    try { cleanUp(); expireErrors(); drafts.cleanUp(); files.cleanUp(); links.cleanUp(); team.cleanUp(); webhooks.cleanUp(); community.cleanUp(); stops.cleanUp(); } catch (e) { logError("Cleaning up", e); }
+    try { cleanUp(); expireErrors(); drafts.cleanUp(); files.cleanUp(); links.cleanUp(); team.cleanUp(); webhooks.cleanUp(); community.cleanUp(); stops.cleanUp(); pictures.cleanUp(); } catch (e) { logError("Cleaning up", e); }
     try { community.promote(); community.awardBadges(); } catch (e) { logError("Groups and badges", e); }
     try { queueWeekly(); } catch (e) { logError("Weekly letter", e); }
     try { await dailyBackup(); } catch (e) { logError("Daily backup", e); }
@@ -38,6 +39,7 @@ export function startJobs() {
     try { await links.fetchLinks(renderAgain); } catch (e) { logError("Link previews", e); }
   };
   setInterval(() => void soon(), 5000).unref();
+  try { pictures.reconcile(); } catch (e) { logError("Pictures", e); }
   try { files.reconcile(); } catch (e) { logError("Files", e); }
   void round();
   setInterval(() => void round(), 10 * MIN).unref();
