@@ -1,5 +1,5 @@
 import { SYMBOLS, icon, isSymbol, site, symbol } from "../icons.ts";
-import { asset, barColor, styleLink } from "../style.ts";
+import { asset, barColor, layoutOf, styleLink } from "../style.ts";
 import { DEFAULT_THEME, hasTheme, theme } from "../themes.ts";
 import { counted, language, languages, tr } from "../i18n.ts";
 import { mayInvite } from "../community.ts";
@@ -109,7 +109,7 @@ function foot(c: Ctx, s: Record<string, string>, pages: Set<string>): Raw {
 export function layout(c: Ctx, p: Page): Raw {
   const s = settings();
   const u = c.user;
-  const skin = themeOf(c), t = theme(skin), trying = c.access.areas.has("looks") && !!c.cookie("try") && c.cookie("try") === skin;
+  const skin = themeOf(c), t = theme(skin), at = layoutOf(t), trying = c.access.areas.has("looks") && !!c.cookie("try") && c.cookie("try") === skin;
   const n = u ? unreadNotices(c.access) : 0;
   const m = u ? unreadConversations(u.id) : 0;
   const cases = u && c.access.moderatesAny ? openCases(c.access) + lonely(c.access).length : 0;
@@ -127,6 +127,9 @@ export function layout(c: Ctx, p: Page): Raw {
     ...(u && c.access.moderatesAny ? [{ href: "/mod", label: cases ? tr`Moderation (${cases})` : tr("Moderation"), icon: "shield", on: c.path.startsWith("/mod") }] : []),
     ...(c.access.areas.size ? [{ href: "/admin", label: tr("Admin"), icon: "gear", on: c.path.startsWith("/admin") }] : []),
   ];
+  // What doesn't fit at the top goes to "More": about 8 pixels for a letter, 26 around a word
+  let room = 560, fits = items.findIndex((x) => (room -= x.label.length * 8 + 26) < 0);
+  if (fits < 0) fits = items.length;
   const quick = [items[0], items.find((x) => x.href === (first ? "/forums" : "/new"))!];
   const link = (x: Item, withIcon = false) => html`<a href="${x.href}"${x.on && raw(' aria-current="page"')}>${withIcon && itemSign(x)}${x.label}</a>`;
   return html`<html lang="${language()}" data-accent="${s.accent}" data-theme="${u?.theme ?? "auto"}" data-size="${u?.font_size ?? "m"}">
@@ -139,12 +142,12 @@ export function layout(c: Ctx, p: Page): Raw {
   <link rel="stylesheet" href="/static/style.css">${look && html`<link rel="stylesheet" href="${look}" data-look-css>`}${styles.map((x) => html`<link rel="stylesheet" href="${x}">`)}
   ${language() !== "en" && html`<script src="/words/${language()}.js" defer></script>`}<script src="/static/app.js" defer></script>${scripts.map((x) => html`<script src="${x}" defer></script>`)}
 </head>
-<body data-layout="${t.layout}"${u && html` data-user="${u.id}"`}${u && c.access.fileMb > 0 && !c.access.mustConfirm && !c.noFiles && c.access.fineSomewhere("attach") && html` data-upload="${c.access.fileMb}"`}${p.topic && html` data-topic="${p.topic.id}" data-last="${p.topic.last}"`}>
+<body data-layout="${at}"${u && html` data-user="${u.id}"`}${u && c.access.fileMb > 0 && !c.access.mustConfirm && !c.noFiles && c.access.fineSomewhere("attach") && html` data-upload="${c.access.fileMb}"`}${p.topic && html` data-topic="${p.topic.id}" data-last="${p.topic.last}"`}>
   <a class="skip" href="#content">Skip to content</a>
   <header class="top"><div class="wrap">
     <a class="brand" href="/">${logo ? html`<img src="${logo}" alt="${s.name}">` : s.name}</a>
     <nav class="main" aria-label="Main menu">
-      ${items.map((x) => link(x))}
+      <div class="strip">${items.slice(0, fits).map((x) => link(x))}</div>${fits < items.length && html`<details class="menu more"><summary${items.slice(fits).some((x) => x.on) && raw(' class="on"')}>More</summary><div>${items.slice(fits).map((x) => link(x))}</div></details>`}
     </nav>
     <form class="find" action="/search" role="search"><label class="sr" for="q">Search</label>${icon("search")}
       <input id="q" name="q" type="search" placeholder="Search" value="${c.path === "/search" ? c.q("q") : ""}"></form>
@@ -157,7 +160,7 @@ export function layout(c: Ctx, p: Page): Raw {
         <form method="post" action="/logout"><button class="plain">Log out</button></form></div></details>`
     : html`<a href="/login">Log in</a>${s.registration === "1" && html`<a class="btn light" href="/register">Sign up</a>`}`}</div>
   </div></header>
-  <div class="frame">${t.layout === "side" && (p.side ?? sidebar(c, items, p.crumbs))}<main id="content" class="wrap${p.narrow ? " narrow" : ""}">
+  <div class="frame">${at === "side" && (p.side ?? sidebar(c, items, p.crumbs))}<main id="content" class="wrap${p.narrow ? " narrow" : ""}">
     ${trying && html`<form method="post" action="/admin/themes/${skin}" class="note confirm"><span>You're trying out the theme <b>${tr(t.name)}</b>. Nobody else sees it.</span><button class="btn small" name="do" value="use">Use it for the forum</button><button class="btn quiet small" name="do" value="stop">Stop trying</button></form>`}
     ${config.safeMode && c.access.isAdmin && html`<p class="note bad">The forum runs in safe mode, without extensions, themes and own CSS. Restart it without SAFE_MODE to leave.</p>`}
     ${p.crumbs && html`<nav class="crumbs" aria-label="Breadcrumb"><a href="${forumsAt(c)}">Forums</a>${p.crumbs.map(([h, l]) => html`<a href="${h}">${l}</a>`)}</nav>`}

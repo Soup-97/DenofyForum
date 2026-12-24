@@ -1,6 +1,14 @@
-/* Everything on one surface: posts and lists are separated by lines and space, not by boxes. */
-.topics.panel, .post { background: none; border: 0; box-shadow: none; }
-.topics > li { border-radius: var(--radius); } .topics.panel > li + li { border-top: 0; } .topics { margin-inline: -14px; } .topics > li { padding-inline: 14px; }
-.post { padding: 22px 0 14px; margin: 0; border-radius: 0; } .post + .post { border-top: 1px solid var(--line); }
-.post.solved { padding-inline: 18px; border-radius: var(--radius); background: color-mix(in srgb, var(--wash) 55%, transparent); border: 0; } .post:target { box-shadow: -4px 0 0 var(--accent); }
-@media (max-width: 700px) { .post { padding: 16px 0 8px; } .post.solved { padding-inline: 12px; } }
+/* White cards on a tinted page, with soft shadows instead of hard lines. */
+:root { --shadow: 0 1px 2px light-dark(#141a3a0d, #0003), 0 6px 20px light-dark(#141a3a0b, #0003); }
+.panel, .post { border-color: light-dark(color-mix(in srgb, var(--line) 75%, transparent), var(--line)); }
+@media (min-width: 1100px) {
+  [data-layout="side"] .top { background: var(--top); }
+  [data-layout="side"] .side { background: var(--panel); }
+}
+.side a[aria-current] { background: var(--wash); color: var(--accent); }
+.plainhero { padding: 38px 36px; background: radial-gradient(circle at 88% -30%, #ffffff24, #fff0 55%), linear-gradient(115deg, var(--btn), color-mix(in oklab, var(--btn) 72%, #8b2be2)); color: var(--btnink); --focus: currentColor; box-shadow: var(--shadow); }
+.plainhero :is(p, .prose, .prose a) { color: inherit; } .plainhero .btn { background: var(--btnink); color: var(--btn); }
+.btn { border-radius: 10px; } .btn:not(.quiet, .danger, .light) { box-shadow: 0 1px 2px #0002; }
+@media (prefers-reduced-motion: no-preference) { .cards li, .forums > li { transition: transform .15s, box-shadow .15s; } .cards li:hover, .forums > li:hover { transform: translateY(-2px); } }
+.cards li:hover, .forums > li:hover { box-shadow: 0 2px 4px light-dark(#141a3a12, #0004), 0 14px 32px light-dark(#141a3a1c, #0006); }
+@media (max-width: 700px) { .plainhero { padding: 26px 22px; } }

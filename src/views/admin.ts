@@ -3,6 +3,7 @@ import { areasFor, menu, pageAt } from "../admin-menu.ts";
 import { esc, html, raw, Raw } from "../html.ts";
 import type { Ctx } from "../http.ts";
 import { tr } from "../i18n.ts";
+import { layoutOf } from "../style.ts";
 import { theme } from "../themes.ts";
 import { icon, layout, themeOf } from "./layout.ts";
 
@@ -24,7 +25,7 @@ export function adminPage(c: Ctx, title: string, body: Raw, heading = true): Raw
   // Some pages repeat their title, which now stands above everything.
   const twice = `<h2>${esc(tr(title))}</h2>`, content = anchored(body.s.startsWith(twice) ? raw(body.s.slice(twice.length)) : body);
   if (c.bare) return html`<h1>${tr(title)}</h1>${content}`;
-  const side = theme(themeOf(c)).layout === "side", now = pageAt(c.path)?.page;
+  const side = layoutOf(theme(themeOf(c))) === "side", now = pageAt(c.path)?.page;
   const back = html`<a class="back" href="/">Back to the forum</a>`, nav = (cls: string, id: string) => html`<nav class="${cls}" aria-label="Administration">${back}${find(c, id)}${sections(c)}</nav>`;
   return layout(c, { title: tr`Admin: ${tr(title)}`, side: side ? nav("side admin-nav", "find-side") : undefined, body: html`<div class="admin${side ? " beside" : ""}">
     <details class="admin-menu"><summary>${icon("menu")}<span>Administration${now && html`<b>${tr(now.label)}</b>`}</span></summary>${nav("admin-nav panel", "find-top")}</details>

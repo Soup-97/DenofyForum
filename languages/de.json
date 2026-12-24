@@ -1842,7 +1842,6 @@
   "Powered by <1>Denofy</1>, free software under the MIT License": "Läuft mit <1>Denofy</1>, freier Software unter der MIT-Lizenz",
   "Community": "Community",
   "Help and legal": "Hilfe und Rechtliches",
-  "Clear and airy, with all forums at the side.": "Klar und luftig, mit allen Foren an der Seite.",
   "Statistics": "Statistik",
   "Highest: {0}": "Höchstwert: {0}",
   "today": "heute",
@@ -2401,6 +2400,11 @@
   "Delete column": "Spalte löschen",
   "Delete table": "Tabelle löschen",
   "Remove link": "Link entfernen",
-  "Write something first.": "Schreib zuerst etwas."
+  "Write something first.": "Schreib zuerst etwas.",
+  "At the top": "Oben",
+  "At the left, with all forums": "Links, mit allen Foren",
+  "On phones, the menu is always at the bottom. You see this change once you have saved.": "Auf dem Handy ist das Menü immer unten. Diese Änderung siehst du nach dem Speichern.",
+  "White cards on a soft background, with all forums at the side.": "Weiße Karten auf sanftem Grund, mit allen Foren an der Seite.",
+  "More": "Mehr"
  }
 }

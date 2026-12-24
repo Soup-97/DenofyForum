@@ -5,6 +5,7 @@ import { html, raw, type Raw } from "../html.ts";
 import { db, type Row } from "../db.ts";
 import * as A from "../areas.ts";
 import { logAction, render } from "../forum.ts";
+import { symbol } from "../icons.ts";
 import { pictureOf, plain, shorten } from "../seo.ts";
 import { fmt, plural, shortDate, url } from "../util.ts";
 import { avatar, field, goneTag, icon, labelTags, problem, select, tally, userLink, when } from "../views/layout.ts";
@@ -37,9 +38,10 @@ const tags = (t: Row) => html`${t.pinned ? html`<span class="tag">${icon("pin")}
 /** Articles, blog entries, or entries of a database with their picture. */
 export function cards(list: Row[], area?: Row, first = false): Raw {
   const fields = area?.kind === "data" ? A.fieldsOf(area.id).filter((f) => f.listed) : [], values = fields.length ? A.valuesOf(list.map((t) => t.id)) : new Map<number, A.Values>();
-  return html`<ul class="cards${first ? " lead" : ""}">${list.map((t) => {
-    const markup: string = db.value("SELECT html FROM posts WHERE id = ?", t.first_post_id) ?? "", picture = pictureOf(markup), v = values.get(t.id) ?? {};
-    return html`<li class="panel${t.new_count > 0 ? " fresh" : ""}${t.deleted_at ? " gone" : ""}">${picture && html`<div class="pic"><img src="${picture}" alt="" loading="lazy"></div>`}
+  const shown = list.map((t) => { const markup: string = db.value("SELECT html FROM posts WHERE id = ?", t.first_post_id) ?? ""; return { t, markup, picture: pictureOf(markup) }; }), some = shown.some((x) => x.picture);
+  return html`<ul class="cards${first ? " lead" : ""}">${shown.map(({ t, markup, picture }) => {
+    const v = values.get(t.id) ?? {};
+    return html`<li class="panel${t.new_count > 0 ? " fresh" : ""}${t.deleted_at ? " gone" : ""}">${picture && html`<div class="pic"><img src="${picture}" alt="" loading="lazy"></div>`}${!picture && some && html`<div class="pic none c${t.id % 5}" aria-hidden="true">${symbol(area?.icon || "book")}</div>`}
       <div class="text">${tags(t).s ? html`<p class="tags">${tags(t)}</p>` : ""}<h3><a href="${link(t)}">${t.title}</a>${t.new_count > 0 && html`<span class="new">new</span>`}</h3>
         ${fields.length ? html`<dl class="short">${fields.filter((f) => v[f.id]).map((f) => html`<div><dt>${f.title}</dt><dd>${showValue(f, v[f.id])}</dd></div>`)}</dl>` : html`<p class="start">${t.summary || shorten(plain(markup).replace(/ (?=[.,;:!?)])/g, ""), 180)}</p>`}
         ${byline(t, html` ${fields.length || area?.kind === "data" ? "" : html`<span>· ${readingTime(markup)}</span> `}${t.reply_count > 0 && html`<span>· ${comments(t)}</span>`}`)}</div></li>`; })}</ul>`;
