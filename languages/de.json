@@ -366,7 +366,6 @@
   "Admin: {0}": "Verwaltung: {0}",
   "Admin": "Verwaltung",
   "Topics": "Themen",
-  "Posts in 7 days": "Beiträge in 7 Tagen",
   "Greeting for new members": "Begrüßung für neue Mitglieder",
   "Shown on the first page with a few first steps, until they close it.": "Steht mit ein paar ersten Schritten auf der Startseite, bis sie geschlossen wird.",
   "If you turn this on, the IP address and a hash of the email address are sent there with every sign-up. Say so in your privacy policy.": "Wenn du das einschaltest, werden bei jeder Registrierung die IP-Adresse und ein Hash der E-Mail-Adresse dorthin geschickt. Schreib das in deine Datenschutzerklärung.",
@@ -441,7 +440,6 @@
   "The question at sign-up needs an accepted answer.": "Die Frage bei der Registrierung braucht eine richtige Antwort.",
   "Settings saved.": "Einstellungen gespeichert.",
   "Category": "Kategorie",
-  "{0} topics": "{0} Themen",
   "New forum": "Neues Forum",
   "New category": "Neue Kategorie",
   "Still empty. Create a category and then your first forum in it.": "Noch leer. Erstelle eine Kategorie und darin dann dein erstes Forum.",
@@ -2666,11 +2664,34 @@
   "At the top": "Oben",
   "At the left, with all forums": "Links, mit allen Foren",
   "On phones, the menu is always at the bottom. You see this change once you have saved.": "Auf dem Handy ist das Menü immer unten. Diese Änderung siehst du nach dem Speichern.",
-  "White cards on a soft background, with all forums at the side.": "Weiße Karten auf sanftem Grund, mit allen Foren an der Seite.",
   "More": "Mehr",
   "Vote in polls, for topics and for answers": "Bei Umfragen, für Themen und für Antworten abstimmen",
   "Topics are private here: they see only their own.": "Themen sind hier privat: Dieses Mitglied sieht nur die eigenen.",
   "Topics are private here: visitors see none.": "Themen sind hier privat: Besucher sehen keine.",
-  "Topics are private here. They see all, because they moderate this forum.": "Themen sind hier privat. Dieses Mitglied sieht alle, weil es das Forum moderiert."
+  "Topics are private here. They see all, because they moderate this forum.": "Themen sind hier privat. Dieses Mitglied sieht alle, weil es das Forum moderiert.",
+  "Overview": "Übersicht",
+  "{0} new in 7 days": "{0} neu in 7 Tagen",
+  "{0} members in 24 hours": "{0} Mitglieder in 24 Stunden",
+  "Maintenance mode is on. Only administrators see the forum.": "Der Wartungsmodus ist an. Nur Administratoren sehen das Forum.",
+  "{0} for the moderators": "{0} auf die Moderatoren",
+  "No mail server is set up, so nobody can reset a password by email.": "Es ist kein Mailserver eingerichtet, deshalb kann niemand sein Passwort per E-Mail zurücksetzen.",
+  "{0} waiting to be sent": "{0} warten auf den Versand",
+  "Waiting for you": "Wartet auf dich",
+  "All statistics": "Alle Statistiken",
+  "Newest members": "Neueste Mitglieder",
+  "Latest actions of the team": "Letzte Aktionen des Teams",
+  "Everything in the administration": "Alles in der Verwaltung",
+  "Denofy {0}": "Denofy {0}",
+  "Nothing. Everything is taken care of.": "Nichts. Alles ist erledigt.",
+  "Nothing yet.": "Noch nichts.",
+  "Clear blocks on a calm background under a header in the colour of the forum.": "Klare Blöcke auf ruhigem Grund unter einer Kopfzeile in der Farbe des Forums.",
+  "cases wait": {
+   "one": "Fall wartet",
+   "other": "Fälle warten"
+  },
+  "emails": {
+   "one": "E-Mail",
+   "other": "E-Mails"
+  }
  }
 }

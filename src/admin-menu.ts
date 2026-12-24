@@ -25,40 +25,41 @@ export interface AdminPage {
   /** Nothing to find here. */
   silent?: boolean;
 }
-export interface MenuGroup { area: Area | typeof FULL; label: string; pages: AdminPage[] }
+export interface MenuGroup { area: Area | typeof FULL; label: string; icon: string; pages: AdminPage[] }
 
 export const MENU: MenuGroup[] = [
-  { area: "general", label: "General", pages: [
-    { href: "/admin", label: "Settings", also: ["/admin/test-mail"] },
+  { area: "general", label: "General", icon: "gear", pages: [
+    { href: "/admin", label: "Overview", silent: true },
+    { href: "/admin/settings", label: "Settings", also: ["/admin/test-mail"] },
     { href: "/admin/start", label: "First steps", silent: true },
     { href: "/admin/stats", label: "Statistics", silent: true },
   ] },
-  { area: "looks", label: "Looks and pages", pages: [
+  { area: "looks", label: "Looks and pages", icon: "palette", pages: [
     { href: "/admin/home", label: "Layout" },
     { href: "/admin/themes", label: "Themes" },
     { href: "/admin/style", label: "Style" },
     { href: "/admin/pages", label: "Pages", find: ["/admin/pages/own/new"] },
   ] },
-  { area: "forums", label: "Forums", pages: [
+  { area: "forums", label: "Forums", icon: "forums", pages: [
     { href: "/admin/forums", label: "Forums", find: ["/admin/forums/new"] },
     { href: "/admin/permissions/copy", label: "Copy permissions" },
     { href: "/admin/permissions", label: "Explain a permission", area: ["forums", "members"] },
     { href: "/admin/labels", label: "Labels" },
     { href: "/admin/feeds", label: "Feeds", area: FULL },
   ] },
-  { area: "members", label: "Members", pages: [
+  { area: "members", label: "Members", icon: "people", pages: [
     { href: "/admin/members", label: "Members" },
     { href: "/admin/groups", label: "Groups", find: ["/admin/groups/2/rights"] },
     { href: "/admin/fields", label: "Profile fields" },
     { href: "/admin/mailings", label: "Messages", area: FULL },
     { href: "/admin/badges", label: "Badges", also: ["/admin/ranks"] },
   ] },
-  { area: "moderation", label: "Moderation", pages: [
+  { area: "moderation", label: "Moderation", icon: "shield", pages: [
     { href: "/admin/warnings", label: "Warnings" },
     { href: "/admin/rules", label: "Rules" },
     { href: "/admin/announcements", label: "Announcements" },
   ] },
-  { area: FULL, label: "Technology", pages: [
+  { area: FULL, label: "Technology", icon: "wrench", pages: [
     { href: "/admin/pictures", label: "Pictures" },
     { href: "/admin/logins", label: "Logins" },
     { href: "/admin/webhooks", label: "Webhooks" },
@@ -67,7 +68,7 @@ export const MENU: MenuGroup[] = [
   ] },
 ];
 /** Pages of extensions. They have a group of their own at the end. */
-const own: MenuGroup = { area: FULL, label: "From extensions", pages: [] };
+const own: MenuGroup = { area: FULL, label: "From extensions", icon: "plug", pages: [] };
 export const menu = (): MenuGroup[] => own.pages.length ? [...MENU, own] : MENU;
 export function addAdminPage(href: string, label: string): () => void {
   const page = { href, label };

@@ -128,7 +128,7 @@ export function layout(c: Ctx, p: Page): Raw {
     ...(c.access.areas.size ? [{ href: "/admin", label: tr("Admin"), icon: "gear", on: c.path.startsWith("/admin") }] : []),
   ];
   // What doesn't fit at the top goes to "More": about 8 pixels for a letter, 26 around a word
-  let room = 560, fits = items.findIndex((x) => (room -= x.label.length * 8 + 26) < 0);
+  let room = 720, fits = items.findIndex((x) => (room -= x.label.length * 8 + 26) < 0);
   if (fits < 0) fits = items.length;
   const quick = [items[0], items.find((x) => x.href === (first ? "/forums" : "/new"))!];
   const link = (x: Item, withIcon = false) => html`<a href="${x.href}"${x.on && raw(' aria-current="page"')}>${withIcon && itemSign(x)}${x.label}</a>`;
@@ -229,7 +229,7 @@ export function topicRow(t: Row, withForum = false, choose = false): Raw {
       <p>${t.pinned ? html`<span class="tag">${icon("pin")}Pinned</span>` : ""}${t.locked ? html`<span class="tag">${icon("lock")}Locked</span>` : ""}${
         t.solution_id && !t.kind ? html`<span class="tag good">${icon("check")}Solved</span>` : ""}${goneTag(t)}${labelTags(t)}
         ${t.username}${withForum && html` in <a href="${url("forum", t.forum_id, t.forum_title)}">${t.forum_title}</a>`}, ${when(t.created_at)}</p></div>
-    <p class="num">${!!t.voting && html`<span title="${plural(t.vote_count, "vote", "votes")}">${icon("votes")}<b>${fmt(t.vote_count)}</b><span class="sr"> ${counted(t.vote_count, "vote", "votes")}</span></span> `}<span title="${t.kind ? plural(t.reply_count, "comment", "comments") : plural(t.reply_count, "reply", "replies")}">${icon("replies")}<b>${fmt(t.reply_count)}</b><span class="sr"> ${t.kind ? counted(t.reply_count, "comment", "comments") : counted(t.reply_count, "reply", "replies")}</span></span></p>
+    <p class="num">${!!t.voting && html`<span><b>${fmt(t.vote_count)}</b> ${counted(t.vote_count, "vote", "votes")}</span> `}<span><b>${fmt(t.reply_count)}</b> ${t.kind ? counted(t.reply_count, "comment", "comments") : counted(t.reply_count, "reply", "replies")}</span> <span class="seen"><b>${fmt(t.view_count)}</b> ${counted(t.view_count, "view", "views")}</span></p>
     <p class="last">${avatar({ id: t.last_user_id, username: t.last_username, avatar_at: t.last_avatar_at }, "s")}<a href="/post/${t.last_post_id}">${when(t.last_post_at)}</a><span>${t.last_username}</span></p></li>`;
 }
 export const topicRows = (list: Row[], empty: string, withForum = false, choose = false) =>

@@ -122,8 +122,8 @@ test("Every page of the administration has its place in the menu", async () => {
 test("The search finds fields by label, hint and answer, and leads to them", async () => {
   const find = async (q: string, b = boss) => [...(await b.get(`/admin/search?q=${encodeURIComponent(q)}`)).text.matchAll(/<h2 class="h3"><a href="([^"]+)">([^<]*)/g)].map((m) => [m[1], m[2]]);
   assert.ok((await find("menu entries")).some(([h]) => h === "/admin/home#f-menuLinks"));
-  assert.ok((await find("stopforumspam")).some(([h]) => h === "/admin#f-spamDb"));
-  assert.ok((await find("User-Agent")).some(([h]) => h === "/admin#f-blockedAgents"), "in the hint");
+  assert.ok((await find("stopforumspam")).some(([h]) => h === "/admin/settings#f-spamDb"));
+  assert.ok((await find("User-Agent")).some(([h]) => h === "/admin/settings#f-blockedAgents"), "in the hint");
   assert.ok((await find("permissions of")).some(([h]) => h === "/admin/groups/2/rights"));
   assert.ok((await find("two-factor")).some(([h]) => h === "/admin/members"), "a column of a table");
   assert.ok((await find("two hours nonsense")).length === 0);
@@ -134,7 +134,7 @@ test("The search finds fields by label, hint and answer, and leads to them", asy
   }
   await boss.post("/account/language", { language: "de" });
   db.run("UPDATE users SET language = 'de' WHERE id = 1");
-  assert.ok((await find("registrierung")).some(([h]) => h === "/admin#f-registration"), "in the language of the reader");
+  assert.ok((await find("registrierung")).some(([h]) => h === "/admin/settings#f-registration"), "in the language of the reader");
   db.run("UPDATE users SET language = '' WHERE id = 1");
   assert.match((await boss.get("/admin/search?q=%3Cscript%3Ealert(1)")).text, /&lt;script&gt;alert/);
   assert.equal((await anna.get("/admin/search?q=menu")).status, 403);

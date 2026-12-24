@@ -45,7 +45,7 @@ function forumRow(c: Ctx, n: Row, unread: Set<number>, last: Map<number, Row>): 
   const kids = [...c.access.nodes.values()].filter((k) => k.parent_id === n.id && c.access.can("view", k.id));
   const t = last.get(n.last_topic_id);
   const fresh = [n, ...kids].some((k) => unread.has(k.id));
-  return html`<li class="forum panel${fresh ? " fresh" : ""}">${forumSign(n)}
+  return html`<li class="forum${fresh ? " fresh" : ""}">${forumSign(n)}
     <div class="what"><h3><a href="${url("forum", n.id, n.title)}">${n.title}</a>${fresh && html`<span class="new">new</span>`}</h3>
       ${n.description && html`<p>${n.description}</p>`}
       ${kids.length > 0 && html`<p class="kids">${kids.map((k) => html`<a href="${url("forum", k.id, k.title)}">${symbol(k.icon || "chat")}${k.title}</a>`)}</p>`}</div>
@@ -77,8 +77,8 @@ export function forumOverview(c: Ctx): Raw {
   const all = [...c.access.nodes.values()], unread = F.unreadForums(c.access);
   const visible = (parent: number | null) => all.filter((n) => n.parent_id === parent && n.type === "forum" && c.access.can("view", n.id));
   const sections = all.filter((n) => n.type === "category").map((n) => ({ n, forums: visible(n.id) })).filter((x) => x.forums.length), loose = visible(null);
-  return html`${loose.length > 0 && forumRows(c, loose, unread)}
-      ${sections.map(({ n, forums }) => html`<section><h2>${n.title}</h2>${forumRows(c, forums, unread)}</section>`)}
+  return html`${loose.length > 0 && html`<section class="block">${forumRows(c, loose, unread)}</section>`}
+      ${sections.map(({ n, forums }) => html`<section class="block"><h2>${n.title}</h2>${forumRows(c, forums, unread)}</section>`)}
       ${!loose.length && !sections.length && html`<p class="empty panel">There are no forums here yet.${c.access.areas.has("forums") && html` <a href="/admin/forums">Create the first forum</a>`}</p>`}`;
 }
 /** The first page of the site, or /forums if an own page is there. */
@@ -95,11 +95,11 @@ export function home(c: Ctx) {
     <div class="split"><div>${newsTiles(c, Number(s.newsForum))}
       ${forumOverview(c)}${block("home.bottom", c, {})}
     </div><aside aria-label="${tr("Latest activity")}">
-      ${active.length > 0 && html`<h2>Latest posts</h2><ul class="brief">${active.map((t) => html`<li>${avatar({ id: t.last_user_id, username: t.last_username, avatar_at: t.last_avatar_at }, "s")}
-        <p><a href="/post/${t.last_post_id}">${t.title}</a><span>${t.last_username}, ${when(t.last_post_at)}</span></p></li>`)}</ul>`}
-      ${team.length > 0 && html`<h2>Team online</h2><ul class="brief">${team.map((u) => html`<li>${avatar(u as any, "s")}<p>${userLink(u.id, u.username)}<span class="rank">${tr(u.group_name)}</span></p></li>`)}</ul>`}
-      <h2>Online now</h2><p class="online">${online.length ? online.map((u, i) => html`${i > 0 && ", "}${userLink(u.id, u.username)}`) : tr(team.length ? "Nobody else is logged in" : "Nobody is logged in")}</p>
-      <p class="hint">${plural(members, "member", "members")}</p>${block("home.aside", c, {})}
+      ${active.length > 0 && html`<section class="panel box"><h2>Latest posts</h2><ul class="brief">${active.map((t) => html`<li>${avatar({ id: t.last_user_id, username: t.last_username, avatar_at: t.last_avatar_at }, "s")}
+        <p><a href="/post/${t.last_post_id}">${t.title}</a><span>${t.last_username}, ${when(t.last_post_at)}</span></p></li>`)}</ul></section>`}
+      ${team.length > 0 && html`<section class="panel box"><h2>Team online</h2><ul class="brief">${team.map((u) => html`<li>${avatar(u as any, "s")}<p>${userLink(u.id, u.username)}<span class="rank">${tr(u.group_name)}</span></p></li>`)}</ul></section>`}
+      <section class="panel box"><h2>Online now</h2><p class="online">${online.length ? online.map((u, i) => html`${i > 0 && ", "}${userLink(u.id, u.username)}`) : tr(team.length ? "Nobody else is logged in" : "Nobody is logged in")}</p>
+      <p class="hint">${plural(members, "member", "members")}</p></section>${block("home.aside", c, {})}
     </aside></div>` }));
 }
 

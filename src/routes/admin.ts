@@ -9,7 +9,7 @@ import { disable } from "../twofactor.ts";
 import { config, mailEnabled } from "../config.ts";
 import { saveSettings, settings } from "../settings.ts";
 import { fmt, plural, shortDate, url } from "../util.ts";
-import { chosenSymbol, field, layout, pager, problem, select, symbolPicker, userLink } from "../views/layout.ts";
+import { chosenSymbol, field, forumSign, layout, pager, problem, select, symbolPicker, userLink } from "../views/layout.ts";
 import { forgetTitles, labels, logAction } from "../forum.ts";
 import { onlyTexts, questionsOf } from "../questions.ts";
 import { isKind, KINDS } from "../areas.ts";
@@ -22,17 +22,10 @@ export { adminPage };
 
 /* ---------- General ---------- */
 
-get("/admin", (c) => {
-  // Limited administrators start with the first page they may open.
-  if (c.user && !c.access.paused && c.access.areas.size && !c.access.areas.has("general")) return c.redirect(menu().flatMap((g) => g.pages.filter((p) => c.access.mayAdmin(areasFor(g, p))))[0].href);
+get("/admin/settings", (c) => {
   c.needAdmin();
   const s = settings();
-  const week = Date.now() - 7 * 86400_000;
-  const stats: [string, number][] = [
-    ["Members", db.value("SELECT COUNT(*) FROM users WHERE deleted_at IS NULL")], ["Topics", db.value("SELECT COUNT(*) FROM topics WHERE deleted_at IS NULL")],
-    ["Posts", db.value("SELECT COUNT(*) FROM posts INDEXED BY posts_light WHERE deleted_at IS NULL")], ["Posts in 7 days", db.value("SELECT COUNT(*) FROM posts INDEXED BY posts_light WHERE deleted_at IS NULL AND created_at > ?", week)]];
-  return c.html(adminPage(c, tr("General"), html`${s.guide === "open" && html`<p class="note"><a href="/admin/start">Continue with the first steps</a></p>`}<dl class="stats">${stats.map(([l, n]) => html`<div><dt>${tr(l)}</dt><dd>${fmt(n)}</dd></div>`)}</dl>
-    <form method="post" class="panel form"><h2>Settings</h2>
+  return c.html(adminPage(c, "Settings", html`<form method="post" action="/admin" class="panel form sheet">
       ${field({ label: tr("Forum name"), name: "name", value: s.name, attrs: 'required maxlength="40"' })}
       ${field({ label: tr("Homepage heading"), name: "tagline", value: s.tagline, attrs: 'maxlength="120"' })}
       ${languages.size > 1 && select(tr("Language"), "language", [...languages.values()].map((l): [string, string] => [l.code, l.name]), s.language)}
@@ -61,7 +54,7 @@ get("/admin", (c) => {
       <div class="field"><label for="f-blockedAgents">Refuse more programs</label><textarea id="f-blockedAgents" name="blockedAgents" rows="3" maxlength="2000" aria-describedby="h-blockedAgents">${"\n"}${s.blockedAgents}</textarea>
         <small id="h-blockedAgents">Part of the name they send (User-Agent), one per line, at least four characters.</small></div>
       <button class="btn">Save settings</button></form>
-    <section class="panel form"><h2>Email</h2>${mailEnabled ? html`<p>${config.smtpUrl ? html`Sent through <b>${new URL(config.smtpUrl).hostname}</b> from ${config.mailFrom}.` : html`Development mode: mails are written to <code>${config.mailDir}</code> and not sent.`}
+    <section class="panel form" id="mail"><h2>Email</h2>${mailEnabled ? html`<p>${config.smtpUrl ? html`Sent through <b>${new URL(config.smtpUrl).hostname}</b> from ${config.mailFrom}.` : html`Development mode: mails are written to <code>${config.mailDir}</code> and not sent.`}
       ${fmt(db.value("SELECT COUNT(*) FROM mail_queue"))} waiting.</p><form method="post" action="/admin/test-mail"><button class="btn quiet">Send test email to ${c.user!.email}</button></form>`
       : html`<p>Not set up. Without a mail server, members can't confirm addresses, reset passwords themselves or get notifications by email. Set <code>SMTP_URL</code>, <code>MAIL_FROM</code> and <code>BASE_URL</code> and restart the server.</p>`}</section>`));
 });
@@ -86,7 +79,7 @@ post("/admin", async (c) => {
     ...(f.has("hideReports") ? { hideReports: String(Math.min(Math.max(0, f.int("hideReports")), 100)), spamDb: ["hold", "refuse"].includes(f.str("spamDb")) ? f.str("spamDb") : "0" } : {}),
     approval: String(Math.min(Math.max(0, f.int("approval")), 100)),
   });
-  return c.redirect("/admin", "Settings saved.");
+  return c.redirect("/admin/settings", "Settings saved.");
 });
 
 /* ---------- Forums ---------- */
@@ -101,12 +94,12 @@ get("/admin/forums", (c) => {
   c.needAdmin();
   const tree = (parent: number | null): Raw => {
     const list = childrenOf(c, parent).filter((n) => known(c, n));
-    return list.length ? html`<ul>${list.map((n) => html`<li><a href="/admin/forums/${n.id}">${n.title}</a>
-      <span class="hint">${n.type === "category" ? tr("Category") : `${n.kind ? `${kindName(n.kind)}, ` : ""}${n.kind ? plural(n.topic_count, "entry", "entries") : tr`${n.topic_count} topics`}`}</span>${tree(n.id)}</li>`)}</ul>` : html``;
+    return list.length ? html`<ul>${list.map((n) => html`<li><div class="node${n.type === "category" ? " cat" : ""}">${n.type !== "category" && forumSign(n)}<a href="/admin/forums/${n.id}">${n.title}</a>
+      <span class="hint">${n.type === "category" ? tr("Category") : `${n.kind ? `${kindName(n.kind)}, ` : ""}${n.kind ? plural(n.topic_count, "entry", "entries") : plural(n.topic_count, "topic", "topics")}`}</span></div>${tree(n.id)}</li>`)}</ul>` : html``;
   };
   return c.html(adminPage(c, tr("Forums"), html`<div class="row"><a class="btn" href="/admin/forums/new?type=forum">New forum</a><a class="btn quiet" href="/admin/forums/new?type=category">New category</a><details class="menu"><summary class="btn quiet">New area</summary><div><a href="/admin/forums/new?kind=articles">Articles</a><a href="/admin/forums/new?kind=blogs">Blogs</a><a href="/admin/forums/new?kind=data">Database</a></div></details></div>
     <p class="hint">Areas for articles, blogs and databases work like forums, with the same permissions, comments and moderation.</p>
-    ${c.access.nodes.size ? html`<div class="panel form tree">${tree(null)}</div>` : html`<p class="empty panel">Still empty. Create a category and then your first forum in it.</p>`}`));
+    ${c.access.nodes.size ? html`<div class="panel tree">${tree(null)}</div>` : html`<p class="empty panel">Still empty. Create a category and then your first forum in it.</p>`}`));
 });
 
 const RIGHTS: [Right, string][] = [["view", "Read"], ["topic", "Start topics"], ["reply", "Reply"], ["moderate", "Moderate"]];
