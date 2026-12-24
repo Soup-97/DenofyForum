@@ -261,7 +261,7 @@ test("Safe mode starts without extensions, themes and own CSS", () => {
 test("Published steps of the database never change", async () => {
   // Forums that already took these steps would miss whatever is added to them. Add a new step instead, and raise the number here with the next release.
   const { migrations } = await import("../src/migrations.ts");
-  assert.equal(createHash("sha256").update(migrations.slice(0, 12).join("\n--\n")).digest("hex").slice(0, 16), "f07b554d517924ad");
+  assert.equal(createHash("sha256").update(migrations.slice(0, 13).join("\n--\n")).digest("hex").slice(0, 16), "2085a1b0027797b5");
 });
 
 test("A chosen theme is part of the personal data, and goes with the account", async () => {

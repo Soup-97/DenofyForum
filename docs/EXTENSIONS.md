@@ -81,6 +81,22 @@ Three small extensions come with Denofy:
 
 Types of settings: `text`, `long`, `number` (with `min` and `max`), `yesno`, `choice` (with `choices`) and `forum`.
 
+## What you can import
+
+From `../../src/extension.ts`:
+
+| Name | Purpose |
+| --- | --- |
+| `html`, `raw` | Text for pages. `html` escapes every value, `raw` marks text that is safe already |
+| `tr` | Translate a text |
+| `render(markdown)` | Turn Markdown into safe HTML |
+| `HttpError` | Stop with an error page: `throw new HttpError(404, "This doesn't exist.")` |
+| `field`, `select`, `editor`, `problem` | Parts of forms: a line of text, a choice, the editor for posts, the box with an error |
+| `avatar`, `userLink`, `when`, `icon` | A member's picture, a link to a member, a time, a symbol |
+| `API` | The version of this interface as a number |
+
+The types `Extension`, `Api`, `Ctx`, `Events`, `Slots` and `Setting` help your editor.
+
 ## Places for blocks
 
 | Place | Where | Data |
@@ -120,6 +136,6 @@ Write them in English and add `languages/de.json` with the English text as the k
 
 ## What stays the same
 
-Everything on this page keeps working as long as `denofy` stays at 1. New functions can be added at any time. If something has to be removed or work differently, the number goes up, and older extensions are refused with a clear message instead of failing somewhere.
+Everything on this page keeps working as long as `denofy` stays at 1. A test compares it with [the list of promises](../tests/contract.json) at every change. New functions can be added at any time. If something has to be removed or work differently, the number goes up, and older extensions are refused with a clear message instead of failing somewhere.
 
 Other files in `src/`, the names of CSS classes and the tables of the forum are not part of this promise.

@@ -5,7 +5,7 @@ import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { checkPassword, createUser, nameKey, setPassword } from "./auth.ts";
 import { backup } from "./backup.ts";
-import { config } from "./config.ts";
+import { config, VERSION } from "./config.ts";
 import { db, type Row } from "./db.ts";
 import { render, logAction } from "./forum.ts";
 import { withoutSpoilers } from "./markdown.ts";
@@ -52,6 +52,7 @@ const HIDDEN = /key|secret|token/i;
 const commands: Record<string, Command> = {
   status: { usage: "status", text: "Numbers about this forum", run() {
     const n = (sql: string) => fmt(db.value(sql));
+    out(`Denofy ${VERSION}`);
     table(["What", "How many"], [["Members", n("SELECT COUNT(*) FROM users WHERE deleted_at IS NULL")], ["  seen in the last 30 days", n(`SELECT COUNT(*) FROM users WHERE last_seen_at > ${Date.now() - 30 * DAY}`)], ["Topics", n("SELECT COUNT(*) FROM topics WHERE deleted_at IS NULL")], ["Posts", n("SELECT COUNT(*) FROM posts WHERE deleted_at IS NULL")],
       ["Files", n("SELECT COUNT(*) FROM files")], ["Megabytes of files", n("SELECT COALESCE(SUM(size), 0) / 1048576 FROM files")], ["Open reports", n("SELECT COUNT(*) FROM reports WHERE handled_at IS NULL")], ["Emails waiting", n("SELECT COUNT(*) FROM mail_queue")], ["Database version", n("PRAGMA user_version")]]);
     out(`Maintenance mode is ${settings().maintenance === "1" ? "on" : "off"}.`);

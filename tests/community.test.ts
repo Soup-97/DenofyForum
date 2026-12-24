@@ -422,3 +422,10 @@ test("Export and deletion include everything new", async () => {
   assert.equal(db.value("SELECT COUNT(*) FROM alerts WHERE text LIKE 'Dora %'"), 0);
   assert.equal(db.all("PRAGMA foreign_key_check").length, 0);
 });
+
+test("A new group sees no more than members, and one of the team no more than moderators", async () => {
+  const forum = db.run("INSERT INTO nodes (type, title) VALUES ('forum', 'Administrators only')").id;
+  for (const g of [1, 2, 3]) db.run("INSERT INTO permissions VALUES (?, ?, 0, 0, 0, 0)", forum, g);
+  await admin.post("/admin/groups", { name: "New team", staff: "on" }); await admin.post("/admin/groups", { name: "New members" });
+  for (const name of ["New team", "New members"]) assert.equal(db.value("SELECT p.view FROM permissions p JOIN groups g ON g.id = p.group_id WHERE g.name = ? AND p.node_id = ?", name, forum), 0, name);
+});

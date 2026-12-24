@@ -4,6 +4,8 @@
 
 Every forum has its own documentation at `/developers`, and a description for tools at `/developers/openapi.json`. Members make keys under Settings, API keys, and choose what each may do. Keys act as their member, never reach the admin area, and only moderate if that is ticked.
 
+The API has a version, which is part of its address: `/api/v1`. As long as it stays at 1, no call, field or answer goes away or changes its type. New ones can be added at any time, so ignore what you don't know. The same holds for the events and contents of webhooks. A test compares both with [the list of promises](../tests/contract.json) at every change.
+
 ## Webhooks
 
 Admin, Webhooks. Denofy calls an address when something happens, as JSON or as a message for Discord and Slack. Every call is signed:

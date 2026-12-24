@@ -1,0 +1,550 @@
+{
+ "versions": {
+  "api": "1",
+  "extensions": "1",
+  "themes": "1"
+ },
+ "calls": {
+  "GET /": {
+   "scope": "",
+   "query": {},
+   "body": {}
+  },
+  "GET /me": {
+   "scope": "read",
+   "query": {},
+   "body": {}
+  },
+  "GET /forums": {
+   "scope": "",
+   "query": {},
+   "body": {}
+  },
+  "GET /forums/:id": {
+   "scope": "",
+   "query": {},
+   "body": {}
+  },
+  "GET /labels": {
+   "scope": "",
+   "query": {},
+   "body": {}
+  },
+  "GET /members/:id": {
+   "scope": "",
+   "query": {},
+   "body": {}
+  },
+  "GET /topics": {
+   "scope": "",
+   "query": {
+    "forum": "integer",
+    "label": "integer",
+    "author": "integer",
+    "sort": "string",
+    "page": "integer",
+    "per_page": "integer"
+   },
+   "body": {}
+  },
+  "GET /topics/:id": {
+   "scope": "",
+   "query": {},
+   "body": {}
+  },
+  "POST /topics": {
+   "scope": "write",
+   "query": {},
+   "body": {
+    "forum": "integer, required",
+    "title": "string, required",
+    "text": "string, required",
+    "labels": "array",
+    "answers": "array"
+   }
+  },
+  "PATCH /topics/:id": {
+   "scope": "write",
+   "query": {},
+   "body": {
+    "title": "string",
+    "labels": "array",
+    "pinned": "boolean",
+    "locked": "boolean",
+    "forum": "integer"
+   }
+  },
+  "DELETE /topics/:id": {
+   "scope": "moderate",
+   "query": {},
+   "body": {
+    "reason": "string"
+   }
+  },
+  "PUT /topics/:id/follow": {
+   "scope": "write",
+   "query": {},
+   "body": {}
+  },
+  "DELETE /topics/:id/follow": {
+   "scope": "write",
+   "query": {},
+   "body": {}
+  },
+  "GET /topics/:id/posts": {
+   "scope": "",
+   "query": {
+    "after": "integer",
+    "page": "integer",
+    "per_page": "integer"
+   },
+   "body": {}
+  },
+  "POST /topics/:id/posts": {
+   "scope": "write",
+   "query": {},
+   "body": {
+    "text": "string, required"
+   }
+  },
+  "GET /posts/:id": {
+   "scope": "",
+   "query": {},
+   "body": {}
+  },
+  "PATCH /posts/:id": {
+   "scope": "write",
+   "query": {},
+   "body": {
+    "text": "string, required"
+   }
+  },
+  "DELETE /posts/:id": {
+   "scope": "write",
+   "query": {},
+   "body": {
+    "reason": "string"
+   }
+  },
+  "PUT /posts/:id/reaction": {
+   "scope": "write",
+   "query": {},
+   "body": {
+    "type": "string, required"
+   }
+  },
+  "DELETE /posts/:id/reaction": {
+   "scope": "write",
+   "query": {},
+   "body": {}
+  },
+  "PUT /posts/:id/solution": {
+   "scope": "write",
+   "query": {},
+   "body": {}
+  },
+  "DELETE /posts/:id/solution": {
+   "scope": "write",
+   "query": {},
+   "body": {}
+  },
+  "GET /search": {
+   "scope": "",
+   "query": {
+    "q": "string",
+    "forum": "integer",
+    "author": "string",
+    "label": "integer",
+    "from": "string",
+    "to": "string",
+    "state": "string",
+    "within": "string",
+    "sort": "string",
+    "page": "integer",
+    "per_page": "integer"
+   },
+   "body": {}
+  },
+  "GET /notifications": {
+   "scope": "read",
+   "query": {},
+   "body": {}
+  },
+  "POST /notifications/read": {
+   "scope": "write",
+   "query": {},
+   "body": {}
+  },
+  "GET /messages": {
+   "scope": "messages",
+   "query": {
+    "page": "integer",
+    "per_page": "integer"
+   },
+   "body": {}
+  },
+  "GET /messages/:id": {
+   "scope": "messages",
+   "query": {
+    "page": "integer",
+    "per_page": "integer"
+   },
+   "body": {}
+  },
+  "POST /messages/:id": {
+   "scope": "messages",
+   "query": {},
+   "body": {
+    "text": "string, required"
+   }
+  }
+ },
+ "answers": {
+  "/": {
+   "name": "string",
+   "tagline": "string",
+   "api_version": "string",
+   "url": "string"
+  },
+  "/me": {
+   "id": "number",
+   "name": "string",
+   "title": "string",
+   "location": "string",
+   "about": "string",
+   "group": "string",
+   "posts": "number",
+   "joined_at": "string",
+   "avatar": "nothing",
+   "url": "string",
+   "email": "string",
+   "scopes": {
+    "[]": "string"
+   },
+   "unread": {
+    "notifications": "number",
+    "messages": "number"
+   }
+  },
+  "/forums": {
+   "forums": {
+    "[]": {
+     "id": "number",
+     "type": "string",
+     "parent_id": "nothing",
+     "title": "string",
+     "description": "string",
+     "topics": "number",
+     "posts": "number",
+     "may_start_topics": "boolean",
+     "may_reply": "boolean",
+     "questions": {
+      "[]": {
+       "text": "string",
+       "required": "boolean"
+      }
+     },
+     "url": "string"
+    }
+   }
+  },
+  "/forums/:id": {
+   "id": "number",
+   "type": "string",
+   "parent_id": "nothing",
+   "title": "string",
+   "description": "string",
+   "topics": "number",
+   "posts": "number",
+   "may_start_topics": "boolean",
+   "may_reply": "boolean",
+   "questions": {
+    "[]": {
+     "text": "string",
+     "required": "boolean"
+    }
+   },
+   "url": "string"
+  },
+  "/labels": {
+   "labels": {
+    "[]": {
+     "id": "number",
+     "name": "string"
+    }
+   }
+  },
+  "/members/:id": {
+   "id": "number",
+   "name": "string",
+   "title": "string",
+   "location": "string",
+   "about": "string",
+   "group": "string",
+   "posts": "number",
+   "joined_at": "string",
+   "avatar": "nothing",
+   "url": "string"
+  },
+  "/topics": {
+   "topics": {
+    "[]": {
+     "id": "number",
+     "forum_id": "number",
+     "title": "string",
+     "author": {
+      "id": "number",
+      "name": "string"
+     },
+     "created_at": "string",
+     "first_post_id": "number",
+     "last_post": {
+      "id": "number",
+      "author": {
+       "id": "number",
+       "name": "string"
+      },
+      "created_at": "string"
+     },
+     "replies": "number",
+     "views": "number",
+     "votes": "number",
+     "pinned": "boolean",
+     "locked": "boolean",
+     "solution_id": "number",
+     "labels": {
+      "[]": {
+       "id": "number",
+       "name": "string"
+      }
+     },
+     "state": "string",
+     "url": "string"
+    }
+   },
+   "page": "number",
+   "more": "boolean"
+  },
+  "/topics/:id": {
+   "id": "number",
+   "forum_id": "number",
+   "title": "string",
+   "author": {
+    "id": "number",
+    "name": "string"
+   },
+   "created_at": "string",
+   "first_post_id": "number",
+   "last_post": {
+    "id": "number",
+    "author": {
+     "id": "number",
+     "name": "string"
+    },
+    "created_at": "string"
+   },
+   "replies": "number",
+   "views": "number",
+   "votes": "number",
+   "pinned": "boolean",
+   "locked": "boolean",
+   "solution_id": "number",
+   "labels": {
+    "[]": {
+     "id": "number",
+     "name": "string"
+    }
+   },
+   "state": "string",
+   "url": "string"
+  },
+  "/topics/:id/posts": {
+   "posts": {
+    "[]": {
+     "id": "number",
+     "topic_id": "number",
+     "author": {
+      "id": "number",
+      "name": "string"
+     },
+     "text": "string",
+     "html": "string",
+     "created_at": "string",
+     "edited_at": "nothing",
+     "reactions": {},
+     "my_reaction": "nothing",
+     "state": "string",
+     "url": "string"
+    }
+   },
+   "page": "number",
+   "more": "boolean"
+  },
+  "/posts/:id": {
+   "id": "number",
+   "topic_id": "number",
+   "author": {
+    "id": "number",
+    "name": "string"
+   },
+   "text": "string",
+   "html": "string",
+   "created_at": "string",
+   "edited_at": "nothing",
+   "reactions": {
+    "like": "number"
+   },
+   "my_reaction": "string",
+   "state": "string",
+   "url": "string"
+  },
+  "/search": {
+   "total": "number",
+   "more_than_total": "boolean",
+   "hits": {
+    "[]": {
+     "post_id": "number",
+     "title": "string",
+     "forum_id": "number",
+     "author": "string",
+     "created_at": "string",
+     "excerpt": "string",
+     "url": "string"
+    }
+   },
+   "page": "number",
+   "more": "boolean"
+  },
+  "/notifications": {
+   "notifications": {
+    "[]": {
+     "id": "number",
+     "type": "string",
+     "by": {
+      "id": "number",
+      "name": "string"
+     },
+     "topic": "string",
+     "post_id": "number",
+     "created_at": "string",
+     "read": "boolean",
+     "url": "string"
+    }
+   }
+  },
+  "/messages": {
+   "conversations": {
+    "[]": {
+     "id": "number",
+     "title": "string",
+     "members": {
+      "[]": {
+       "id": "number",
+       "name": "string"
+      }
+     },
+     "last_message_at": "string",
+     "unread": "boolean",
+     "url": "string"
+    }
+   },
+   "page": "number",
+   "more": "boolean"
+  },
+  "/messages/:id": {
+   "messages": {
+    "[]": {
+     "id": "number",
+     "author": {
+      "id": "number",
+      "name": "string"
+     },
+     "html": "string",
+     "created_at": "string"
+    }
+   },
+   "page": "number",
+   "more": "boolean"
+  }
+ },
+ "scopes": {
+  "messages": "there",
+  "moderate": "there",
+  "read": "there",
+  "write": "there"
+ },
+ "webhooks": {
+  "member.joined": "there",
+  "post.created": "there",
+  "post.edited": "there",
+  "report.created": "there",
+  "topic.created": "there",
+  "topic.solved": "there"
+ },
+ "extensions": {
+  "api": {
+   "alert": "there",
+   "block": "there",
+   "check": "there",
+   "db": "there",
+   "every": "there",
+   "filterText": "there",
+   "get": "there",
+   "load": "there",
+   "nav": "there",
+   "on": "there",
+   "option": "there",
+   "page": "there",
+   "post": "there",
+   "save": "there",
+   "script": "there",
+   "settings": "there",
+   "stop": "there",
+   "style": "there",
+   "tables": "there",
+   "theme": "there"
+  },
+  "exports": {
+   "API": "there",
+   "HttpError": "there",
+   "avatar": "there",
+   "editor": "there",
+   "field": "there",
+   "html": "there",
+   "icon": "there",
+   "problem": "there",
+   "raw": "there",
+   "render": "there",
+   "select": "there",
+   "tr": "there",
+   "userLink": "there",
+   "when": "there"
+  },
+  "events": {
+   "post.created": "there",
+   "post.edited": "there",
+   "post.published": "there",
+   "report.created": "there",
+   "topic.created": "there",
+   "topic.published": "there",
+   "topic.solved": "there",
+   "user.registered": "there"
+  },
+  "places": {
+   "footer": "there",
+   "forum.top": "there",
+   "home.aside": "there",
+   "home.bottom": "there",
+   "home.top": "there",
+   "member.bottom": "there",
+   "menu": "there",
+   "page.bottom": "there",
+   "page.top": "there",
+   "post.author": "there",
+   "post.bottom": "there",
+   "side": "there",
+   "topic.bottom": "there",
+   "topic.top": "there"
+  }
+ }
+}

@@ -1,0 +1,175 @@
+# Manual
+
+For everyone who uses, looks after or runs a forum with Denofy. The names in **bold** are those you see on the pages.
+
+- [Members](#members)
+- [Moderators](#moderators)
+- [Administrators](#administrators)
+- [All other documents](#all-other-documents)
+
+## Members
+
+### Reading
+
+- **New** lists what you haven't read, **Unanswered** the topics without a reply, **Highlights** those in which many different people took part.
+- The forum remembers how far you have read in a topic, on every device you are logged in with.
+- Above a topic, **View** shows only the posts of its author, or a version for printing.
+- **Follow** a topic, forum, label or member to hear about new things. Forums, labels and members can also be left out: their topics then disappear from your lists.
+- **Bookmark** below a post keeps it for you, with a reminder if you like.
+- The search understands “exact phrases” in quotes and a minus in front of words you don't want. **Filters** limit it to a forum, an author, a label, a time or solved topics.
+
+### Writing
+
+- **New topic** starts a topic. Some forums ask questions or give hints first, and similar topics appear while you type the title.
+- Texts are written in Markdown: `**bold**`, `*italic*`, `> quote`, `- list`, `` `code` ``. The buttons above the text do it for you, and **Preview** shows the result.
+- Mention somebody with `@name`. Select text in a post to quote only that part.
+- Images and files can be dragged, pasted or chosen. Place, time and camera are removed from photos.
+- What you type is kept as a draft, also for your other devices, for 90 days.
+- In your own topic, **Mark as solution** shows others which reply helped.
+- **Report** tells the team about a post. If a moderator removed something of yours or warned you, you read the reason and can object once within half a year, even while banned.
+
+### Levels
+
+Nobody has to apply for these. They follow from what you do:
+
+| Level | Reached with | Allows |
+| --- | --- | --- |
+| New | signing up | writing, with a lower limit for new private messages |
+| Member | 3 posts, one day | the usual limits |
+| Regular | 15 posts, 14 days, reactions from 3 different people, no active warning | improving wiki posts and making own posts wiki posts; reports count towards hiding a post; rules for words no longer hold posts back |
+
+### Your account
+
+Under **Settings**:
+
+- picture, cover, profile, text size, light or dark, language, and a theme if the forum offers a choice
+- which emails you get, among them an optional weekly letter, and messages from the browser
+- **Security:** two-factor login, passkeys, and all devices on which you are logged in
+- **API keys** for your own programs, see [CONNECTING.md](CONNECTING.md)
+- **Download data** gives you everything the forum has stored about you. **Delete account** removes your name, address and profile at once. Your posts stay without your name, or you have their text removed too.
+
+## Moderators
+
+What you may do depends on the forum: rights are set for each group and forum.
+
+### In a topic
+
+**Moderate** above a topic lets you pin, lock, move and merge it, set slow mode, or remove it. **Choose posts** marks several posts, to split them off into a topic of their own or remove them together. Lists of topics can be handled the same way.
+
+Below each post are **Edit**, **Make wiki**, **Remove** and **Warn**. Every change by the team is kept: earlier versions of a post can be read and brought back.
+
+Removing asks for a reason. The author reads it.
+
+### Reports and approval
+
+**Moderation** in the menu shows everything that waits for the team: reports, posts of new members, objections, and messages through the contact form.
+
+- **I'll look after this** tells the others that you are on it. It ends by itself after three days.
+- Below each case, the team can discuss it. Nobody else sees that.
+- **In the team** shows how the work was shared in the last 30 days.
+- **Log** lists what was done, by whom and when.
+
+An objection should be decided by somebody other than the person it is about.
+
+### Members
+
+On a profile you can warn, ban, write notes for the team and set the level. Notes aren't shown to the member, but they are part of the data that member can download, so stay factual.
+
+Warnings carry points that expire. The administrators set how many points lead to a ban and for how long.
+
+**Remove as spam** removes all posts, topics and unanswered messages of an account and bans it, in one step.
+
+## Administrators
+
+### The first hour
+
+1. Install the forum as described in [INSTALL.md](INSTALL.md). The first account you create is the administrator.
+2. **Admin → System** checks the server and names what is missing, such as the address of the forum or email.
+3. **Forums:** create a few categories and forums. Few forums with life in them are better than many empty ones.
+4. **Pages:** write rules, privacy policy and imprint. The texts to start with aren't legal advice.
+5. **Themes**, **Style** and **Layout:** choose a look, your colours and logo, the first page, menu and footer.
+6. **General:** decide who can sign up, and set a question that people in your field can answer and programs can't.
+7. Turn on two-factor login for yourself, then make it required for the team.
+8. Copy the backups to another machine, see [BACKUPS.md](BACKUPS.md). Try restoring one once.
+
+### Forums and permissions
+
+Every forum has a table of groups with four rights: read, start topics, reply, moderate. Administrators can always do everything.
+
+- A forum without own settings can be read by everyone, and all members can write.
+- If a group can't read a forum, nothing of it appears anywhere: not in search, lists, feeds, notifications or the API.
+- A subforum is only visible to those who see the forum above it.
+- Hints, questions, voting and a symbol are set on the page of the forum as well.
+
+### Groups
+
+Everyone has one main group: Members, Moderators, Administrators or a team group of your own. It is set under **Members**. In addition, members can be in any number of other groups and have the rights of all of them.
+
+On the page of a group you decide how to get in: only through you, on request, freely, or automatically with a number of posts, days and reactions. Nobody becomes a moderator by joining a group on their own.
+
+A new group starts with the rights of members, a new team group with those of moderators. Check the forums that should be different.
+
+Limits for files and the colour of names are set in the list of groups.
+
+### Keeping order
+
+| Page | What it is for |
+| --- | --- |
+| **General** | who can sign up, how long new members are reviewed, after how many reports a post is hidden, how long posts can be changed, search engines and AI crawlers |
+| **Rules** | words, links, email domains, names and address ranges that are reviewed or refused. They don't apply to the team |
+| **Warnings** | reasons with points, and the bans they lead to |
+| **Announcements** | short messages on every page |
+| **Log** under Moderation | everything the team has done |
+
+If spam comes in waves: turn on the question at sign-up, review the links of new members, and use **Remove as spam**. Asking stopforumspam.com helps too, but sends the address of everyone who signs up to another service.
+
+### Members
+
+**Members** finds people by name or email, changes the main group and creates links for new passwords. **Profile fields**, **Labels** and **Badges** shape profiles and topics.
+
+If somebody lost their second factor, or you locked yourself out, use the [command line](COMMAND-LINE.md): `member:reset-2fa`, `member:password`.
+
+### Statistics
+
+How quickly questions are answered, how many remain without a reply, whether new members come back, and activity over time. Views are only counted as totals per day. The forum stores nothing about who read what for this.
+
+### Connecting and extending
+
+- **Logins:** accounts of other services log in here, or your wiki and shop use the accounts of the forum
+- **Webhooks:** tell a chat or your own program what happens
+- **Extensions:** add functions. They can do everything the server can, so only use code from people you trust
+- **Themes:** can't run programs. You can share your own as one file
+
+### Every day, every month
+
+- Daily: look at **Moderation**. Reports that wait drive people away.
+- Weekly: look at **System**, for errors and whether backups are made.
+- Monthly: update, see [BACKUPS.md](BACKUPS.md#updating), and look at the statistics.
+
+### If something breaks
+
+| What happens | What to do |
+| --- | --- |
+| The forum doesn't start after an extension was installed | Start with `SAFE_MODE=1`, which leaves out all extensions, and switch it off |
+| Your own CSS hides everything | **Admin → Style** doesn't use it, so you can repair it there |
+| Emails don't arrive | **Admin → General** sends a test and shows the answer of the mail server |
+| Pages fail | **Admin → System** lists errors with the time and place |
+| Numbers or search are wrong | `npm run denofy -- rebuild` |
+| The database is damaged | `npm run denofy -- check`, then restore a backup, see [BACKUPS.md](BACKUPS.md) |
+
+## All other documents
+
+| Document | About |
+| --- | --- |
+| [INSTALL.md](INSTALL.md) | Running it on a server |
+| [BACKUPS.md](BACKUPS.md) | Backups, restoring, updating |
+| [COMMAND-LINE.md](COMMAND-LINE.md) | Commands for the server |
+| [IMPORT.md](IMPORT.md) | Moving from other forums |
+| [THEMES.md](THEMES.md) | Own looks |
+| [EXTENSIONS.md](EXTENSIONS.md) | Own functions |
+| [CONNECTING.md](CONNECTING.md) | API, webhooks, logins |
+| [TRANSLATING.md](TRANSLATING.md) | Other languages |
+| [ACCESSIBILITY.md](ACCESSIBILITY.md) | What was checked, and what wasn't |
+| [PERFORMANCE.md](PERFORMANCE.md) | Measurements with a million posts |
+| [COMPARISON.md](COMPARISON.md) | Denofy beside other forums |
+| [CHANGELOG.md](../CHANGELOG.md) | What changed in each version |

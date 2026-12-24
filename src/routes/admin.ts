@@ -3,12 +3,12 @@ import { get, post, HttpError, notFound, type Ctx } from "../http.ts";
 import { html, raw, type Raw } from "../html.ts";
 import { db, type Row } from "../db.ts";
 import { cleanTypes } from "../files.ts";
-import { ADMIN, GUEST, MEMBER, defaultRights, type Right } from "../access.ts";
+import { ADMIN, GUEST, MEMBER, MODERATOR, defaultRights, type Right } from "../access.ts";
 import { createReset } from "../auth.ts";
 import { disable } from "../twofactor.ts";
 import { config, mailEnabled } from "../config.ts";
 import { saveSettings, settings } from "../settings.ts";
-import { fmt, shortDate, url } from "../util.ts";
+import { fmt, plural, shortDate, url } from "../util.ts";
 import { chosenSymbol, field, layout, pager, problem, select, symbolPicker, userLink } from "../views/layout.ts";
 import { labels, logAction } from "../forum.ts";
 import { labelTag } from "../views/layout.ts";
@@ -234,8 +234,8 @@ post("/admin/groups", async (c) => {
   const name = f.str("name", 40);
   if (!name) return c.html(groupPage(c, "Enter a name."), 422);
   const id = db.run("INSERT INTO groups (name, is_staff) VALUES (?, ?)", name, f.has("staff") ? 1 : 0).id;
-  // Without stored rights a group would see every forum, so it starts with those of ordinary members.
-  if (!f.has("staff")) db.run("INSERT INTO permissions SELECT node_id, ?, view, topic, reply, 0 FROM permissions WHERE group_id = ?", id, MEMBER);
+  // Without stored rights a group would see every forum, so it starts with those of members, or for the team with those of moderators.
+  db.run("INSERT INTO permissions SELECT node_id, ?1, view, topic, reply, moderate AND ?2 FROM permissions WHERE group_id = ?3", id, f.has("staff") ? 1 : 0, f.has("staff") ? MODERATOR : MEMBER);
   logAction(me.id, "Group created", name, "/admin/groups");
   return c.redirect("/admin/groups", tr`Group “${name}” created.`);
 });
@@ -263,7 +263,7 @@ post("/admin/groups/:id/delete", (c) => {
 
 const COLORS: [number, string][] = [[0, "Brown"], [1, "Blue"], [2, "Berry"], [3, "Green"], [4, "Purple"], [5, "Teal"]];
 const labelPage = (c: Ctx, error = "") => adminPage(c, tr("Labels"), html`${problem(error)}<p>Labels mark topics, for example “Question” or “Guide”. Every forum can be filtered by them.</p>
-  ${labels().length > 0 && html`<div class="panel scroll"><table><thead><tr><th>Label</th><th>Used in</th><th><span class="sr">Actions</span></th></tr></thead><tbody>${labels().map((l) => html`<tr><td>${labelTag(l.name, l.color)}</td><td>${fmt(db.value("SELECT COUNT(*) FROM topic_labels WHERE label_id = ?", l.id))} topics</td>
+  ${labels().length > 0 && html`<div class="panel scroll"><table><thead><tr><th>Label</th><th>Used in</th><th><span class="sr">Actions</span></th></tr></thead><tbody>${labels().map((l) => html`<tr><td>${labelTag(l.name, l.color)}</td><td>${plural(db.value("SELECT COUNT(*) FROM topic_labels WHERE label_id = ?", l.id), "topic", "topics")}</td>
     <td><form method="post" action="/admin/labels/${l.id}/delete" data-confirm="Delete label “${l.name}”? The topics are kept."><button class="btn quiet small">Delete</button></form></td></tr>`)}</tbody></table></div>`}
   <form method="post" action="/admin/labels" class="panel form"><h2>New label</h2>${field({ label: tr("Name"), name: "name", attrs: 'required maxlength="24"' })}${select(tr("Colour"), "color", trPairs(COLORS), 1)}<button class="btn">Create label</button></form>`);
 get("/admin/labels", (c) => { c.needAdmin(); return c.html(labelPage(c)); });
