@@ -13,11 +13,18 @@ The first two numbers name the version. The last one is for repairs. Until 1.0 i
 - **Databases:** entries with fields of your own, as a table or cards, to sort, search and narrow down
 - **Own pages** put together from blocks: text, banner, latest topics or articles, links, forums, numbers. One of them can be the first page of the site
 - All of it uses the groups, permissions, reactions, search, moderation, feeds, API and data export of the forum. Nothing appears until you create it
+- **Private topics:** a forum where members see only their own topics, for support and applications
+- **Votes for answers**, with the best on top, and more kinds of questions when starting a topic: numbers, choices, boxes to tick
+- **Moderation:** prepared texts for warnings, and stopping one member from replying in one topic
+- **Messages to members** by private message or email. News by email only go to members who agreed, and end with one click
+- **Topics from RSS and Atom feeds**
+- **Pictures from other sites** can come through your server, so those sites don't learn who reads here. Off at first
 
 **Please check**
 
 - Extensions that show something on the first page (`home.top` and so on) appear at `/forums` as soon as an own page is the first page
 - Extensions with their own CSS for topics: articles have the class `article`, not `post`
+- If you turn on pictures through your server: extensions that load pictures from other sites in their own scripts can use `/picture?url=…`
 - With an https address, browsers now use only HTTPS for your domain. See [docs/INSTALL.md](docs/INSTALL.md) if something else runs there without it
 
 **Security**

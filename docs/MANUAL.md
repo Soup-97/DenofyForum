@@ -21,11 +21,12 @@ For everyone who uses, looks after or runs a forum with Denofy. The names in **b
 ### Writing
 
 - **New topic** starts a topic. Some forums ask questions or give hints first, and similar topics appear while you type the title.
+- In a forum with a lock, topics are private: only you and the team see yours.
 - Texts are written in Markdown: `**bold**`, `*italic*`, `> quote`, `- list`, `` `code` ``. The buttons above the text do it for you, and **Preview** shows the result.
 - Mention somebody with `@name`. Select text in a post to quote only that part.
 - Images and files can be dragged, pasted or chosen. Place, time and camera are removed from photos.
 - What you type is kept as a draft, also for your other devices, for 90 days.
-- In your own topic, **Mark as solution** shows others which reply helped.
+- In your own topic, **Mark as solution** shows others which reply helped. Some forums also let you vote for answers with the arrow below them. The best ones then come first; **By date** shows the usual order.
 - **Report** tells the team about a post. If a moderator removed something of yours or warned you, you read the reason and can object once within half a year, even while banned.
 
 ### Levels
@@ -44,6 +45,7 @@ Under **Settings**:
 
 - picture, cover, profile, text size, light or dark, language, and a theme if the forum offers a choice
 - which emails you get, among them an optional weekly letter, and messages from the browser
+- news from the forum by email, if it offers them. You only get them if you tick the box, and one click in the email ends them
 - **Security:** two-factor login, passkeys, and all devices on which you are logged in
 - **API keys** for your own programs, see [CONNECTING.md](CONNECTING.md)
 - **Download data** gives you everything the forum has stored about you. **Delete account** removes your name, address and profile at once. Your posts stay without your name, or you have their text removed too.
@@ -55,6 +57,10 @@ What you may do depends on the forum: rights are set for each group and forum.
 ### In a topic
 
 **Moderate** above a topic lets you pin, lock, move and merge it, set slow mode, or remove it. **Choose posts** marks several posts, to split them off into a topic of their own or remove them together. Lists of topics can be handled the same way.
+
+**Stop replies by a member** is for somebody who can't leave one topic alone. They can still read it, write everywhere else and change their old posts there. They get your reason and can object. A note above the topic reminds the team, and you can lift it at any time.
+
+Topics from a forum with private topics stay private when you move them to a forum of the same kind. If others could read them at the new place, you have to tick a box first.
 
 Below each post are **Edit**, **Make wiki**, **Remove** and **Warn**. Every change by the team is kept: earlier versions of a post can be read and brought back.
 
@@ -75,7 +81,7 @@ An objection should be decided by somebody other than the person it is about.
 
 On a profile you can warn, ban, write notes for the team and set the level. Notes aren't shown to the member, but they are part of the data that member can download, so stay factual.
 
-Warnings carry points that expire. The administrators set how many points lead to a ban and for how long.
+Choose what happened, and a prepared text, points and days are filled in. You can change all three before you send. Warnings carry points that expire. The administrators set how many points lead to a ban and for how long.
 
 **Remove as spam** removes all posts, topics and unanswered messages of an account and bans it, in one step.
 
@@ -99,7 +105,10 @@ Every forum has a table of groups with four rights: read, start topics, reply, m
 - A forum without own settings can be read by everyone, and all members can write.
 - If a group can't read a forum, nothing of it appears anywhere: not in search, lists, feeds, notifications or the API.
 - A subforum is only visible to those who see the forum above it.
-- Hints, questions, voting and a symbol are set on the page of the forum as well.
+- Hints, voting and a symbol are set on the page of the forum as well.
+- **Questions** for new topics can be a text, a number, a choice, several choices or a box to tick, each required or not. **Change the questions** opens a page of its own for them.
+- **Members can vote for answers** puts the best answers first. Accepted solutions stay on top.
+- **Private topics** suits support and applications: members see only their own topics, guests none. Whoever may moderate the forum sees all, and administrators do. Search, lists, counts, feeds, notifications and the API follow the same rule. If you turn it off, all topics become visible to everyone who can read the forum.
 
 ### Articles, blogs and databases
 
@@ -136,7 +145,7 @@ Limits for files and the colour of names are set in the list of groups.
 | --- | --- |
 | **General** | who can sign up, how long new members are reviewed, after how many reports a post is hidden, how long posts can be changed, search engines and AI crawlers |
 | **Rules** | words, links, email domains, names and address ranges that are reviewed or refused. They don't apply to the team |
-| **Warnings** | reasons with points, and the bans they lead to |
+| **Warnings** | templates with a text and points, and the bans they lead to |
 | **Announcements** | short messages on every page |
 | **Log** under Moderation | everything the team has done |
 
@@ -147,6 +156,25 @@ If spam comes in waves: turn on the question at sign-up, review the links of new
 **Members** finds people by name or email, changes the main group and creates links for new passwords. **Profile fields**, **Labels** and **Badges** shape profiles and topics.
 
 If somebody lost their second factor, or you locked yourself out, use the [command line](COMMAND-LINE.md): `member:reset-2fa`, `member:password`.
+
+### Messages to members
+
+**Admin → Messages** writes to all members or to some: by group, last visit, time since joining and number of posts. After writing you see how many get it, and can send a test to yourself. Nothing leaves before you press **Send**.
+
+- As a **private message**, everyone gets a conversation of their own with you. It appears in your list as soon as somebody answers.
+- As an **email**, it goes to confirmed addresses only, in small portions. Set how many your mail provider allows per hour. You can stop at any time and send the rest later. A restart doesn't send anything twice.
+- **News** by email only go to members who agreed. Turn on **Offer news by email**, and they are asked at sign-up and in their settings. The time of their consent is stored and part of their data export. Every such email has a link that ends them with one click.
+- An **important notice** reaches everybody, so use it only for what members must know, such as changed rules or a security problem. Never put advertising in it.
+
+### Topics from other sites
+
+**Admin → Feeds** turns new entries of RSS and Atom feeds into topics. Enter the address, choose the forum, the member who writes the topics and how often to look. **Only check the address** shows what would come. An account of its own, such as “News”, makes clear that nobody here wrote the texts.
+
+Normally a topic has the beginning of the entry and a link to the source. Take over whole texts only if you may publish them. If a feed fails, the reason is on this page, and the forum tries again less and less often.
+
+### Pictures from other sites
+
+A picture that lies elsewhere is loaded by every reader's browser from there, and the other site learns their IP addresses. **Admin → Pictures** can change that: your server fetches each picture once and shows its own copy. This needs space and traffic, so it is off at first. You set how much space it may use; what nobody looks at goes after 30 days. The copies are in the folder `pictures` next to the database and don't belong in a backup.
 
 ### Statistics
 

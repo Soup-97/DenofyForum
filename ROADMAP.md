@@ -163,14 +163,14 @@ We worked through a demo of XenForo 2.3 and of WoltLab Suite 6.2 as administrato
 - [ ] Filters for topic lists: time, author, unanswered, order
 
 **Forums and moderation**
-- [ ] Private topics: only the author and the team see them, for support and applications
-- [ ] Votes for answers to questions, the best on top
-- [ ] More kinds of questions when starting a topic: choices, numbers, checkboxes
-- [ ] Prepared texts for warnings
-- [ ] Stop one member from replying in one topic
-- [ ] Message or email to chosen members, only with their consent for news
-- [ ] Topics from RSS feeds
-- [ ] Pictures from other sites through our server, so those sites don't see who reads
+- [x] Private topics: only the author and the team see them, for support and applications
+- [x] Votes for answers to questions, the best on top
+- [x] More kinds of questions when starting a topic: choices, numbers, checkboxes
+- [x] Prepared texts for warnings
+- [x] Stop one member from replying in one topic
+- [x] Message or email to chosen members, only with their consent for news
+- [x] Topics from RSS feeds
+- [x] Pictures from other sites through our server, so those sites don't see who reads
 
 **Not planned:** making disliked members' pages slow or broken on purpose (XenForo's "discouragement"). It contradicts what we promise: whoever is restricted learns why.
 

@@ -334,3 +334,7 @@ p > a:only-child { display: inline-block; padding-block: 2px; }
 .stop h2 { display: flex; align-items: center; gap: 8px; margin-top: 0; font-size: 1.05rem; } .stop > p { margin: 0 0 8px; }
 .big { font-size: 1.15rem; } .big b { font-size: 1.6rem; letter-spacing: -.02em; } pre.letter { white-space: pre-wrap; overflow-wrap: anywhere; } .check small { color: var(--soft); }
 .long { overflow-wrap: anywhere; }
+ul.points, .points ul { list-style: disc; padding-inline-start: 1.3rem; margin-block: .3rem 1rem; } .panel.points { padding-inline-start: 2.2rem; } .points li + li { margin-top: .3rem; }
+.under { display: block; margin: -.55rem 0 1rem; } progress { accent-color: var(--accent); width: 100%; max-width: 26rem; } .pick + .inline { margin-top: 1rem; }
+.start { margin-block: .8rem 1.2rem; }
+.form h3 + .field { margin-top: 10px; }

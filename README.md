@@ -49,7 +49,7 @@ Denofy also runs on [Deno](https://deno.com) 2.9 or later: `deno task start`, an
 - **Lists:** unanswered topics, highlights by how many different people took part, voting for ideas
 - **Email:** confirmed addresses, self-service password reset, bundled notifications with one-click unsubscribe
 - **Search:** full text across every forum a person is allowed to see
-- **Moderation:** pin, lock, move, split and merge topics, many at once, slow mode, reports, approval for new members, warnings with points, bans, log
+- **Moderation:** pin, lock, move, split and merge topics, many at once, slow mode, reports, approval for new members, warnings with points, private topics, bans, log
 - **Teamwork:** take on cases, discuss them where only the team can read, notes about members, how the work is shared
 - **Trust levels:** members who take part can improve wiki posts, and their reports hide a post until a moderator decides
 - **Announcements:** short messages on every page until someone closes them
@@ -85,7 +85,7 @@ Denofy also runs on [Deno](https://deno.com) 2.9 or later: `deno task start`, an
 | `FORUM_THEMES` | Folder with themes | `themes/` |
 | `SAFE_MODE` | `1` starts without extensions, themes and own CSS, to repair something | off |
 | `BACKUP_DIR` | Folder for the daily backups, `off` for none | `backups/` next to the database |
-| `PRIVATE_NETWORK` | `1` lets webhooks and login services reach addresses on your internal network | off |
+| `PRIVATE_NETWORK` | `1` lets webhooks, login services and feeds reach addresses on your internal network | off |
 | `GUEST_LIMIT` | Pages per minute for a visitor without an account, `0` for no limit | `120` |
 | `NODE_ENV` | `production` disables sample data and enables caching | empty |
 

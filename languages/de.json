@@ -2104,8 +2104,6 @@
   "Add a feed": "Feed hinzufügen",
   "Into {0}, written by {1}, {2}.": "Nach {0}, geschrieben von {1}, {2}.",
   "{0} so far.": "Bisher {0}.",
-  "Last read {0}.": "Zuletzt gelesen: {0}.",
-  "Next time {0}.": "Nächstes Mal: {0}.",
   "No feeds yet.": "Noch keine Feeds.",
   "All feeds": "Alle Feeds",
   "Otherwise only the beginning and a link to the source. Only take over whole texts if you may publish them.": "Sonst nur den Anfang und einen Link zur Quelle. Übernimm ganze Texte nur, wenn du sie veröffentlichen darfst.",
@@ -2196,7 +2194,6 @@
   "{0} of {1} sent.": "{0} von {1} verschickt.",
   "{0} still to come.": "{0} folgen noch.",
   "{0} were left out, because they left, were banned or changed their mind in the meantime.": "{0} ausgelassen, weil sie inzwischen gegangen sind, gesperrt wurden oder es sich anders überlegt haben.",
-  "Finished {0}.": "Fertig: {0}.",
   "“Sent” means handed over to the outgoing mail. What can't be delivered is in the error log under System.": "„Verschickt“ heißt: an den Postausgang übergeben. Was sich nicht zustellen lässt, steht im Fehlerprotokoll unter System.",
   "Stop sending": "Versand anhalten",
   "Send the rest": "Den Rest verschicken",
@@ -2307,6 +2304,9 @@
   "copies": {
    "one": "Kopie",
    "other": "Kopien"
-  }
+  },
+  "Last read: {0}": "Zuletzt gelesen: {0}",
+  "Next time: {0}": "Nächstes Mal: {0}",
+  "Finished: {0}": "Fertig: {0}"
  }
 }

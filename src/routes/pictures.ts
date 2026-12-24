@@ -48,11 +48,11 @@ get("/admin/pictures", (c: Ctx) => {
     <form method="post" class="panel form">
       <label class="check"><input type="checkbox" name="on"${s.outsidePictures === "1" && raw(" checked")}> Show pictures from other sites through this server</label>
       ${select(tr("Space for the copies"), "size", SIZES.map((n) => [n, `${fmt(n)} MB`]), SIZES.includes(Number(s.pictureCache)) ? s.pictureCache : 500)}
-      <small>If it is full, the pictures nobody has looked at for the longest time go first. After 30 days without a visitor they go anyway.</small>
-      <h3>What this means</h3><ul><li>Your server sends all these pictures itself. That needs more traffic, depending on how many readers you have.</li><li>Up to ${P.MAX_BYTES / 1_000_000} MB per picture, and only JPEG, PNG, GIF and WebP. Others show a note instead.</li><li>Place and time that cameras write into photos are removed from the copies.</li>
+      <small class="under">If it is full, the pictures nobody has looked at for the longest time go first. After 30 days without a visitor they go anyway.</small>
+      <h3>What this means</h3><ul class="points"><li>Your server sends all these pictures itself. That needs more traffic, depending on how many readers you have.</li><li>Up to ${P.MAX_BYTES / 1_000_000} MB per picture, and only JPEG, PNG, GIF and WebP. Others show a note instead.</li><li>Place and time that cameras write into photos are removed from the copies.</li>
         <li>Browsers no longer load any picture from elsewhere. Exceptions are addresses in your own CSS. Extensions that show pictures from other sites in their own scripts may need a change.</li><li>Texts stay as they are. If you turn it off again, everything is as before.</li></ul>
       <button class="btn">Save</button></form>
-    ${now.n > 0 && html`<form method="post" action="/admin/pictures/empty" class="panel form"><p>${tr`${plural(now.n, "copy", "copies")} at the moment, ${fileSize(now.size)}.`}</p><button class="btn quiet">Delete all copies</button><small>They are fetched again when somebody needs them.</small></form>`}`));
+    ${now.n > 0 && html`<form method="post" action="/admin/pictures/empty" class="panel form"><p>${tr`${plural(now.n, "copy", "copies")} at the moment, ${fileSize(now.size)}.`}</p><button class="btn quiet">Delete all copies</button><small class="under">They are fetched again when somebody needs them.</small></form>`}`));
 });
 post("/admin/pictures", async (c) => {
   const u = c.needAdmin(), f = await c.form(), size = f.int("size");
