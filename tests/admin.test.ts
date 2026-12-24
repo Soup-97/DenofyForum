@@ -230,7 +230,8 @@ test("Nobody raises rights beyond their own, and full administrators are out of 
   assert.equal((await boss.post(`/admin/members/${b}/group`, { group: "2" })).status, 303);
   const list = (await lim.get("/admin/members")).text;
   assert.doesNotMatch(list, new RegExp(`action="/admin/members/${uid("Second")}/`));
-  assert.doesNotMatch(list, /<option value="4"/);
+  assert.doesNotMatch((await lim.get(`/admin/members/${uid("Second")}`)).text, new RegExp(`action="/admin/members/${uid("Second")}/`), "to look at, not to change");
+  assert.doesNotMatch((await lim.get(`/admin/members/${b}`)).text, /<option value="4"/); assert.match((await lim.get(`/admin/members/${b}`)).text, new RegExp(`action="/admin/members/${b}/group"`));
   setGroup("Second", 2);
 });
 test("Administrators of forums can't open what they can't see", async () => {
@@ -413,4 +414,26 @@ test("Without the right to start messages, neither profile nor card offers it", 
   db.run("INSERT INTO fine_rights (group_id, node_id, name, value) VALUES (?, NULL, 'message', 0)", g);
   assert.deepEqual([await offers(`/member/${at}`), await offers(`/member/${at}/card`)], [false, false]);
   db.run("DELETE FROM fine_rights WHERE group_id = ? AND name = 'message' AND node_id IS NULL", g);
+});
+
+test("Managing: the list of members filters, a member has a page, forums move in their rows", async () => {
+  const list = async (query: string) => [...(await boss.get(`/admin/members?${query}`)).text.matchAll(/href="\/admin\/members\/\d+"><b>([^<]+)</g)].map((m) => m[1]);
+  assert.ok((await list("")).includes("Anna")); assert.deepEqual(await list("name=ann"), ["Anna"]);
+  assert.ok((await list("state=team")).includes("Boss")); assert.ok(!(await list("state=team")).includes("Anna")); assert.deepEqual(await list("state=banned"), []);
+  assert.ok((await list("sort=name&state=nonsense&group=x")).length > 1, "unknown choices are ignored");
+  assert.equal((await anna.get(`/admin/members/${uid("Anna")}`)).status, 403); assert.equal((await anna.post("/admin/members/new", { username: "Sneak", email: "sneak@mail.example", password: PW })).status, 403);
+  assert.equal((await boss.post("/admin/members/new", { username: "x", email: "new@mail.example", password: PW })).status, 422);
+  const made = await boss.post("/admin/members/new", { username: "Newcomer", email: "new@mail.example", password: PW });
+  assert.equal(made.location, `/admin/members/${uid("Newcomer")}`); assert.equal(user("Newcomer").group_id, 2);
+  const sheet = (await boss.get(made.location)).text;
+  assert.match(sheet, /new@mail\.example/); assert.match(sheet, new RegExp(`action="/admin/members/${uid("Newcomer")}/group"`)); assert.match(sheet, new RegExp(`action="/member/${uid("Newcomer")}/ban"`));
+  assert.doesNotMatch((await boss.get(`/admin/members/${uid("Boss")}`)).text, /\/group"|\/ban"/, "not for oneself");
+  assert.equal((await boss.post(`/admin/members/${uid("Newcomer")}/group`, { group: "2", back: "1" })).location, `/admin/members/${uid("Newcomer")}`);
+  assert.equal((await boss.get("/admin/members/99999")).status, 404);
+  const a: number = db.run("INSERT INTO nodes (type, title, position) VALUES ('category', 'Move A', 900)").id, b: number = db.run("INSERT INTO nodes (type, title, position) VALUES ('category', 'Move B', 900)").id;
+  const order = () => db.all("SELECT id FROM nodes WHERE parent_id IS NULL ORDER BY position, id").map((n) => n.id as number).filter((id) => id === a || id === b);
+  assert.deepEqual(order(), [a, b]); assert.equal((await anna.post(`/admin/forums/${b}/move`, { to: "up" })).status, 403);
+  await boss.post(`/admin/forums/${b}/move`, { to: "up" }); assert.deepEqual(order(), [b, a]);
+  await boss.post(`/admin/forums/${b}/move`, { to: "up" }); await boss.post(`/admin/forums/${b}/move`, { to: "down" }); await boss.post(`/admin/forums/${a}/move`, { to: "down" }); assert.deepEqual(order(), [b, a], "the end stays the end");
+  db.run("DELETE FROM nodes WHERE id IN (?, ?)", a, b);
 });

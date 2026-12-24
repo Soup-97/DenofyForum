@@ -10,6 +10,8 @@ The first two numbers name the version. The last one is for repairs. Until 1.0 i
 
 - **A new look:** forums are rows in blocks per category with their numbers and the last post, posts show their author in a column of their own, and the menu of the theme Modern is in a coloured header. Who prefers the menu at the side chooses it under Admin, Style
 - **Administration:** it opens with an overview of members, posts, what waits for you and all its parts. The settings moved to their own page, with the name of each at the left
+- **Managing members:** the list filters by group and status and sorts; every member has a page with group, name, login, two-factor login and ban in one place; administrators can add a member
+- **Managing forums:** move forums up and down, add a subforum and open or edit a forum right in its row
 - **Articles:** areas for texts of the editors, with summary, picture, reading time and comments
 - **Blogs:** members write under their own name, decide about comments below their entries, and have a page with everything they wrote
 - **Databases:** entries with fields of your own, as a table or cards, to sort, search and narrow down
