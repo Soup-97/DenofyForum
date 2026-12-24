@@ -11,6 +11,7 @@ import { saveSettings, settings } from "../settings.ts";
 import { fmt, plural, shortDate, url } from "../util.ts";
 import { chosenSymbol, field, layout, pager, problem, select, symbolPicker, userLink } from "../views/layout.ts";
 import { labels, logAction } from "../forum.ts";
+import { isKind, KINDS } from "../areas.ts";
 import { labelTag } from "../views/layout.ts";
 
 const TABS = [["/admin", "General"], ["/admin/stats", "Statistics"], ["/admin/home", "Layout"], ["/admin/themes", "Themes"], ["/admin/style", "Style"], ["/admin/forums", "Forums"], ["/admin/members", "Members"], ["/admin/groups", "Groups"], ["/admin/labels", "Labels"], ["/admin/fields", "Profile fields"], ["/admin/badges", "Badges"], ["/admin/warnings", "Warnings"], ["/admin/rules", "Rules"], ["/admin/announcements", "Announcements"], ["/admin/pages", "Pages"], ["/admin/logins", "Logins"], ["/admin/webhooks", "Webhooks"], ["/admin/extensions", "Extensions"], ["/admin/system", "System"]];
@@ -83,6 +84,7 @@ post("/admin", async (c) => {
 
 /* ---------- Forums ---------- */
 
+const kindName = (k: string) => k === "articles" ? tr("Articles") : k === "blogs" ? tr("Blogs") : tr("Database");
 const childrenOf = (c: Ctx, id: number | null) => [...c.access.nodes.values()].filter((n) => n.parent_id === id);
 
 get("/admin/forums", (c) => {
@@ -90,9 +92,10 @@ get("/admin/forums", (c) => {
   const tree = (parent: number | null): Raw => {
     const list = childrenOf(c, parent);
     return list.length ? html`<ul>${list.map((n) => html`<li><a href="/admin/forums/${n.id}">${n.title}</a>
-      <span class="hint">${n.type === "category" ? tr("Category") : tr`${n.topic_count} topics`}</span>${tree(n.id)}</li>`)}</ul>` : html``;
+      <span class="hint">${n.type === "category" ? tr("Category") : `${n.kind ? `${kindName(n.kind)}, ` : ""}${n.kind ? plural(n.topic_count, "entry", "entries") : tr`${n.topic_count} topics`}`}</span>${tree(n.id)}</li>`)}</ul>` : html``;
   };
-  return c.html(adminPage(c, tr("Forums"), html`<div class="row"><a class="btn" href="/admin/forums/new?type=forum">New forum</a><a class="btn quiet" href="/admin/forums/new?type=category">New category</a></div>
+  return c.html(adminPage(c, tr("Forums"), html`<div class="row"><a class="btn" href="/admin/forums/new?type=forum">New forum</a><a class="btn quiet" href="/admin/forums/new?type=category">New category</a><details class="menu"><summary class="btn quiet">New area</summary><div><a href="/admin/forums/new?kind=articles">Articles</a><a href="/admin/forums/new?kind=blogs">Blogs</a><a href="/admin/forums/new?kind=data">Database</a></div></details></div>
+    <p class="hint">Areas for articles, blogs and databases work like forums, with the same permissions, comments and moderation.</p>
     ${c.access.nodes.size ? html`<div class="panel form tree">${tree(null)}</div>` : html`<p class="empty panel">Still empty. Create a category and then your first forum in it.</p>`}`));
 });
 
@@ -107,18 +110,18 @@ function nodeForm(c: Ctx, n: Row, error = ""): Raw {
     ...[...c.access.nodes.values()].filter((x) => !inside.has(x.id) && (x.type === "category" || !x.parent_id || c.access.nodes.get(x.parent_id)?.type === "category"))
       .map((x): [number, string] => [x.id, x.type === "category" ? x.title : tr`Subforum of ${x.title}`])];
   const groups = db.all("SELECT * FROM groups WHERE is_admin = 0 ORDER BY id");
-  const isForum = n.type === "forum";
-  return adminPage(c, n.title || "New", html`<h2>${n.id ? n.title : isForum ? tr("New forum") : tr("New category")}</h2>${problem(error)}
+  const isForum = n.type === "forum", kind: string = n.kind ?? "", fresh = kind === "articles" ? tr("New area for articles") : kind === "blogs" ? tr("New area for blogs") : kind === "data" ? tr("New database") : tr("New forum");
+  return adminPage(c, n.title || "New", html`<h2>${n.id ? n.title : isForum ? fresh : tr("New category")}</h2>${!!n.id && kind === "data" && html`<p><a class="btn quiet" href="/admin/forums/${n.id}/fields">Fields of the entries</a></p>`}${problem(error)}
     <form method="post" class="panel form"><input type="hidden" name="type" value="${n.type}">
-      ${field({ label: tr("Title"), name: "title", value: n.title, attrs: 'required maxlength="80"' })}
-      ${isForum && html`${field({ label: tr("Description"), name: "description", value: n.description, attrs: 'maxlength="200"' })}${area(tr("Hint for new topics"), "hint", n.hint, tr("Shown above the form, for example what to include."))}${area(tr("Questions for new topics"), "questions", n.questions, tr("One per line, eight at most. Put a * at the end if an answer is required, for example: Which device? *"))}${select(tr("Located in"), "parent", parents, n.parent_id ?? "")}`}
-      ${isForum && html`<label class="check"><input type="checkbox" name="voting"${n.voting && raw(" checked")}> Members can vote for topics here, for example for ideas</label>`}
+      ${field({ label: tr("Title"), name: "title", value: n.title, attrs: 'required maxlength="80"' })}${isForum && select(tr("Kind"), "kind", trPairs(KINDS), kind)}
+      ${isForum && html`${field({ label: tr("Description"), name: "description", value: n.description, attrs: 'maxlength="200"' })}${area(tr("Hint for new topics"), "hint", n.hint, tr("Shown above the form, for example what to include."))}${!kind && area(tr("Questions for new topics"), "questions", n.questions, tr("One per line, eight at most. Put a * at the end if an answer is required, for example: Which device? *"))}${select(tr("Located in"), "parent", parents, n.parent_id ?? "")}`}
+      ${isForum && html`<label class="check"><input type="checkbox" name="voting"${n.voting && raw(" checked")}> Members can vote for topics here, for example for ideas</label><label class="check"><input type="checkbox" name="menu"${n.menu && raw(" checked")}> Show in the menu at the top</label>${kind === "data" && select(tr("Show entries as"), "display", [["", tr("Table")], ["cards", tr("Cards with pictures")]], n.display ?? "")}`}
       ${isForum && symbolPicker(n.icon ?? "")}
       ${field({ label: tr("Order"), name: "position", type: "number", value: n.position ?? 0, hint: tr("Smaller numbers come first.") })}
       ${isForum && html`<fieldset><legend>Permissions</legend><div class="scroll"><table class="rights"><thead><tr><th>Group</th>${RIGHTS.map(([, l]) => html`<th>${tr(l)}</th>`)}</tr></thead><tbody>
         ${groups.map((g) => {
-          const have = (n.id && db.get("SELECT * FROM permissions WHERE node_id = ? AND group_id = ?", n.id, g.id)) || defaultRights(g);
-          return html`<tr><th>${tr(g.name)}</th>${RIGHTS.map(([r, l]) => html`<td><input type="checkbox" name="r-${g.id}-${r}" aria-label="${tr(g.name)}: ${tr(l)}"${have[r as keyof typeof have] && raw(" checked")}${
+          const have = (n.id && db.get("SELECT * FROM permissions WHERE node_id = ? AND group_id = ?", n.id, g.id)) || (kind === "articles" && !g.is_staff ? { ...defaultRights(g), topic: 0 } : defaultRights(g));
+          return html`<tr><th>${tr(g.name)}</th>${RIGHTS.map(([r, l]) => html`<td><input type="checkbox" name="r-${g.id}-${r}" aria-label="${tr(g.name)}: ${tr(l)}"${!!have[r as keyof typeof have] && raw(" checked")}${
             g.id === GUEST && r !== "view" && raw(" disabled")}></td>`)}</tr>`;
         })}</tbody></table></div><small>Administrators can always do everything.</small></fieldset>`}
       <button class="btn">Save</button></form>
@@ -126,7 +129,7 @@ function nodeForm(c: Ctx, n: Row, error = ""): Raw {
 }
 const nodeOr404 = (c: Ctx) => { const n = c.access.nodes.get(c.id); if (!n) throw notFound(); return n; };
 
-get("/admin/forums/new", (c) => { c.needAdmin(); return c.html(nodeForm(c, { type: c.q("type") === "category" ? "category" : "forum" })); });
+get("/admin/forums/new", (c) => { c.needAdmin(); return c.html(nodeForm(c, { type: c.q("type") === "category" ? "category" : "forum", kind: isKind(c.q("kind")) ? c.q("kind") : "", ...({ articles: { menu: 1, icon: "news" }, blogs: { menu: 1, icon: "book" }, data: { menu: 1, icon: "scroll" } }[c.q("kind")]) })); });
 get("/admin/forums/:id", (c) => { c.needAdmin(); return c.html(nodeForm(c, nodeOr404(c))); });
 
 async function saveNode(c: Ctx, old?: Row) {
@@ -135,6 +138,8 @@ async function saveNode(c: Ctx, old?: Row) {
   const type = old?.type ?? (f.str("type") === "category" ? "category" : "forum");
   const parentId = type === "forum" ? f.int("parent") || null : null;
   const v: Row = { ...old, type, title: f.str("title", 80), description: f.str("description"), hint: f.text("hint").slice(0, 1000), questions: f.text("questions").split("\n").map((q) => q.trim().slice(0, 150)).filter((q) => q && q !== "*").slice(0, 8).join("\n"), parent_id: parentId, position: f.int("position"), voting: f.has("voting") ? 1 : 0, icon: chosenSymbol(f.str("icon", 40), old?.icon) };
+  v.kind = type === "forum" && isKind(f.str("kind")) ? f.str("kind") : ""; v.menu = f.has("menu") ? 1 : 0;
+  v.display = f.has("display") ? f.str("display") === "cards" ? "cards" : "" : old?.display ?? ""; if (v.kind) v.questions = "";
   if (!v.title) return c.html(nodeForm(c, v, "Enter a title."), 422);
   // At most category > forum > subforum, and never inside itself.
   for (let p = parentId ? c.access.nodes.get(parentId) : undefined, depth = 0; p; p = c.access.nodes.get(p.parent_id), depth++) {
@@ -145,6 +150,7 @@ async function saveNode(c: Ctx, old?: Row) {
     let nodeId = old?.id;
     if (nodeId) db.run("UPDATE nodes SET title = ?, description = ?, hint = ?, questions = ?, parent_id = ?, position = ?, voting = ?, icon = ? WHERE id = ?", v.title, v.description, v.hint, v.questions, parentId, v.position, v.voting, v.icon, nodeId);
     else nodeId = db.run("INSERT INTO nodes (type, title, description, hint, questions, parent_id, position, voting, icon) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", type, v.title, v.description, v.hint, v.questions, parentId, v.position, v.voting, v.icon).id;
+    db.run("UPDATE nodes SET kind = ?, display = ?, menu = ? WHERE id = ?", v.kind, v.display, v.menu, nodeId);
     if (type === "forum") {
       for (const g of db.all("SELECT id FROM groups WHERE is_admin = 0")) {
         const on = (r: Right) => (f.has(`r-${g.id}-${r}`) && (g.id !== GUEST || r === "view") ? 1 : 0);
@@ -154,7 +160,7 @@ async function saveNode(c: Ctx, old?: Row) {
     return nodeId;
   });
   logAction(c.user!.id, old ? "Forum changed" : "Forum created", v.title, `/admin/forums/${id}`);
-  return c.redirect("/admin/forums", tr`“${v.title}” saved.`);
+  return c.redirect(v.kind === "data" && old?.kind !== "data" ? `/admin/forums/${id}/fields` : "/admin/forums", tr`“${v.title}” saved.`);
 }
 post("/admin/forums/new", (c) => saveNode(c));
 post("/admin/forums/:id", (c) => saveNode(c, nodeOr404(c)));

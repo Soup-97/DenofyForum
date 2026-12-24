@@ -6,6 +6,8 @@ import { esc } from "../html.ts";
 import { db, type Row } from "../db.ts";
 import { idList } from "../access.ts";
 import { AI_AGENTS } from "../agents.ts";
+import { all as allPages, front, href as pageHref } from "../own-pages.ts";
+import { maySeePage } from "../files.ts";
 import { published } from "../pages.ts";
 import { absolute, guest } from "../seo.ts";
 import { settings } from "../settings.ts";
@@ -27,7 +29,7 @@ const iso = (t: number) => new Date(t).toISOString();
 /** Links within the forum need the domain when read elsewhere. */
 const content = (html: string) => html.replace(/(href|src)="\/(?!\/)/g, `$1="${esc(absolute("/"))}`);
 
-const POSTS = "SELECT p.id, p.html, p.created_at, p.edited_at, u.username, t.id topic_id, t.title, t.last_post_at FROM posts p JOIN topics t ON t.id = p.topic_id JOIN users u ON u.id = p.user_id WHERE p.deleted_at IS NULL AND t.deleted_at IS NULL";
+const POSTS = "SELECT p.id, p.html, p.created_at, p.edited_at, u.username, t.id topic_id, t.title, t.last_post_at, CASE WHEN p.id = t.first_post_id THEN t.summary ELSE '' END summary FROM posts p JOIN topics t ON t.id = p.topic_id JOIN users u ON u.id = p.user_id WHERE p.deleted_at IS NULL AND t.deleted_at IS NULL";
 const NEWEST = " ORDER BY p.id DESC LIMIT 30";
 
 function feed(c: Ctx, title: string, page: string, posts: Row[], entryTitle: (p: Row) => string): Res {
@@ -38,7 +40,7 @@ function feed(c: Ctx, title: string, page: string, posts: Row[], entryTitle: (p:
 <link rel="self" href="${xml(absolute(c.path))}"/><link rel="alternate" type="text/html" href="${xml(absolute(page))}"/>
 ${posts.map((p) => `<entry><title>${xml(entryTitle(p))}</title><id>${xml(absolute(`/post/${p.id}`))}</id><link rel="alternate" type="text/html" href="${xml(absolute(`/post/${p.id}`))}"/>
 <published>${iso(p.created_at)}</published><updated>${iso(p.edited_at ?? p.created_at)}</updated><author><name>${xml(p.username)}</name></author>
-<content type="html">${xml(content(p.html))}</content></entry>`).join("\n")}
+${p.summary ? `<summary>${xml(p.summary)}</summary>` : ""}<content type="html">${xml(content(p.html))}</content></entry>`).join("\n")}
 </feed>`);
 }
 
@@ -81,7 +83,8 @@ get("/sitemap/:id", (c) => {
   listed();
   const a = guest();
   const rows = c.id === 0
-    ? [entry("/"), ...a.forums().map((id) => a.nodes.get(id)!).map((n) => entry(url("forum", n.id, n.title))), ...["rules", "privacy", "imprint"].filter((p) => published().has(p)).map((p) => entry(`/${p}`)), entry("/contact")]
+    ? [entry("/"), ...a.forums().map((id) => a.nodes.get(id)!).map((n) => entry(url("forum", n.id, n.title))), ...["rules", "privacy", "imprint"].filter((p) => published().has(p)).map((p) => entry(`/${p}`)), entry("/contact"),
+      ...(front(a) ? [entry("/forums")] : []), ...allPages().filter((p) => p.live && p.id !== front(a)?.id && maySeePage(a, p)).map((p) => entry(pageHref(p), p.updated_at))]
     : db.all(`SELECT id, title, last_post_at ${topicsIn()} ORDER BY id LIMIT ? OFFSET ?`, PER_FILE, (c.id - 1) * PER_FILE).map((t) => entry(url("topic", t.id, t.title), t.last_post_at));
   if (!rows.length) throw notFound();
   return cached(c, XML, `<?xml version="1.0" encoding="UTF-8"?>\n<urlset ${NS}>${rows.join("\n")}</urlset>`);

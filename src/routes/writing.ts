@@ -134,7 +134,7 @@ post("/drafts/delete", async (c) => {
 const mine = (c: Ctx) => { const s = D.oneScheduled(c.need().id, c.id); if (!s) throw notFound(); return s; };
 get("/scheduled/:id", (c) => {
   const s = mine(c), x = D.extrasOf(s);
-  return c.html(topicForm(c, { forum: s.forum_id, title: s.title, body: s.body, labels: x.labelIds, question: x.poll?.question, options: x.poll?.options.join("\n"), multi: x.poll?.multi, days: x.poll?.days, at: s.publish_at, scheduled: s.id }));
+  return c.html(topicForm(c, { forum: s.forum_id, title: s.title, body: s.body, labels: x.labelIds, question: x.poll?.question, options: x.poll?.options.join("\n"), multi: x.poll?.multi, days: x.poll?.days, at: s.publish_at, scheduled: s.id, summary: x.summary, values: x.values }));
 });
 post("/scheduled/:id/publish", (c) => {
   const id = D.publish(mine(c));

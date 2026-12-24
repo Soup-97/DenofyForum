@@ -7,8 +7,7 @@ import { checkPassword, createUser, nameKey, setPassword } from "./auth.ts";
 import { backup } from "./backup.ts";
 import { config, VERSION } from "./config.ts";
 import { db, type Row } from "./db.ts";
-import { render, logAction } from "./forum.ts";
-import { withoutSpoilers } from "./markdown.ts";
+import { render, logAction, searchable } from "./forum.ts";
 import { settings, saveSettings } from "./settings.ts";
 import { disable } from "./twofactor.ts";
 import { DAY, fmt, fullDate } from "./util.ts";
@@ -124,8 +123,8 @@ const commands: Record<string, Command> = {
     if (!what || what === "search") {
       db.tx(() => {
         db.run("DELETE FROM posts_fts");
-        for (let id = 0, rows: Row[]; (rows = db.all("SELECT p.id, p.body, CASE WHEN t.first_post_id = p.id THEN t.title ELSE '' END title FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.id > ? ORDER BY p.id LIMIT 1000", id)).length; id = rows.at(-1)!.id)
-          for (const p of rows) db.run("INSERT INTO posts_fts (rowid, title, body) VALUES (?, ?, ?)", p.id, p.title, withoutSpoilers(p.body));
+        for (let id = 0, rows: Row[]; (rows = db.all("SELECT p.id, p.body, p.topic_id, t.first_post_id, CASE WHEN t.first_post_id = p.id THEN t.title ELSE '' END title FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.id > ? ORDER BY p.id LIMIT 1000", id)).length; id = rows.at(-1)!.id)
+          for (const p of rows) db.run("INSERT INTO posts_fts (rowid, title, body) VALUES (?, ?, ?)", p.id, p.title, searchable(p, { id: p.topic_id, first_post_id: p.first_post_id }, p.body));
       });
       out("Search: done");
     }

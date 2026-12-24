@@ -53,24 +53,25 @@ const person = (p: Row) => /^Deleted member \d+$/.test(p.username) ? { "@type": 
 const iso = (t: number) => new Date(t).toISOString();
 const likes = (n: number) => n ? { interactionStatistic: { "@type": "InteractionCounter", interactionType: "https://schema.org/LikeAction", userInteractionCount: n } } : {};
 
+const SCHEMA: Record<string, string> = { articles: "Article", blogs: "BlogPosting", forum: "DiscussionForumPosting" };
 /** https://developers.google.com/search/docs/appearance/structured-data/discussion-forum */
-export function topicMeta(t: Row, first: Row, shown: Row[], page: number, likesOf: (id: number) => number, crumbs: [string, string][]): Meta {
+export function topicMeta(t: Row, first: Row, shown: Row[], page: number, likesOf: (id: number) => number, crumbs: [string, string][], kind = "", home = "/"): Meta {
   const path = url("topic", t.id, t.title);
   const text = plain(first.html);
   const src = pictureOf(first.html);
   const image = src?.startsWith("/") ? absolute(src) : src;
   const at = (p: Row) => absolute(path + (page > 1 ? `?page=${page}` : "") + `#p${p.id}`);
   return {
-    canonical: path, type: "article", image, description: shorten(text) || undefined,
+    canonical: path, type: "article", image, description: t.summary || shorten(text) || undefined,
     feed: { href: `/topic/${t.id}/feed`, title: tr`Replies to ${t.title}` },
     data: [{
-      "@context": "https://schema.org", "@type": "DiscussionForumPosting", "@id": absolute(path), url: absolute(path), headline: t.title,
-      text: text || t.title, ...(image ? { image } : {}), author: person(first), datePublished: iso(first.created_at), ...(first.edited_at ? { dateModified: iso(first.edited_at) } : {}),
+      "@context": "https://schema.org", "@type": SCHEMA[kind] ?? SCHEMA.forum, "@id": absolute(path), url: absolute(path), headline: t.title,
+      ...(kind === "articles" || kind === "blogs" ? { articleBody: text || t.title, mainEntityOfPage: absolute(path) } : { text: text || t.title }), ...(image ? { image } : {}), author: person(first), datePublished: iso(first.created_at), ...(first.edited_at ? { dateModified: iso(first.edited_at) } : {}),
       ...likes(likesOf(first.id)), commentCount: t.reply_count,
       comment: shown.filter((p) => p.id !== first.id && !p.deleted_at).map((p) => ({ "@type": "Comment", url: at(p), text: plain(p.html) || "Quote", author: person(p), datePublished: iso(p.created_at), ...likes(likesOf(p.id)) })),
     }, {
       "@context": "https://schema.org", "@type": "BreadcrumbList",
-      itemListElement: [["/", "Forums"], ...crumbs, [path, t.title]].map(([href, name], i) => ({ "@type": "ListItem", position: i + 1, name, item: absolute(href) })),
+      itemListElement: [[home, "Forums"], ...crumbs, [path, t.title]].map(([href, name], i) => ({ "@type": "ListItem", position: i + 1, name, item: absolute(href) })),
     }],
   };
 }

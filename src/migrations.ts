@@ -626,4 +626,37 @@ export const migrations: string[] = [
   CREATE INDEX posts_created ON posts(created_at) WHERE deleted_at IS NULL;
   CREATE INDEX reactions_created ON reactions(created_at);
   `,
+  /* 14: articles, blogs, databases, own pages */
+  `
+  ALTER TABLE nodes ADD COLUMN kind TEXT NOT NULL DEFAULT ''; -- '' = forum, articles, blogs, data
+  ALTER TABLE nodes ADD COLUMN display TEXT NOT NULL DEFAULT ''; -- of a database: '' = table, cards
+  ALTER TABLE nodes ADD COLUMN menu INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE topics ADD COLUMN summary TEXT NOT NULL DEFAULT '';
+  ALTER TABLE topics ADD COLUMN comments_off INTEGER NOT NULL DEFAULT 0; -- by the author of a blog entry
+  CREATE TABLE data_fields (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    node_id INTEGER NOT NULL REFERENCES nodes(id) ON DELETE CASCADE,
+    title TEXT NOT NULL, type TEXT NOT NULL, options TEXT NOT NULL DEFAULT '',
+    must INTEGER NOT NULL DEFAULT 0, listed INTEGER NOT NULL DEFAULT 0, position INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX data_fields_node ON data_fields(node_id);
+  CREATE TABLE data_values (
+    topic_id INTEGER NOT NULL REFERENCES topics(id) ON DELETE CASCADE,
+    field_id INTEGER NOT NULL REFERENCES data_fields(id) ON DELETE CASCADE,
+    value TEXT NOT NULL, number REAL, -- numbers and dates once more, to sort by
+    PRIMARY KEY (topic_id, field_id)
+  ) WITHOUT ROWID;
+  CREATE INDEX data_values_field ON data_values(field_id, value);
+  -- Pages put together from blocks
+  CREATE TABLE own_pages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    slug TEXT NOT NULL UNIQUE, title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',
+    blocks TEXT NOT NULL DEFAULT '[]', -- JSON, see own-pages.ts
+    groups TEXT NOT NULL DEFAULT '', -- numbers with commas, empty = everyone
+    live INTEGER NOT NULL DEFAULT 0, menu INTEGER NOT NULL DEFAULT 0, icon TEXT NOT NULL DEFAULT '', position INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL
+  );
+  ALTER TABLE file_uses ADD COLUMN page_id INTEGER REFERENCES own_pages(id) ON DELETE CASCADE;
+  CREATE INDEX file_uses_page ON file_uses(page_id) WHERE page_id IS NOT NULL;
+  `,
 ];

@@ -60,7 +60,9 @@
     "title": "string, required",
     "text": "string, required",
     "labels": "array",
-    "answers": "array"
+    "answers": "array",
+    "summary": "string",
+    "fields": "object"
    }
   },
   "PATCH /topics/:id": {
@@ -71,7 +73,9 @@
     "labels": "array",
     "pinned": "boolean",
     "locked": "boolean",
-    "forum": "integer"
+    "forum": "integer",
+    "summary": "string",
+    "fields": "object"
    }
   },
   "DELETE /topics/:id": {
@@ -231,6 +235,7 @@
     "[]": {
      "id": "number",
      "type": "string",
+     "kind": "string",
      "parent_id": "nothing",
      "title": "string",
      "description": "string",
@@ -251,6 +256,7 @@
   "/forums/:id": {
    "id": "number",
    "type": "string",
+   "kind": "string",
    "parent_id": "nothing",
    "title": "string",
    "description": "string",
@@ -292,6 +298,8 @@
      "id": "number",
      "forum_id": "number",
      "title": "string",
+     "summary": "string",
+     "fields": "empty list",
      "author": {
       "id": "number",
       "name": "string"
@@ -329,6 +337,8 @@
    "id": "number",
    "forum_id": "number",
    "title": "string",
+   "summary": "string",
+   "fields": "empty list",
    "author": {
     "id": "number",
     "name": "string"

@@ -54,7 +54,7 @@ export function literals(src: string): Found[] {
 }
 
 /** Written with capitals, but nothing to translate. */
-const NAMES = new Set("NULL Ed25519 HEAD OPTIONS JWT RSA EC OKP Person Comment Quote ListItem BreadcrumbList InteractionCounter DiscussionForumPosting WebSite Edge Opera Firefox Chrome Safari Android Windows Mac ChromeOS Linux Discord Retry-After User-Agent Referrer-Policy WWW-Authenticate".split(" "));
+const NAMES = new Set("NULL Ed25519 HEAD OPTIONS JWT RSA EC OKP Person Comment Quote ListItem BreadcrumbList InteractionCounter DiscussionForumPosting Article BlogPosting WebSite Edge Opera Firefox Chrome Safari Android Windows Mac ChromeOS Linux Discord Retry-After User-Agent Referrer-Policy WWW-Authenticate".split(" "));
 /** Not part of the interface, or English on purpose: the command line, the description of the API, imports. */
 const SKIP = /^(cli|agents|backup-files|errors|fetch|hooks|images|push|oidc|seed|make-backup|restore|reset-2fa|migrations|main|texts|i18n|html|smtp|markdown|highlight|db|config|files|links|mail|live|totp|old-passwords)\.ts$|^import\/|^routes\/api\.ts$/;
 /** Texts that are put together from parts or live in the database from the start. */

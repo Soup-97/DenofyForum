@@ -4,6 +4,21 @@ What administrators should know before updating. How to update is in [docs/BACKU
 
 The first two numbers name the version. The last one is for repairs. Until 1.0 is out, [the roadmap](ROADMAP.md) shows what is missing for it.
 
+## 1.1, in the works
+
+**New**
+
+- **Articles:** areas for texts of the editors, with summary, picture, reading time and comments
+- **Blogs:** members write under their own name, decide about comments below their entries, and have a page with everything they wrote
+- **Databases:** entries with fields of your own, as a table or cards, to sort, search and narrow down
+- **Own pages** put together from blocks: text, banner, latest topics or articles, links, forums, numbers. One of them can be the first page of the site
+- All of it uses the groups, permissions, reactions, search, moderation, feeds, API and data export of the forum. Nothing appears until you create it
+
+**Please check**
+
+- Extensions that show something on the first page (`home.top` and so on) appear at `/forums` as soon as an own page is the first page
+- Extensions with their own CSS for topics: articles have the class `article`, not `post`
+
 ## 0.9.0
 
 **New**

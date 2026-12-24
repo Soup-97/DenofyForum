@@ -12,6 +12,7 @@ import { settings } from "../settings.ts";
 import * as P from "../pages.ts";
 import * as C from "../cases.ts";
 import { adminPage } from "./admin.ts";
+import { ownList } from "./own-pages.ts";
 
 /* ---------- Pages ---------- */
 
@@ -123,8 +124,8 @@ post("/mod/case/:id", async (c) => {
 get("/admin/pages", (c) => {
   c.needAdmin();
   const live = P.published();
-  return c.html(adminPage(c, tr("Pages"), html`<p>These pages are linked at the bottom of every page once they have text. The starting texts are a help, not legal advice.</p>
-    <h2 class="sr">All pages</h2><ul class="hits panel">${Object.entries(P.PAGES).map(([slug, p]) => html`<li><h3><a href="/admin/pages/${slug}">${tr(p.title)}</a> <span class="tag${live.has(slug) ? " good" : ""}">${live.has(slug) ? tr("Published") : slug === "contact" ? tr("Form only") : tr("Not published")}</span></h3><p>${tr(p.hint)}</p></li>`)}</ul>`));
+  return c.html(adminPage(c, tr("Pages"), html`${ownList()}<h2>Rules and legal pages</h2><p>These pages are linked at the bottom of every page once they have text. The starting texts are a help, not legal advice.</p>
+    <ul class="hits panel">${Object.entries(P.PAGES).map(([slug, p]) => html`<li><h3><a href="/admin/pages/${slug}">${tr(p.title)}</a> <span class="tag${live.has(slug) ? " good" : ""}">${live.has(slug) ? tr("Published") : slug === "contact" ? tr("Form only") : tr("Not published")}</span></h3><p>${tr(p.hint)}</p></li>`)}</ul>`));
 });
 function pageForm(c: Ctx, slug: string, body?: string, error = "") {
   const info = Object.hasOwn(P.PAGES, slug) ? P.PAGES[slug] : undefined;

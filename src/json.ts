@@ -1,5 +1,6 @@
 /** How the forum looks to other programs: for the API and for webhooks. */
 import type { Access } from "./access.ts";
+import { fieldsOf, optionsOf, valuesOf } from "./areas.ts";
 import { db, type Row } from "./db.ts";
 import { labelsOf } from "./forum.ts";
 import { questionsOf } from "./posting.ts";
@@ -11,14 +12,19 @@ const person = (id: number, name?: string) => ({ id, name: name ?? (db.value("SE
 const state = (x: Row) => x.pending ? "waiting" : x.deleted_at ? "removed" : "visible";
 
 export const forumJson = (n: Row, a?: Access) => ({
-  id: n.id, type: n.type, parent_id: n.parent_id, title: n.title, description: n.description, topics: n.topic_count, posts: n.post_count,
+  id: n.id, type: n.type, kind: n.kind || "forum", parent_id: n.parent_id, title: n.title, description: n.description, topics: n.topic_count, posts: n.post_count,
   ...(a && n.type === "forum" ? { may_start_topics: a.can("topic", n.id), may_reply: a.can("reply", n.id), questions: questionsOf(n).map((q) => ({ text: q.text, required: q.must })) } : {}),
+  ...(n.kind === "data" ? { fields: fieldsOf(n.id).map((f) => ({ id: f.id, name: f.title, type: f.type, required: !!f.must, options: optionsOf(f) })) } : {}),
   url: absolute(url("forum", n.id, n.title)),
 });
+function entryFields(t: Row) {
+  const v = valuesOf([t.id]).get(t.id);
+  return v ? fieldsOf(t.forum_id).filter((f) => v[f.id]).map((f) => ({ id: f.id, name: f.title, value: v[f.id] })) : [];
+}
 export const topicJson = (t: Row) => ({
-  id: t.id, forum_id: t.forum_id, title: t.title, author: person(t.user_id, t.username), created_at: iso(t.created_at), first_post_id: t.first_post_id,
+  id: t.id, forum_id: t.forum_id, title: t.title, summary: t.summary, fields: entryFields(t), author: person(t.user_id, t.username), created_at: iso(t.created_at), first_post_id: t.first_post_id,
   last_post: { id: t.last_post_id, author: person(t.last_user_id, t.last_username), created_at: iso(t.last_post_at) },
-  replies: t.reply_count, views: t.view_count, votes: t.vote_count, pinned: !!t.pinned, locked: !!t.locked, solution_id: t.solution_id,
+  replies: t.reply_count, views: t.view_count, votes: t.vote_count, pinned: !!t.pinned, locked: !!t.locked || !!t.comments_off, solution_id: t.solution_id,
   labels: labelsOf(t.id).map((l) => ({ id: l.id, name: l.name })), state: state(t), url: absolute(url("topic", t.id, t.title)),
 });
 export function postJson(p: Row, userId = 0) {

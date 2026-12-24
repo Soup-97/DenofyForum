@@ -27,7 +27,7 @@ export const cleanUp = (now = Date.now()) => db.run("DELETE FROM drafts WHERE up
 
 /* ---------- Scheduled topics ---------- */
 
-export type Extras = Pick<TopicExtras, "labelIds" | "poll">;
+export type Extras = Pick<TopicExtras, "labelIds" | "poll" | "summary" | "values">;
 export function schedule(userId: number, forumId: number, title: string, body: string, x: Extras, at: number) {
   db.run("INSERT INTO scheduled (user_id, forum_id, title, body, extras, publish_at) VALUES (?, ?, ?, ?, ?, ?)", userId, forumId, title, body, JSON.stringify(x), at);
 }
@@ -37,7 +37,7 @@ export const oneScheduled = (userId: number, id: number) => db.get("SELECT * FRO
 /** Older entries know only one label. */
 export function extrasOf(s: Row): Extras {
   const x = JSON.parse(s.extras);
-  return { labelIds: x.labelIds ?? (x.labelId ? [x.labelId] : []), poll: x.poll };
+  return { labelIds: x.labelIds ?? (x.labelId ? [x.labelId] : []), poll: x.poll, summary: x.summary, values: x.values };
 }
 
 /** Publishes one topic now. Rights count at this moment, not when it was written. */
