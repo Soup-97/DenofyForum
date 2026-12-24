@@ -604,3 +604,20 @@ if (document.querySelector("[data-updating]")) {
   };
   for (const type of ["pointerover", "focusin"]) document.addEventListener(type, first);
 }
+
+// Forums in the administration can be dragged to another place among their neighbours. The arrows do the same without a mouse.
+for (const li of document.querySelectorAll(".tree li[data-node]")) {
+  li.draggable = true;
+  li.addEventListener("dragstart", (e) => { e.stopPropagation(); li.classList.add("drag"); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", li.dataset.node); });
+  li.addEventListener("dragend", () => { li.classList.remove("drag"); for (const x of document.querySelectorAll(".tree .over")) x.classList.remove("over"); });
+  const moved = () => { const from = document.querySelector(".tree li.drag"); return from && from !== li && from.parentElement === li.parentElement ? from : null; };
+  li.addEventListener("dragover", (e) => { if (!moved()) return; e.preventDefault(); e.stopPropagation(); li.classList.add("over"); });
+  li.addEventListener("dragleave", () => li.classList.remove("over"));
+  li.addEventListener("drop", (e) => {
+    const from = moved(); if (!from) return;
+    e.preventDefault(); e.stopPropagation();
+    const form = document.createElement("form"), place = document.createElement("input");
+    form.method = "post"; form.action = `/admin/forums/${from.dataset.node}/move`; place.type = "hidden"; place.name = "place"; place.value = [...li.parentElement.children].indexOf(li);
+    form.append(place); document.body.append(form); form.submit();
+  });
+}

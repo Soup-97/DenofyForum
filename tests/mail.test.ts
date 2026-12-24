@@ -171,7 +171,7 @@ test("Test mail and status are for administrators only", async () => {
   smtp.inbox = [];
   assert.equal((await admin.post("/admin/test-mail")).status, 303);
   assert.equal(smtp.inbox.length, 1);
-  assert.match((await admin.get("/admin")).text, /Sent through <b>127\.0\.0\.1/);
+  assert.match((await admin.get("/admin/settings")).text, /Sent through <b>127\.0\.0\.1/);
 });
 
 test("Deleting an account also removes waiting mail", async () => {

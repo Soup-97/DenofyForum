@@ -102,5 +102,5 @@ post("/admin/test-mail", async (c) => {
   try {
     await deliver({ to: u.email, subject: tr`Test email from ${settings().name}`, text: tr`Hello ${u.username},\n\nif you can read this, sending email works.\n` });
   } catch (e) { throw new HttpError(502, tr`Sending failed: ${e instanceof Error ? e.message : e}`); }
-  return c.redirect("/admin", tr`Test email sent to ${u.email}.`);
+  return c.redirect("/admin/settings", tr`Test email sent to ${u.email}.`);
 });

@@ -161,13 +161,14 @@ test("A theme can't smuggle in anything", () => {
 });
 
 test("Choosing, trying out, uploading and deleting themes", async () => {
-  assert.match((await guest.get("/")).text, /data-layout="side"[\s\S]*class="side"/);
+  assert.match((await guest.get("/")).text, /data-layout="top"/); assert.match(await css(guest), /--top: var\(--bar\)/);
   assert.equal((await anna.get("/admin/themes")).status, 403); assert.equal((await anna.post("/admin/themes/classic", { do: "use" })).status, 403);
-  await admin.post("/admin/themes/classic", { do: "try" });
-  assert.match((await admin.get("/")).text, /data-layout="top"[\s\S]*trying out the theme/); assert.match((await guest.get("/")).text, /data-layout="side"/);
-  anna.jar.set("try", "classic"); assert.match((await anna.get("/")).text, /data-layout="side"/); anna.jar.delete("try");
+  await admin.post("/admin/themes/night", { do: "try" });
+  assert.match((await admin.get("/")).text, /data-layout="side"[\s\S]*trying out the theme/); assert.match((await guest.get("/")).text, /data-layout="top"/);
+  anna.jar.set("try", "night"); assert.match((await anna.get("/")).text, /data-layout="top"/); anna.jar.delete("try");
+  await admin.post("/admin/themes/night", { do: "use" });
+  assert.match((await guest.get("/")).text, /data-layout="side"[\s\S]*class="side"/); assert.doesNotMatch((await admin.get("/")).text, /trying out/); assert.doesNotMatch(await css(guest), /--top: var\(--bar\)/);
   await admin.post("/admin/themes/classic", { do: "use" });
-  assert.match((await guest.get("/")).text, /data-layout="top"/); assert.doesNotMatch((await admin.get("/")).text, /trying out/); assert.match(await css(guest), /--top: var\(--bar\)/);
   assert.equal((await admin.post("/admin/themes/nothing", { do: "use" })).status, 404);
 
   const up = (b: Browser, x: unknown) => b.send("POST", "/admin/themes/upload", Buffer.from(typeof x === "string" ? x : JSON.stringify(x)), { accept: "application/json" });
@@ -238,7 +239,7 @@ test("First page: picture, news, own menu entries, colours of groups", async () 
   assert.equal((await save({ menuLinks: "Play <b> | https://play.example | game\nRules | /rules", footerText: "Made <by> us", footerLinks: "Wiki | https://wiki.example", socialLinks: "https://discord.gg/abc\nhttps://social.example/@us" })).status, 303);
   await anna.post("/new-topic", { forum: "1", title: "With <picture>", body: "![A view](https://pics.example/a.png?x=1&y=2)" });
   const home = (await guest.get("/")).text;
-  assert.match(home, /<a href="https:\/\/play\.example"><svg class="icon"[^]*?<\/svg><span>Play &lt;b&gt;<\/span>/); assert.match(home, /Made &lt;by&gt; us[^]*href="https:\/\/discord\.gg\/abc" rel="me noopener" aria-label="Discord"[^]*aria-label="social\.example"[^]*href="https:\/\/wiki\.example">Wiki</); assert.equal((await save({ socialLinks: "javascript:alert(1)" })).status, 422); assert.match(home, /class="tiles"><li><img src="https:\/\/pics\.example\/a\.png\?x=1&amp;y=2" alt="" loading="lazy"><div><h3><a [^>]*>With &lt;picture&gt;/); assert.match(home, /Come in/); assert.doesNotMatch(home, /class="intro hero"/);
+  assert.match(home, /<a href="https:\/\/play\.example">Play &lt;b&gt;<\/a>[^]*<a href="https:\/\/play\.example"><svg class="icon"[^]*?<\/svg>Play &lt;b&gt;/); assert.match(home, /Made &lt;by&gt; us[^]*href="https:\/\/discord\.gg\/abc" rel="me noopener" aria-label="Discord"[^]*aria-label="social\.example"[^]*href="https:\/\/wiki\.example">Wiki</); assert.equal((await save({ socialLinks: "javascript:alert(1)" })).status, 422); assert.match(home, /class="tiles"><li><img src="https:\/\/pics\.example\/a\.png\?x=1&amp;y=2" alt="" loading="lazy"><div><h3><a [^>]*>With &lt;picture&gt;/); assert.match(home, /Come in/); assert.doesNotMatch(home, /class="intro hero"/);
   await anna.post("/new-topic", { forum: "1", title: "Secret ending", body: "Look:\n\n:::spoiler End\n![x](https://pics.example/spoiler.png)\n:::" }); assert.doesNotMatch((await guest.get("/")).text, /spoiler\.png/);
   const secret = (await admin.post("/admin/forums/new", { type: "forum", title: "Hidden" })).status; assert.equal(secret, 303);
   const id = db.value("SELECT id FROM nodes WHERE title = 'Hidden'"); await admin.post("/new-topic", { forum: String(id), title: "Only for us", body: "Text" });
