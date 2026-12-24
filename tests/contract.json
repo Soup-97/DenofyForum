@@ -74,6 +74,7 @@
     "pinned": "boolean",
     "locked": "boolean",
     "forum": "integer",
+    "reveal": "boolean",
     "summary": "string",
     "fields": "object"
    }
@@ -241,6 +242,7 @@
      "description": "string",
      "topics": "number",
      "posts": "number",
+     "private_topics": "boolean",
      "may_start_topics": "boolean",
      "may_reply": "boolean",
      "questions": {
@@ -262,6 +264,7 @@
    "description": "string",
    "topics": "number",
    "posts": "number",
+   "private_topics": "boolean",
    "may_start_topics": "boolean",
    "may_reply": "boolean",
    "questions": {

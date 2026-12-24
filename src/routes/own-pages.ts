@@ -28,7 +28,7 @@ function inside(c: Ctx, b: O.PageBlock): Raw {
   if (b.type === "links") return html`<ul class="doors">${ownLinks(b.lines).map((l) => html`<li><a class="panel" href="${l.href}">${l.sign && symbol(l.sign)}<span>${l.label}</span></a></li>`)}</ul>`;
   if (b.type === "forums") return forumOverview(c);
   if (b.type === "numbers") {
-    const n = [["members", db.value("SELECT COUNT(*) FROM users WHERE deleted_at IS NULL")], ["topics", db.value("SELECT COALESCE(SUM(topic_count), 0) FROM nodes")], ["posts", db.value("SELECT COALESCE(SUM(post_count), 0) FROM nodes")]] as [string, number][];
+    const n = [["members", db.value("SELECT COUNT(*) FROM users WHERE deleted_at IS NULL")], ["topics", db.value("SELECT COALESCE(SUM(topic_count), 0) FROM nodes WHERE private_topics = 0")], ["posts", db.value("SELECT COALESCE(SUM(post_count), 0) FROM nodes WHERE private_topics = 0")]] as [string, number][];
     return html`<dl class="figures">${n.map(([k, v]) => html`<div class="panel"><dt>${k === "members" ? counted(v, "member", "members") : k === "topics" ? counted(v, "topic", "topics") : counted(v, "post", "posts")}</dt><dd>${fmt(v)}</dd></div>`)}</dl>`;
   }
   if (b.type === "online") {

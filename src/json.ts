@@ -12,7 +12,7 @@ const person = (id: number, name?: string) => ({ id, name: name ?? (db.value("SE
 const state = (x: Row) => x.pending ? "waiting" : x.deleted_at ? "removed" : "visible";
 
 export const forumJson = (n: Row, a?: Access) => ({
-  id: n.id, type: n.type, kind: n.kind || "forum", parent_id: n.parent_id, title: n.title, description: n.description, topics: n.topic_count, posts: n.post_count,
+  id: n.id, type: n.type, kind: n.kind || "forum", parent_id: n.parent_id, title: n.title, description: n.description, topics: n.topic_count, posts: n.post_count, private_topics: !!n.private_topics,
   ...(a && n.type === "forum" ? { may_start_topics: a.can("topic", n.id), may_reply: a.can("reply", n.id), questions: questionsOf(n).map((q) => ({ text: q.text, required: q.must })) } : {}),
   ...(n.kind === "data" ? { fields: fieldsOf(n.id).map((f) => ({ id: f.id, name: f.title, type: f.type, required: !!f.must, options: optionsOf(f) })) } : {}),
   url: absolute(url("forum", n.id, n.title)),

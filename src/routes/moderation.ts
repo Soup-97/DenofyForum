@@ -21,8 +21,8 @@ const home = (u: Row) => url("member", u.id, u.username);
 /* ---------- Warnings, bans, spam ---------- */
 
 function quoted(c: Ctx, id: number, userId: number): Row | undefined {
-  const p = id ? db.get("SELECT p.*, t.title, t.forum_id FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.id = ? AND p.user_id = ?", id, userId) : undefined;
-  return p && c.access.can("view", p.forum_id) ? p : undefined;
+  const p = id ? db.get("SELECT p.*, t.title, t.forum_id, t.user_id author_id FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.id = ? AND p.user_id = ?", id, userId) : undefined;
+  return p && c.access.sees({ forum_id: p.forum_id, user_id: p.author_id }) ? p : undefined;
 }
 const warnPage = (c: Ctx, u: Row, p?: Row, error = "") => layout(c, { title: tr`Warn ${u.username}`, narrow: true, body: html`<h1>Warn ${u.username}</h1>${problem(error)}
   <p>${u.username} currently has ${plural(M.activePoints(u.id), "point", "points")}. ${M.banRules().map((r) => tr`${r.points} points: ${r.days ? tr`banned for ${plural(r.days, "day", "days")}` : tr("permanent ban")}. `)}</p>

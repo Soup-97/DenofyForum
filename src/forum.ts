@@ -80,9 +80,9 @@ function notify(userId: number, actorId: number, type: NoticeType, postId: numbe
   db.run("INSERT INTO notifications (user_id, actor_id, type, post_id, created_at) VALUES (?, ?, ?, ?, ?)", userId, actorId, type, postId, Date.now());
   tellUser(userId);
 }
-function canSee(userId: number, forumId: number): boolean {
-  const user = db.get("SELECT * FROM users WHERE id = ?", userId);
-  return !!user && new Access(user).can("view", forumId);
+function canSee(userId: number, topicId: number): boolean {
+  const user = db.get("SELECT * FROM users WHERE id = ?", userId), topic = db.get("SELECT * FROM topics WHERE id = ?", topicId);
+  return !!user && !!topic && new Access(user).sees(topic);
 }
 function announce(topic: Row, postId: number, authorId: number, r: { mentions: number[]; links: string[] }) {
   const { mentions } = r;
@@ -91,7 +91,7 @@ function announce(topic: Row, postId: number, authorId: number, r: { mentions: n
   emit(db.value("SELECT first_post_id FROM topics WHERE id = ?", topic.id) === postId ? "topic.published" : "post.published", { topicId: topic.id, postId });
   const told = new Set([authorId]);
   for (const id of mentions.slice(0, 20)) {
-    if (told.has(id) || !canSee(id, topic.forum_id)) continue;
+    if (told.has(id) || !canSee(id, topic.id)) continue;
     told.add(id);
     notify(id, authorId, "mention", postId);
   }
@@ -101,16 +101,16 @@ function announce(topic: Row, postId: number, authorId: number, r: { mentions: n
        SELECT 1 FROM notifications n JOIN posts p ON p.id = n.post_id
        WHERE n.user_id = f.user_id AND n.type = 'reply' AND n.read_at IS NULL AND p.topic_id = f.topic_id)`, topic.id);
   for (const { user_id } of followers) {
-    if (!told.has(user_id) && canSee(user_id, topic.forum_id) && watching(user_id, "member", authorId) >= 0) notify(user_id, authorId, "reply", postId);
+    if (!told.has(user_id) && canSee(user_id, topic.id) && watching(user_id, "member", authorId) >= 0) notify(user_id, authorId, "reply", postId);
   }
   if (db.value("SELECT first_post_id FROM topics WHERE id = ?", topic.id) !== postId) return;
   for (const id of watchers(topic.id)) {
-    if (!told.has(id) && canSee(id, topic.forum_id)) notify(id, authorId, "topic", postId);
+    if (!told.has(id) && canSee(id, topic.id)) notify(id, authorId, "topic", postId);
   }
 }
 /** Only notifications about posts the member may (still) see. */
 const noticeWhere = (a: Access) =>
-  `n.user_id = ${Number(a.user!.id)} AND p.deleted_at IS NULL AND t.deleted_at IS NULL AND t.forum_id IN ${idList(a.forums())}`;
+  `n.user_id = ${Number(a.user!.id)} AND p.deleted_at IS NULL AND t.deleted_at IS NULL AND ${a.topics}`;
 const NOTICE_FROM = "FROM notifications n JOIN posts p ON p.id = n.post_id JOIN topics t ON t.id = p.topic_id JOIN users u ON u.id = n.actor_id";
 export const unreadNotices = (a: Access): number => db.value(`SELECT COUNT(*) ${NOTICE_FROM} WHERE ${noticeWhere(a)} AND n.read_at IS NULL`) +
   db.value("SELECT COUNT(*) FROM decisions WHERE user_id = ? AND read_at IS NULL", a.user!.id) +
@@ -265,6 +265,11 @@ export function hide(post: Row, topic: Row) {
 
 /* ---------- Splitting and merging ---------- */
 
+const isPrivate = (forumId: number) => !!db.value("SELECT private_topics FROM nodes WHERE id = ?", forumId);
+/** Whether others than the author and the team could read a private topic at its new place. `to` is a forum or a topic. */
+export const reveals = (from: Row, to: Row) => isPrivate(from.forum_id) && !(isPrivate(to.forum_id) && (to.user_id === undefined || to.user_id === from.user_id));
+export const REVEALS = "This topic is private. At the new place, others can read it. Tick the box if you really want that.";
+
 /** Posts are always shown in the order they were written, so the oldest one is the first of its topic. */
 function refreshFirst(id: number) {
   const t = db.get("SELECT * FROM topics WHERE id = ?", id)!;
@@ -272,7 +277,8 @@ function refreshFirst(id: number) {
   if (!p || p.id === t.first_post_id) return;
   if (t.first_post_id) db.run("UPDATE posts_fts SET title = '' WHERE rowid = ?", t.first_post_id);
   db.run("UPDATE posts_fts SET title = ? WHERE rowid = ?", t.title, p.id);
-  db.run("UPDATE topics SET first_post_id = ?, user_id = ?, created_at = ? WHERE id = ?", p.id, p.user_id, p.created_at, id);
+  // A private topic stays with its author, or they would lose sight of it
+  db.run("UPDATE topics SET first_post_id = ?, user_id = ?, created_at = ? WHERE id = ?", p.id, isPrivate(t.forum_id) ? t.user_id : p.user_id, p.created_at, id);
 }
 
 /** Moves posts to another topic, or to a new one with this title. The first post always stays. */
@@ -284,7 +290,7 @@ export function movePosts(from: Row, ids: number[], to: Row | { title: string; f
     if ("forumId" in to) {
       const p = chosen[0];
       forumId = to.forumId;
-      target = db.run("INSERT INTO topics (forum_id, user_id, title, created_at, last_post_at, last_user_id) VALUES (?, ?, ?, ?, ?, ?)", forumId, p.user_id, to.title, p.created_at, p.created_at, p.user_id).id;
+      target = db.run("INSERT INTO topics (forum_id, user_id, title, created_at, last_post_at, last_user_id) VALUES (?, ?, ?, ?, ?, ?)", forumId, isPrivate(from.forum_id) && isPrivate(forumId) ? from.user_id : p.user_id, to.title, p.created_at, p.created_at, p.user_id).id;
       // Whoever followed or read the old topic does the same with the new one.
       db.run("INSERT INTO follows (user_id, topic_id) SELECT user_id, ? FROM follows WHERE topic_id = ?", target, from.id);
       db.run("INSERT INTO topic_reads (user_id, topic_id, last_post_id) SELECT user_id, ?, last_post_id FROM topic_reads WHERE topic_id = ?", target, from.id);
@@ -321,6 +327,7 @@ export function mergeTopics(from: Row, to: Row) {
     db.run("UPDATE topics SET merged_into = ?, deleted_at = ?, pending = 0, pinned = 0, first_post_id = NULL, solution_id = NULL, reply_count = 0, view_count = 0 WHERE id = ?", to.id, Date.now(), from.id);
     db.run("UPDATE topics SET view_count = view_count + ? WHERE id = ?", from.view_count, to.id);
     refreshFirst(to.id); refreshTopic(to.id); refreshForum(from.forum_id); refreshForum(to.forum_id);
+    if (isPrivate(to.forum_id) && !isPrivate(from.forum_id)) forgetTitles([from.id]);
   });
 }
 
@@ -329,7 +336,16 @@ export function moveTopic(topic: Row, forumId: number) {
     db.run("UPDATE topics SET forum_id = ? WHERE id = ?", forumId, topic.id);
     setExtras(topic.id, { summary: topic.summary }); // fields of the old place are no longer shown, so the search forgets them, too
     refreshForum(topic.forum_id); refreshForum(forumId);
+    if (isPrivate(forumId) && !isPrivate(topic.forum_id)) forgetTitles([topic.id]);
   });
+}
+/** Links to public topics show their title in other posts. When topics become private, only the address stays. */
+export function forgetTitles(topicIds: number[]) {
+  const known = new Set(topicIds), post = (id: string) => db.value("SELECT topic_id FROM posts WHERE id = ?", Number(id));
+  const about = topicIds.length === 1 ? `"topic ${Math.trunc(topicIds[0])}" OR "post"` : '"topic" OR "post"';
+  for (const p of db.all("SELECT p.id, p.body FROM posts_fts f JOIN posts p ON p.id = f.rowid WHERE posts_fts MATCH ? AND p.body LIKE ?", `body : (${about})`, `%${config.siteUrl}/%`)) {
+    if ([...String(p.body).matchAll(/\/(topic|post)\/(\d{1,15})/g)].some((m) => known.has(m[1] === "topic" ? Number(m[2]) : post(m[2])))) renderAgain(p.id);
+  }
 }
 
 export function react(post: Row, userId: number, type: string) {
@@ -380,8 +396,7 @@ export function topicList(a: Access, where: string, order: string, limit: number
      LEFT JOIN topic_reads r ON r.topic_id = t.id AND r.user_id = ${uid}
      WHERE ${where} ORDER BY ${order} LIMIT ? OFFSET ?`, ...values, limit, offset);
 }
-// The plus keeps SQLite from collecting all topics of all forums first: walking through the newest ones is much faster
-export const visibleTopics = (a: Access) => `t.deleted_at IS NULL AND +t.forum_id IN ${idList(a.forums())}`;
+export const visibleTopics = (a: Access) => `t.deleted_at IS NULL AND ${a.topics}`;
 /** The same without what a member has muted. */
 export const wantedTopics = (a: Access) => visibleTopics(a) + notMuted(a.user?.id ?? 0);
 export const UNREAD = "t.last_post_id > (SELECT read_all_id FROM users WHERE id = :u) AND t.last_post_id > COALESCE((SELECT last_post_id FROM topic_reads WHERE user_id = :u AND topic_id = t.id), 0)";
@@ -447,7 +462,7 @@ export function search(a: Access, f: Find, limit: number, offset: number): { tot
   const none = { total: 0, more: false, hits: [] };
   const match = matchFor(f.q ?? "", f.within === "titles"), author = f.author?.trim() ? lookupUser(f.author.trim())?.id ?? 0 : undefined;
   if (author === 0 || (!match && author === undefined)) return none;
-  const where = ["p.deleted_at IS NULL", "t.deleted_at IS NULL", `+t.forum_id IN ${idList(f.forum ? withChildren(a, f.forum) : a.forums())}`], values: (string | number)[] = [];
+  const where = ["p.deleted_at IS NULL", "t.deleted_at IS NULL", a.topics, ...(f.forum ? [`+t.forum_id IN ${idList(withChildren(a, f.forum))}`] : [])], values: (string | number)[] = [];
   const add = (sql: string, ...v: (string | number)[]) => { where.push(sql); values.push(...v); };
   if (match) add("posts_fts MATCH ?", match);
   if (author) add("p.user_id = ?", author);

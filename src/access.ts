@@ -58,7 +58,13 @@ export class Access {
   }
 
   get nodes(): Map<number, Row> {
-    return this.nodeMap ??= new Map(db.all("SELECT * FROM nodes ORDER BY position, id").map((n) => [n.id, n]));
+    if (this.nodeMap) return this.nodeMap;
+    const map = this.nodeMap = new Map(db.all("SELECT * FROM nodes ORDER BY position, id").map((n) => [n.id as number, n]));
+    // Numbers and the latest topic must not tell anything about private topics of others
+    for (const n of map.values()) if (n.private_topics && this.ownOnly(n.id)) Object.assign(n, db.get(
+      `SELECT COUNT(*) topic_count, COALESCE(SUM(reply_count + 1), 0) post_count, (SELECT id FROM topics WHERE forum_id = ?1 AND user_id = ?2 AND deleted_at IS NULL ORDER BY last_post_id DESC LIMIT 1) last_topic_id
+       FROM topics WHERE forum_id = ?1 AND user_id = ?2 AND deleted_at IS NULL`, n.id, this.user?.id ?? 0));
+    return map;
   }
 
   can(right: Right, nodeId: number): boolean {
@@ -81,6 +87,21 @@ export class Access {
 
   forums(right: Right = "view"): number[] {
     return [...this.nodes.keys()].filter((id) => this.can(right, id));
+  }
+
+  /* Private topics: in some forums, members see their own topics only. Whatever shows topics asks one of these. */
+
+  /** Sees nothing but own topics in this forum. Its moderators see all. */
+  ownOnly(nodeId: number): boolean { return !!this.nodes.get(nodeId)?.private_topics && !this.can("moderate", nodeId); }
+  /** May read every topic in this forum. */
+  seesAll(nodeId: number): boolean { return this.can("view", nodeId) && !this.ownOnly(nodeId); }
+  /** May read this topic, as far as the place where it is decides about that. Needs forum_id and user_id. */
+  sees(t: Row): boolean { return this.can("view", t.forum_id) && (!this.ownOnly(t.forum_id) || (!!this.user && t.user_id === this.user.id)); }
+  /** The same as an SQL condition for the topic `t`. */
+  get topics(): string {
+    // The plus keeps SQLite from collecting all topics of all forums first: walking through the newest ones is much faster
+    const all = this.forums(), own = all.filter((id) => this.ownOnly(id)), rest = `+t.forum_id IN ${idList(all.filter((id) => !own.includes(id)))}`;
+    return own.length && this.user ? `(${rest} OR (+t.forum_id IN ${idList(own)} AND t.user_id = ${Math.trunc(Number(this.user.id))}))` : rest;
   }
   get moderatesAny() { return this.isStaff || this.forums("moderate").length > 0; }
 }

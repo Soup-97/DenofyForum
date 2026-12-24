@@ -73,7 +73,7 @@ export function describe(page: string): { title: string; description: string; si
 /** Notes the links of a post that everybody can read. */
 export function queueLinks(postId: number, forumId: number, urls: string[]) {
   db.run("DELETE FROM link_posts WHERE post_id = ?", postId);
-  if (settings().linkPreviews !== "1" || !urls.length || !new Access(null).can("view", forumId)) return;
+  if (settings().linkPreviews !== "1" || !urls.length || !new Access(null).seesAll(forumId)) return;
   for (const url of new Set(urls.slice(0, 5))) {
     db.run("INSERT OR IGNORE INTO links (url, created_at) VALUES (?, ?)", url, Date.now());
     db.run("INSERT INTO link_posts VALUES (?, ?)", url, postId);
@@ -85,8 +85,8 @@ export const cardOf = (url: string) => (settings().linkPreviews === "1" ? db.get
 export function ownTitle(url: string): string {
   if (!url.startsWith(config.siteUrl + "/")) return "";
   const m = /^\/(topic|post)\/(\d{1,15})/.exec(url.slice(config.siteUrl.length));
-  const t = m && db.get(`SELECT t.title, t.forum_id FROM topics t WHERE t.deleted_at IS NULL AND t.id = ${m[1] === "topic" ? "?" : "(SELECT topic_id FROM posts WHERE id = ? AND deleted_at IS NULL)"}`, Number(m[2]));
-  return t && new Access(null).can("view", t.forum_id) ? t.title : "";
+  const t = m && db.get(`SELECT t.title, t.forum_id, t.user_id FROM topics t WHERE t.deleted_at IS NULL AND t.id = ${m[1] === "topic" ? "?" : "(SELECT topic_id FROM posts WHERE id = ? AND deleted_at IS NULL)"}`, Number(m[2]));
+  return t && new Access(null).sees(t) ? t.title : "";
 }
 
 let busy = false;

@@ -72,14 +72,14 @@ export function blogHead(c: Ctx, n: Row, by: number): Raw {
     if (!u) throw notFound("This member doesn't exist.");
     return html`<section class="panel blog">${avatar(u as any, "l")}<div><h2>${tr`Blog of ${u.username}`}</h2>${u.bio && html`<p>${shorten(plain(render(u.bio).html), 200)}</p>`}<p class="row"><a href="${url("member", u.id, u.username)}">Profile</a><a href="${url("forum", n.id, n.title)}">All blogs</a></p></div></section>`;
   }
-  const list = A.writers(n.id);
+  const list = c.access.ownOnly(n.id) ? [] : A.writers(n.id); // private: nobody learns who else writes
   return list.length ? html`<nav class="writers" aria-label="${tr("Blogs")}">${list.map((u) => html`<a href="?by=${u.id}">${avatar(u as any, "s")}<span>${u.username}<small>${plural(u.n, "entry", "entries")}</small></span></a>`)}</nav>` : html``;
 }
 
 /** What comes before and after an article: from the same area, in blogs from the same member. */
-export function around(t: Row, kind: string): Raw {
-  const same = `forum_id = ${Number(t.forum_id)} AND deleted_at IS NULL${kind === "blogs" ? ` AND user_id = ${Number(t.user_id)}` : ""}`;
-  const older = db.get(`SELECT id, title FROM topics WHERE ${same} AND id < ? ORDER BY id DESC LIMIT 1`, t.id), newer = db.get(`SELECT id, title FROM topics WHERE ${same} AND id > ? ORDER BY id LIMIT 1`, t.id);
+export function around(c: Ctx, t: Row, kind: string): Raw {
+  const same = `t.forum_id = ${Number(t.forum_id)} AND t.deleted_at IS NULL AND ${c.access.topics}${kind === "blogs" ? ` AND t.user_id = ${Number(t.user_id)}` : ""}`;
+  const older = db.get(`SELECT id, title FROM topics t WHERE ${same} AND id < ? ORDER BY id DESC LIMIT 1`, t.id), newer = db.get(`SELECT id, title FROM topics t WHERE ${same} AND id > ? ORDER BY id LIMIT 1`, t.id);
   return older || newer ? html`<nav class="around" aria-label="${tr("More to read")}">${older ? html`<a href="${url("topic", older.id, older.title)}" rel="prev"><small>Before this</small>${older.title}</a>` : html`<span></span>`}${newer && html`<a href="${url("topic", newer.id, newer.title)}" rel="next"><small>After this</small>${newer.title}</a>`}</nav>` : html``;
 }
 

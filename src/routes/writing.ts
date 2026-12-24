@@ -105,8 +105,8 @@ post("/api/draft", async (c) => {
 function origin(c: Ctx, key: string): [string, string] {
   const id = Number(/\d+$/.exec(key)?.[0]);
   if (key.startsWith("topic-")) {
-    const t = db.get("SELECT id, title, forum_id FROM topics WHERE id = ? AND deleted_at IS NULL", id);
-    return t && c.access.can("view", t.forum_id) ? [`Reply to ${t.title}`, `${url("topic", t.id, t.title)}#reply`] : ["Reply to a topic that is gone", ""];
+    const t = db.get("SELECT id, title, forum_id, user_id FROM topics WHERE id = ? AND deleted_at IS NULL", id);
+    return t && c.access.sees(t) ? [`Reply to ${t.title}`, `${url("topic", t.id, t.title)}#reply`] : ["Reply to a topic that is gone", ""];
   }
   if (key.startsWith("message-")) {
     const m = db.get("SELECT c.id, c.title FROM conversations c JOIN conversation_members m ON m.conversation_id = c.id WHERE c.id = ? AND m.user_id = ?", id, c.user!.id);

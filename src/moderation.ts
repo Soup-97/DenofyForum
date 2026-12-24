@@ -160,7 +160,7 @@ export function object(d: Row, text: string) {
 const objectionWhere = (a: Access) => `d.objected_at IS NOT NULL AND d.answered_at IS NULL AND d.user_id <> ${Number(a.user!.id)} AND (${a.isStaff ? "d.kind IN ('warning', 'ban') OR" : ""}
   (d.kind IN ('post', 'topic') AND (SELECT t.forum_id FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.id = d.post_id) IN ${idList(a.forums("moderate"))}))`;
 export const objections = (a: Access) => db.all(
-  `SELECT d.*, u.username, b.username by_name, (SELECT body FROM posts WHERE id = d.post_id) body FROM decisions d JOIN users u ON u.id = d.user_id JOIN users b ON b.id = d.by_id WHERE ${objectionWhere(a)} ORDER BY d.objected_at LIMIT 50`);
+  `SELECT d.*, u.username, b.username by_name, (SELECT p.body FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.id = d.post_id AND ${a.topics}) body FROM decisions d JOIN users u ON u.id = d.user_id JOIN users b ON b.id = d.by_id WHERE ${objectionWhere(a)} ORDER BY d.objected_at LIMIT 50`);
 export const objectionFor = (a: Access, id: number) => db.get(`SELECT d.* FROM decisions d WHERE d.id = ? AND ${objectionWhere(a)}`, id);
 
 export function answer(d: Row, byId: number, withdraw: boolean, text: string) {

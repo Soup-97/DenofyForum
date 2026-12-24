@@ -147,12 +147,13 @@ call({ method: "POST", path: "/topics", scope: "write", about: "Start a topic. N
     return topicJson(one(c, id));
   } });
 call({ method: "PATCH", path: "/topics/:id", scope: "write", about: "Change a topic. Pinning, locking and moving are for moderators", gives: "The topic",
-  body: { title: ["string", "New title"], labels: ["array", "New label numbers"], pinned: ["boolean", "Keep it at the top"], locked: ["boolean", "No more replies"], forum: ["integer", "Move it to this forum"], ...EXTRAS },
+  body: { title: ["string", "New title"], labels: ["array", "New label numbers"], pinned: ["boolean", "Keep it at the top"], locked: ["boolean", "No more replies"], forum: ["integer", "Move it to this forum"], reveal: ["boolean", "Needed when a private topic moves to where others can read it"], ...EXTRAS },
   fn: (c, f) => {
     const u = c.needConfirmed(), t = topicOr404(c, c.id), first = db.get("SELECT * FROM posts WHERE id = ?", t.first_post_id)!;
     const mod = c.access.can("moderate", t.forum_id), log = (what: string) => F.logAction(u.id, `Topic ${what}`, t.title, `/topic/${t.id}`, t.forum_id);
     if (["pinned", "locked", "forum"].some((k) => f.has(k)) && !mod) throw forbidden("Only moderators can pin, lock and move.");
     if (f.has("forum") && !c.access.can("moderate", f.int("forum"))) throw forbidden("You can't move topics to that forum.");
+    if (f.has("forum") && !f.bool("reveal") && F.reveals(t, { forum_id: f.int("forum") })) throw new HttpError(422, "This topic is private, and others could read it there. Send “reveal” if that is intended.");
     const title = f.has("title") ? f.str("title") : undefined, labels = f.list("labels", "number") as number[], pinned = f.bool("pinned"), locked = f.bool("locked");
     const extras = { summary: f.has("summary") ? f.text("summary") : undefined, values: f.has("fields") ? valuesFrom(f, t.forum_id, valuesOf([t.id]).get(t.id)) : undefined };
     if (title !== undefined || f.has("labels") || extras.summary !== undefined || extras.values) {

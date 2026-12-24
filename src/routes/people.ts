@@ -47,7 +47,7 @@ get("/member/:id", (c) => {
   const history = c.access.isStaff ? db.all("SELECT * FROM decisions WHERE user_id = ? ORDER BY id DESC LIMIT 20", u.id) : [];
   const mayBan = c.access.isStaff && c.user!.id !== u.id && (!u.is_staff || c.access.isAdmin);
   const title = u.title || C.rankFor(C.ranks(), u.post_count), values = C.valuesFor(c.access, u.id), groups = C.groupsOf(u.id);
-  const blogs = [...c.access.nodes.values()].filter((n) => n.kind === "blogs" && c.access.can("view", n.id) && db.get("SELECT 1 FROM topics WHERE forum_id = ? AND user_id = ? AND deleted_at IS NULL LIMIT 1", n.id, u.id));
+  const blogs = [...c.access.nodes.values()].filter((n) => n.kind === "blogs" && c.access.can("view", n.id) && db.get(`SELECT 1 FROM topics t WHERE t.forum_id = ? AND t.user_id = ? AND ${F.visibleTopics(c.access)} LIMIT 1`, n.id, u.id));
   const by = c.access.isStaff && u.invited_by && db.get("SELECT id, username FROM users WHERE id = ?", u.invited_by);
   return c.html(layout(c, { title: u.username, body: html`
     ${u.cover_at && html`<img class="cover" src="/cover/${u.id}?v=${u.cover_at}" alt="" width="1200" height="300">`}<div class="profile panel">${avatar(u as any, "xl")}<div><h1>${u.username}</h1>
@@ -90,13 +90,13 @@ get("/notifications", (c) => {
       <p><a href="/notification/${n.id}">${NOTICE[n.type](n.username, n.title)}</a><span>${when(n.created_at)}</span></p></li>` })),
     ...alerts.map((a) => ({ at: a.created_at as number, view: html`<li${!a.read_at && raw(' class="fresh"')}><p><a href="/alert/${a.id}"><b>${a.text}</b></a><span>${when(a.created_at)}</span></p></li>` }))].sort((a, b) => b.at - a.at);
   const decisions = db.all("SELECT * FROM decisions WHERE user_id = ? ORDER BY id DESC LIMIT 20", c.user!.id);
-  const waiting = db.all("SELECT p.id, p.pending, t.pending topic_pending, t.title FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.user_id = ? AND (p.pending > 0 OR (t.pending > 0 AND t.first_post_id = p.id)) ORDER BY p.id DESC LIMIT 20", c.user!.id);
-  const reports = db.all("SELECT r.*, t.title FROM reports r JOIN posts p ON p.id = r.post_id JOIN topics t ON t.id = p.topic_id WHERE r.user_id = ? AND r.outcome <> '' ORDER BY r.handled_at DESC LIMIT 10", c.user!.id);
+  const waiting = db.all(`SELECT p.id, p.pending, t.pending topic_pending, t.title FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.user_id = ? AND (p.pending > 0 OR (t.pending > 0 AND t.first_post_id = p.id)) AND ${c.access.topics} ORDER BY p.id DESC LIMIT 20`, c.user!.id);
+  const reports = db.all(`SELECT r.*, CASE WHEN ${c.access.topics} THEN t.title END title FROM reports r JOIN posts p ON p.id = r.post_id JOIN topics t ON t.id = p.topic_id WHERE r.user_id = ? AND r.outcome <> '' ORDER BY r.handled_at DESC LIMIT 10`, c.user!.id);
   return c.html(layout(c, { title: tr("Notifications"), narrow: true, body: html`<div class="head"><h1>Notifications</h1>
     ${(list.some((n) => !n.read_at) || alerts.some((a) => !a.read_at) || decisions.some((d) => !d.read_at) || reports.some((r) => !r.seen_at)) && html`<form method="post" action="/notifications/read"><button class="btn quiet">Mark all as read</button></form>`}</div>
     ${waiting.length > 0 && html`<h2>Waiting for a moderator</h2><ul class="people one panel">${waiting.map((w) => html`<li><p><a href="/post/${w.id}"><b>${w.title}</b></a><span>${Math.max(w.pending, w.topic_pending) === 2 ? tr("Hidden after several reports until a moderator has decided") : tr("Will appear once a moderator has approved it")}</span></p></li>`)}</ul>`}
     ${decisions.length > 0 && html`<h2>From the moderators</h2><ul class="people one panel">${decisions.map((d) => html`<li${!d.read_at && raw(' class="fresh"')}><p><a href="/decision/${d.id}"><b>${M.what(d)}</b></a>${d.withdrawn_at && html` <span class="tag good">Withdrawn</span>`}${d.answered_at && html` <span class="tag">Answered</span>`}<span>${when(d.created_at)}: ${d.reason.slice(0, 120)}</span></p></li>`)}</ul>`}
-    ${reports.length > 0 && html`<h2>Your reports</h2><ul class="people one panel">${reports.map((r) => html`<li${!r.seen_at && raw(' class="fresh"')}><p><b>${r.outcome === "removed" ? tr("The post you reported was removed") : tr("We looked at your report and left the post online")}</b><span>${r.title}, ${when(r.handled_at)}${r.note && html`: ${r.note}`}</span></p></li>`)}</ul>`}
+    ${reports.length > 0 && html`<h2>Your reports</h2><ul class="people one panel">${reports.map((r) => html`<li${!r.seen_at && raw(' class="fresh"')}><p><b>${r.outcome === "removed" ? tr("The post you reported was removed") : tr("We looked at your report and left the post online")}</b><span>${r.title && `${r.title}, `}${when(r.handled_at)}${r.note && html`: ${r.note}`}</span></p></li>`)}</ul>`}
     ${decisions.length + reports.length > 0 && html`<h2>Activity</h2>`}
     ${activity.length ? html`<ul class="people one panel">${activity.map((a) => a.view)}</ul>`
     : html`<p class="empty panel">Nothing yet. Replies, mentions and reactions will show up here.</p>`}` }));

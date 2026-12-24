@@ -1,5 +1,6 @@
 /** Data export and account deletion (GDPR Art. 15, 17 and 20). */
 import { randomBytes } from "node:crypto";
+import { Access } from "./access.ts";
 import { db, type Row } from "./db.ts";
 import * as files from "./files.ts";
 import { hashPassword } from "./util.ts";
@@ -7,11 +8,13 @@ import { hashPassword } from "./util.ts";
 const iso = (t: number | null) => (t ? new Date(t).toISOString() : null);
 
 export function exportUser(u: Row) {
+  // Titles of private topics belong to those who started them
+  const access = new Access(u), titled = (rows: Row[]) => rows.map(({ forum_id, author_id, ...r }) => access.nodes.get(forum_id)?.private_topics && !access.sees({ forum_id, user_id: author_id }) ? { ...r, ...("topic" in r ? { topic: "" } : { title: "" }) } : r);
   const dated = (rows: Row[]) => rows.map((r) => ({ ...r, created_at: iso(r.created_at) }));
   return {
     exported_at: iso(Date.now()),
     account: { id: u.id, name: u.username, email: u.email, email_confirmed_at: iso(u.email_verified_at), email_notifications: { mentions: !!u.mail_mentions, replies: !!u.mail_replies, messages: !!u.mail_messages, topics: !!u.mail_topics, weekly: !!u.mail_weekly }, invited_by: u.invited_by, title: u.title, location: u.location, bio: u.bio, language: u.language, theme: u.skin, registered_at: iso(u.created_at), last_seen_at: iso(u.last_seen_at), agreed_to_rules_at: iso(u.rules_at) },
-    posts: dated(db.all("SELECT p.id, t.title topic, p.body, p.created_at FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.user_id = ? ORDER BY p.id", u.id)),
+    posts: dated(titled(db.all("SELECT p.id, t.title topic, p.body, p.created_at, t.forum_id, t.user_id author_id FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.user_id = ? ORDER BY p.id", u.id))),
     entries: db.all("SELECT id, title, summary FROM topics t WHERE user_id = ? AND (summary <> '' OR EXISTS (SELECT 1 FROM data_values v WHERE v.topic_id = t.id)) ORDER BY id", u.id).map((t) => ({ title: t.title, summary: t.summary, fields: db.all("SELECT f.title name, v.value FROM data_values v JOIN data_fields f ON f.id = v.field_id WHERE v.topic_id = ? ORDER BY f.position, f.id", t.id) })),
     messages: dated(db.all("SELECT c.title subject, m.html, m.created_at FROM messages m JOIN conversations c ON c.id = m.conversation_id WHERE m.user_id = ? ORDER BY m.id", u.id)),
     drafts: db.all("SELECT key, title, body, updated_at FROM drafts WHERE user_id = ?", u.id).map((d) => ({ ...d, updated_at: iso(d.updated_at) })),
@@ -19,7 +22,7 @@ export function exportUser(u: Row) {
     files: dated(db.all("SELECT * FROM files WHERE user_id = ? ORDER BY id", u.id).map((f) => ({ name: f.name, size: f.size, address: files.href(f), created_at: f.created_at }))),
     reactions: dated(db.all("SELECT post_id, type, created_at FROM reactions WHERE user_id = ?", u.id)),
     votes: db.all("SELECT p.question, o.text answer FROM poll_votes v JOIN poll_options o ON o.id = v.option_id JOIN polls p ON p.topic_id = o.topic_id WHERE v.user_id = ?", u.id),
-    followed_topics: db.all("SELECT t.id, t.title FROM follows f JOIN topics t ON t.id = f.topic_id WHERE f.user_id = ?", u.id),
+    followed_topics: titled(db.all("SELECT t.id, t.title, t.forum_id, t.user_id author_id FROM follows f JOIN topics t ON t.id = f.topic_id WHERE f.user_id = ?", u.id)),
     groups: dated(db.all("SELECT g.name, x.created_at FROM user_groups x JOIN groups g ON g.id = x.group_id WHERE x.user_id = ?", u.id)),
     group_requests: dated(db.all("SELECT g.name, r.text, r.created_at FROM group_requests r JOIN groups g ON g.id = r.group_id WHERE r.user_id = ?", u.id)),
     profile_fields: db.all("SELECT f.title, v.value FROM profile_values v JOIN profile_fields f ON f.id = v.field_id WHERE v.user_id = ?", u.id),
