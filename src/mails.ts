@@ -7,7 +7,7 @@ import { db, type Row } from "./db.ts";
 import { highlights, unreadNoticesToMail } from "./forum.ts";
 import { enqueue } from "./mail.ts";
 import { languageOf, settings } from "./settings.ts";
-import { DAY, MIN, newToken, plural, sha256 } from "./util.ts";
+import { DAY, MIN, newToken, plural, sha256, shortDate } from "./util.ts";
 
 const link = (path: string) => config.siteUrl + path;
 const letter = (u: Row, ...parts: string[]) => [tr`Hello ${u.username},`, ...parts, settings().name + "\n" + link("/")].join("\n\n") + "\n";
@@ -177,4 +177,11 @@ export function queueWeekly(now = Date.now()) {
   }
 }
 export const byMailToken = (token: string) => token.length > 20 ? db.get("SELECT * FROM users WHERE mail_token = ? AND deleted_at IS NULL", token) : undefined;
-export const unsubscribe = (userId: number) => db.run("UPDATE users SET mail_mentions = 0, mail_replies = 0, mail_messages = 0, mail_topics = 0, mail_weekly = 0 WHERE id = ?", userId);
+export const unsubscribe = (userId: number) => db.run("UPDATE users SET mail_mentions = 0, mail_replies = 0, mail_messages = 0, mail_topics = 0, mail_weekly = 0, news_at = NULL WHERE id = ?", userId);
+/** What administrators write to many members. News can be turned off with one click, notices about the forum itself can't. */
+export function sendMailing(u: Row, title: string, text: string, news: boolean) {
+  const stop = news ? `${unsubscribeLink(u)}/news` : "";
+  inLanguage(languageOf(u), () => enqueue(u.id, { to: u.email, subject: title, ...(stop ? { unsubscribe: stop } : {}), text: letter(u, text) + "\n" + (news
+    ? tr`You get this because you agreed to news by email${u.news_at ? tr` on ${shortDate(u.news_at)}` : ""}. Unsubscribe: ${stop}`
+    : tr`You get this because you have an account on ${settings().name}. It is about the forum itself, not advertising.`) + "\n" }));
+}

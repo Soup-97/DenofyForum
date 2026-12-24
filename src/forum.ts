@@ -527,6 +527,8 @@ export function addMessage(conversationId: number, userId: number, body: string)
     return id;
   });
 }
+/** A message to many members fills up nobody's list: the sender sees a copy as soon as somebody answers. Needs c and m. */
+export const LISTED = "(c.mailing_id IS NULL OR EXISTS (SELECT 1 FROM messages z WHERE z.conversation_id = c.id AND z.user_id <> m.user_id))";
 export const unreadConversations = (userId: number): number =>
   db.value("SELECT COUNT(*) FROM conversation_members m JOIN conversations c ON c.id = m.conversation_id WHERE m.user_id = ? AND c.last_message_id > m.last_read_id", userId);
 

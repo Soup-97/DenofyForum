@@ -56,6 +56,9 @@ const defaults = {
   /** Besides images. */
   fileTypes: "pdf, txt, csv, zip, docx, xlsx, odt, ods",
   linkPreviews: "1",
+  /** Members can agree to news by email, see mailings.ts. */
+  news: "0",
+  mailingRate: "600",
   /** Hide a post after this many reports from regular members. 0 = off. */
   hideReports: "3",
   /** Ask a spam database at sign-up: 0 = no, hold = review the posts of hits, refuse. */

@@ -38,6 +38,8 @@ export function exportUser(u: Row) {
     browsers_with_messages: dated(db.all("SELECT device, created_at FROM push_devices WHERE user_id = ?", u.id)),
     two_factor_login: !!u.totp_at,
     passkeys: dated(db.all("SELECT name, created_at FROM passkeys WHERE user_id = ?", u.id)),
+    news_by_email_since: iso(u.news_at),
+    messages_to_many: db.all("SELECT m.title, m.way, p.sent_at FROM mailing_people p JOIN mailings m ON m.id = p.mailing_id WHERE p.user_id = ? AND p.state = 1", u.id).map((m) => ({ title: m.title, way: m.way, sent_at: iso(m.sent_at) })),
     api_keys: dated(db.all("SELECT name, scopes, created_at FROM api_keys WHERE user_id = ?", u.id)),
     logins_with_other_accounts: dated(db.all("SELECT s.name service, i.subject, i.created_at FROM identities i JOIN login_services s ON s.id = i.service_id WHERE i.user_id = ?", u.id)),
     sites_with_access: dated(db.all("SELECT c.name, g.scope, g.created_at FROM client_grants g JOIN clients c ON c.id = g.client_id WHERE g.user_id = ?", u.id)),
@@ -61,8 +63,8 @@ export async function deleteUser(u: Row, withPosts: boolean) {
   db.tx(() => {
     db.run(
       `UPDATE users SET username = ?, username_key = ?, email = ?, pass_hash = ?, group_id = 2, title = '', location = '', bio = '', skin = '',
-         avatar_at = NULL, cover_at = NULL, invited_by = NULL, mail_weekly = 0, email_verified_at = NULL, mail_token = NULL, totp_secret = NULL, totp_at = NULL, ban_id = NULL, ban_reason = '', trust_fixed = NULL, held = 0, last_seen_at = 0, deleted_at = ? WHERE id = ?`, name, name.toLowerCase(), `deleted-${u.id}`, hash, Date.now(), u.id);
-    for (const table of ["avatars", "sessions", "password_resets", "follows", "topic_reads", "notifications", "email_tokens", "mail_queue", "recovery_codes", "login_challenges", "known_devices", "blocks", "decisions", "drafts", "scheduled", "member_notes", "announcements_seen", "user_groups", "group_requests", "covers", "profile_values", "user_badges", "watches", "bookmarks", "alerts", "push_devices", "invites", "api_keys", "passkeys", "identities", "client_codes", "client_tokens", "client_grants", "topic_stops"]) db.run(`DELETE FROM ${table} WHERE user_id = ?`, u.id);
+         avatar_at = NULL, cover_at = NULL, invited_by = NULL, mail_weekly = 0, news_at = NULL, email_verified_at = NULL, mail_token = NULL, totp_secret = NULL, totp_at = NULL, ban_id = NULL, ban_reason = '', trust_fixed = NULL, held = 0, last_seen_at = 0, deleted_at = ? WHERE id = ?`, name, name.toLowerCase(), `deleted-${u.id}`, hash, Date.now(), u.id);
+    for (const table of ["avatars", "sessions", "password_resets", "follows", "topic_reads", "notifications", "email_tokens", "mail_queue", "recovery_codes", "login_challenges", "known_devices", "blocks", "decisions", "drafts", "scheduled", "member_notes", "announcements_seen", "user_groups", "group_requests", "covers", "profile_values", "user_badges", "watches", "bookmarks", "alerts", "push_devices", "invites", "api_keys", "passkeys", "identities", "client_codes", "client_tokens", "client_grants", "topic_stops", "mailing_people"]) db.run(`DELETE FROM ${table} WHERE user_id = ?`, u.id);
     forgetVotes(u.id);
     // Open reports of illegal content still have to be looked at, but no longer say who sent them.
     db.run("DELETE FROM cases WHERE user_id = ? AND kind = 'contact'", u.id);

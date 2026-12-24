@@ -20,6 +20,8 @@ import { MIN, newToken, numericDate } from "../util.ts";
 import { field, layout, problem, select, when } from "../views/layout.ts";
 import { signIn } from "./account.ts";
 import { adminPage } from "./admin.ts";
+import { offersNews, setNews } from "../mailings.ts";
+import { newsBox } from "./mailings.ts";
 import { reauth, reauthFields } from "./reauth.ts";
 
 /** Leads to another site. A redirect after a form would be stopped by the rule that forms only go to this site. */
@@ -110,7 +112,7 @@ const newcomer = (c: Ctx) => { const w = waiting.get(c.cookie("visitor")); retur
 const finishPage = (c: Ctx, v: O.Visitor, s: Row, x: { username: string; email: string }, error = "") => layout(c, { title: tr("Almost done"), narrow: true, body: html`<h1>Almost done</h1><p>You're logged in with ${s.name}. Choose how others see you here.</p>${problem(error)}
   <form method="post" action="/login/with/finish" class="panel form">${field({ label: tr("Name"), name: "username", value: x.username, hint: "3 to 24 characters.", attrs: 'required maxlength="24" autocomplete="username"' })}
     ${field({ label: tr("Email"), name: "email", type: "email", value: x.email, hint: tr("Only administrators can see this."), attrs: 'required autocomplete="email"' })}
-    ${rulesPublished() && html`<label class="check"><input type="checkbox" name="rules" required> I agree to the <a href="/rules" target="_blank">rules</a></label>`}<button class="btn">Create account</button></form>
+    ${rulesPublished() && html`<label class="check"><input type="checkbox" name="rules" required> I agree to the <a href="/rules" target="_blank">rules</a></label>`}${newsBox()}<button class="btn">Create account</button></form>
   <p>Already a member here? <a href="/login">Log in with your password</a>, then connect ${s.name} under Settings, Security.</p>` });
 get("/login/with/:id/done", async (c) => {
   const s = serviceOr404(c), state = c.cookie("trip");
@@ -159,6 +161,7 @@ post("/login/with/finish", async (c) => {
   const failed = O.connect(id, v); // a second tab may have been faster
   const known = v.verified && x.email.toLowerCase() === v.email.toLowerCase();
   db.run("UPDATE users SET no_password = 1, held = ?, email_verified_at = ? WHERE id = ?", suspect ? 1 : 0, known ? Date.now() : null, id);
+  if (f.has("news") && offersNews()) setNews(id, true);
   if (failed) logError("Sign-up", failed);
   waiting.delete(c.cookie("visitor"));
   c.setCookie("visitor", "", 0);

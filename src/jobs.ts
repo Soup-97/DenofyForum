@@ -12,6 +12,7 @@ import * as webhooks from "./webhooks.ts";
 import * as stats from "./stats.ts";
 import * as team from "./team.ts";
 import * as links from "./links.ts";
+import * as mailings from "./mailings.ts";
 import * as stops from "./stops.ts";
 import { expireErrors, logError } from "./errors.ts";
 import { MIN } from "./util.ts";
@@ -28,6 +29,7 @@ export function startJobs() {
     try { if (Date.now() - counted > MIN) { counted = Date.now(); stats.flush(); } } catch (e) { logError("Statistics", e); }
     try { drafts.publishDue(); } catch (e) { logError("Scheduled topics", e); }
     try { community.remindDue(); } catch (e) { logError("Reminders", e); }
+    try { mailings.sendDue(); } catch (e) { logError("Messages to members", e); }
     try { await pushDue(); } catch (e) { logError("Push messages", e); }
     void runJobs();
     try { await webhooks.deliver(); } catch (e) { logError("Webhooks", e); }

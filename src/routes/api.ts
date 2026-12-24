@@ -263,7 +263,7 @@ const conversation = (c: Ctx): Row => {
 };
 const people = (id: number) => db.all("SELECT u.id, u.username name FROM conversation_members m JOIN users u ON u.id = m.user_id WHERE m.conversation_id = ?", id);
 call({ method: "GET", path: "/messages", scope: "messages", about: "Your conversations, latest first", query: PAGING, gives: "conversations, page, more",
-  fn: (c) => paged(c, "conversations", (n, o) => db.all("SELECT c.*, m.last_read_id, x.created_at FROM conversation_members m JOIN conversations c ON c.id = m.conversation_id JOIN messages x ON x.id = c.last_message_id WHERE m.user_id = ? ORDER BY c.last_message_id DESC LIMIT ? OFFSET ?", member(c), n, o),
+  fn: (c) => paged(c, "conversations", (n, o) => db.all(`SELECT c.*, m.last_read_id, x.created_at FROM conversation_members m JOIN conversations c ON c.id = m.conversation_id JOIN messages x ON x.id = c.last_message_id WHERE m.user_id = ? AND ${F.LISTED} ORDER BY c.last_message_id DESC LIMIT ? OFFSET ?`, member(c), n, o),
     (x) => ({ id: x.id, title: x.title, members: people(x.id), last_message_at: iso(x.created_at), unread: x.last_message_id > x.last_read_id, url: absolute(`/messages/${x.id}`) })) });
 call({ method: "GET", path: "/messages/:id", scope: "messages", about: "The messages of a conversation, oldest first", query: PAGING, gives: "messages, page, more",
   fn: (c) => { const x = conversation(c); return paged(c, "messages", (n, o) => db.all("SELECT m.*, u.username FROM messages m JOIN users u ON u.id = m.user_id WHERE m.conversation_id = ? ORDER BY m.id LIMIT ? OFFSET ?", x.id, n, o), (m) => ({ id: m.id, author: { id: m.user_id, name: m.username }, html: m.html, created_at: iso(m.created_at) })); } });

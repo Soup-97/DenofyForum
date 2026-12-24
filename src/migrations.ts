@@ -722,6 +722,7 @@ export const migrations: string[] = [
     mailing_id INTEGER NOT NULL REFERENCES mailings(id) ON DELETE CASCADE,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     state INTEGER NOT NULL DEFAULT 0, -- 0 = waits, 1 = sent, 2 = left out
+    sent_at INTEGER,
     PRIMARY KEY (mailing_id, user_id)
   ) WITHOUT ROWID;
   CREATE INDEX mailing_people_waiting ON mailing_people(mailing_id, user_id) WHERE state = 0;

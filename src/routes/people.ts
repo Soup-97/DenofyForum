@@ -153,7 +153,7 @@ get("/messages", (c) => {
     `SELECT c.*, m.last_read_id, x.user_id, x.created_at, a.username, a.avatar_at,
        (SELECT COUNT(*) FROM messages y WHERE y.conversation_id = c.id AND y.id > m.last_read_id) new_count
      FROM conversation_members m JOIN conversations c ON c.id = m.conversation_id JOIN messages x ON x.id = c.last_message_id JOIN users a ON a.id = x.user_id
-     WHERE m.user_id = ? ORDER BY c.last_message_id DESC LIMIT 100`, u.id);
+     WHERE m.user_id = ? AND ${F.LISTED} ORDER BY c.last_message_id DESC LIMIT 100`, u.id);
   return c.html(layout(c, { title: tr("Messages"), narrow: true, body: html`<div class="head"><h1>Messages</h1><a class="btn" href="/messages/new">New message</a></div>
     ${list.length ? html`<ul class="people one panel">${list.map((m) => html`<li${m.new_count > 0 && raw(' class="fresh"')}>${avatar({ id: m.user_id, username: m.username, avatar_at: m.avatar_at })}
       <p><a href="/messages/${m.id}"><b>${m.title}</b></a>${tally(m.new_count)}<span>${members(m.id).filter((x) => x.id !== u.id).map((x) => x.username).join(", ")}, ${when(m.created_at)}</span></p></li>`)}</ul>`
