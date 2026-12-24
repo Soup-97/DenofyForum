@@ -67,7 +67,7 @@ test("New entries become topics, once", async () => {
 
 test("Errors are shown and slow the feed down", async () => {
   const f = feed();
-  for (const [a, text] of [[{ status: 500 }, /answered with 500/], [{ body: "Hello" }, /not an RSS or Atom feed/], [{ type: "text/html", body: "<html><body>Nothing" }, /web page, not a feed/]] as const) { answer = a; await admin.post(`/admin/feeds/${f.id}/read`); assert.match((await admin.get(`/admin/feeds/${f.id}`)).text, text); assert.match((await admin.get("/admin/feeds")).text, /Failing/); }
+  for (const [a, text] of [[{ status: 500 }, /answered with the error 500/], [{ body: "Hello" }, /not an RSS or Atom feed/], [{ type: "text/html", body: "<html><body>Nothing" }, /web page, not a feed/]] as const) { answer = a; await admin.post(`/admin/feeds/${f.id}/read`); assert.match((await admin.get(`/admin/feeds/${f.id}`)).text, text); assert.match((await admin.get("/admin/feeds")).text, /Failing/); }
   assert.equal(feed().fails, 3); assert.ok(feed().next_at > Date.now() + 200 * MIN);
   // The author loses the right to write there
   db.run("UPDATE feeds SET user_id = ?, forum_id = 3", uid("Anna")); answer = { body: rss(item(500)) }; await assert.rejects(I.readNow(f.id), /may not start topics/); db.run("UPDATE feeds SET user_id = ?, forum_id = 2", uid("Boss"));

@@ -12,7 +12,7 @@ import { field, problem, select, userLink, when } from "../views/layout.ts";
 import { adminPage } from "./admin.ts";
 
 const feedOr404 = (c: Ctx): Row => { c.needAdmin(); const f = db.get("SELECT f.*, u.username, n.title forum FROM feeds f JOIN users u ON u.id = f.user_id JOIN nodes n ON n.id = f.forum_id WHERE f.id = ?", c.id); if (!f) throw notFound("This feed doesn't exist any more."); return f; };
-const every = (m: number) => m < 60 ? tr`every ${plural(m, "minute", "minutes")}` : m < 1440 ? tr`every ${plural(Math.round(m / 60), "hour", "hours")}` : tr`every ${plural(Math.round(m / 1440), "day", "days")}`;
+const every = (m: number) => m < 60 ? tr`every ${plural(m, "minute", "minutes")}` : m === 60 ? tr("every hour") : m < 1440 ? tr`every ${plural(Math.round(m / 60), "hour", "hours")}` : tr("once a day");
 const state = (f: Row) => !f.active ? html`<span class="tag">Off</span>` : f.error ? html`<span class="tag bad">Failing</span>` : f.read_at ? html`<span class="tag good">Works</span>` : html`<span class="tag">Not read yet</span>`;
 
 get("/admin/feeds", (c) => {
@@ -21,7 +21,7 @@ get("/admin/feeds", (c) => {
   return c.html(adminPage(c, tr("Feeds"), html`<h2>Topics from feeds</h2><p>News, blogs and podcasts offer their entries as RSS or Atom. Every new entry becomes a topic in the forum you choose.</p><p><a class="btn" href="/admin/feeds/new">Add a feed</a></p>
     ${list.length ? list.map((f) => html`<article class="panel form"><h2 class="long"><a href="/admin/feeds/${f.id}">${f.url.replace(/^https?:\/\/(www\.)?/, "")}</a> ${state(f)}</h2>
       <p>${tr`Into ${f.forum}, written by ${f.username}, ${every(f.minutes)}.`} ${f.topics > 0 && tr`${plural(f.topics, "topic", "topics")} so far.`}</p>
-      ${f.error && html`<p class="error">${tr(f.error)}</p>`}<p class="hint">${f.read_at && html`Last read ${when(f.read_at)}.`} ${!!f.active && f.next_at > Date.now() && html`Next time ${when(f.next_at)}.`}</p></article>`) : html`<p class="empty panel">No feeds yet.</p>`}`));
+      ${f.error && html`<p class="error">${I.inWords(f.error)}</p>`}<p class="hint">${f.read_at && html`Last read ${when(f.read_at)}.`} ${!!f.active && f.next_at > Date.now() && html`Next time ${when(f.next_at)}.`}</p></article>`) : html`<p class="empty panel">No feeds yet.</p>`}`));
 });
 
 type Draft = { id?: number; url: string; forum_id: number; name: string; prefix: string; minutes: number; active: boolean; whole: boolean; first: number };
@@ -52,7 +52,7 @@ async function examine(v: Draft): Promise<{ error: string; user: number; feed?: 
     return { error: !u ? "There is no member with this name." : I.whyNot({ forum_id: v.forum_id, user_id: u.id }), user: u?.id ?? 0, feed };
   } catch (e) {
     if (e instanceof I.PageInstead && e.feed) { v.url = e.feed; return { error: "This is a web page. The address of its feed is filled in now. Have a look and send it again.", user: 0 }; }
-    return { error: I.explain(e), user: 0 };
+    return { error: I.inWords(I.explain(e)), user: 0 };
   }
 }
 get("/admin/feeds/new", (c) => { const u = c.needAdmin(); return c.html(formPage(c, { url: "", forum_id: 0, name: u.username, prefix: "", minutes: 60, active: true, whole: false, first: 3 })); });
@@ -68,7 +68,7 @@ post("/admin/feeds/new", async (c) => {
 get("/admin/feeds/:id", (c) => {
   const f = feedOr404(c), topics = db.all("SELECT DISTINCT t.id, t.title, t.created_at, t.deleted_at FROM feed_entries e JOIN topics t ON t.id = e.topic_id WHERE e.feed_id = ? ORDER BY t.id DESC LIMIT 10", f.id);
   return c.html(adminPage(c, tr("Feeds"), html`<p><a href="/admin/feeds">All feeds</a></p><h2 class="long">${f.url} ${state(f)}</h2>
-    <section class="panel form"><p>${tr`Into ${f.forum}, written by ${f.username}, ${every(f.minutes)}.`}</p>${f.error && html`<p class="error">${tr(f.error)}</p>`}
+    <section class="panel form"><p>${tr`Into ${f.forum}, written by ${f.username}, ${every(f.minutes)}.`}</p>${f.error && html`<p class="error">${I.inWords(f.error)}</p>`}
       ${f.fails > 1 && html`<p class="hint">${tr`It failed ${plural(f.fails, "time", "times")} in a row. The forum keeps trying, but less often.`}</p>`}
       <p class="hint">${f.read_at && html`Last read ${when(f.read_at)}.`} ${!!f.active && f.next_at > Date.now() && html`Next time ${when(f.next_at)}.`}</p>
       <div class="row"><form method="post" action="/admin/feeds/${f.id}/read"><button class="btn">Read it now</button></form><a class="btn quiet" href="/admin/feeds/${f.id}/edit">Change</a>

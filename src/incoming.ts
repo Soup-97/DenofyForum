@@ -28,10 +28,11 @@ export async function load(url: string, etag = "", modified = ""): Promise<Got> 
   catch (e) { const found = feedOfPage(text, r.url); if (found || /html/i.test(r.type)) throw new PageInstead(found); throw e; }
 }
 /** For the administration, in plain words. */
+export const inWords = (error: string) => { const n = /answered with (\d{3})/.exec(error)?.[1]; return n ? tr`The other server answered with the error ${n}.` : tr(error); };
 export function explain(e: unknown): string {
-  const x = e as Error & { code?: string };
-  return x.code === "ENOTFOUND" || x.code === "EAI_AGAIN" ? "The server with this address can't be found." : x.code === "EPERM" || x.message === "Address not allowed" ? "This address belongs to a private network or is not allowed." : x.name === "TimeoutError" || x.name === "AbortError" || x.code === "ETIMEDOUT" || x.code === "ABORT_ERR" ? "The other server takes too long to answer."
-    : x.code === "ECONNREFUSED" || x.code === "ECONNRESET" || x.code === "EHOSTUNREACH" ? "The other server can't be reached." : /CERT|TLS|SSL/.test(x.code ?? "") ? "The encryption of the other server is not in order." : String(x.message || x).slice(0, 300);
+  const x = e as Error & { code?: string }, is = (codes: RegExp) => codes.test(`${x.code} ${x.name}`);
+  return is(/ENOTFOUND|EAI_AGAIN/) ? "The server with this address can't be found." : is(/EPERM/) || /^Address not/.test(x.message) ? "This address belongs to a private network or is not allowed." : is(/Timeout|Abort|ETIMEDOUT/) ? "The other server takes too long to answer."
+    : is(/ECONNREFUSED|ECONNRESET|EHOSTUNREACH/) ? "The other server can't be reached." : is(/CERT|TLS|SSL/) ? "The encryption of the other server is not in order." : String(x.message || x).slice(0, 300);
 }
 
 /** Ends between two paragraphs, and closes code that was left open. */

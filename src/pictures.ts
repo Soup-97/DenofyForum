@@ -90,7 +90,7 @@ let active = 0;
 const queue: (() => void)[] = [], underway = new Map<string, Promise<Row>>();
 async function turn<T>(fn: () => Promise<T>): Promise<T> {
   if (active >= PARALLEL) {
-    if (queue.length >= WAITING) throw new Busy("Too many pictures at once");
+    if (queue.length >= WAITING) throw new Busy();
     await new Promise<void>((ok) => queue.push(ok)); // the place is handed over, not given back
   } else active++;
   try { return await fn(); } finally { const next = queue.shift(); if (next) next(); else active--; }
@@ -103,7 +103,7 @@ async function load(url: string, hash: string, old?: Row): Promise<Row> {
     if (r.status !== 200) throw new Error(`Status ${r.status}`);
     // What it is, the content decides, never the other server. Place and time of a photo are removed on the way.
     const image = readImage(r.body);
-    if (!image || image.width * image.height > MAX_PIXELS || !MIME[image.ext]) throw new Error("Not a picture");
+    if (!image || image.width * image.height > MAX_PIXELS || !MIME[image.ext]) throw new Error();
     const to = file(hash, image.ext), temp = `${to}.${randomBytes(4).toString("hex")}.part`;
     mkdirSync(dirname(to), { recursive: true, mode: 0o700 });
     await writeFile(temp, image.data, { mode: 0o600 });
@@ -134,7 +134,7 @@ export async function picture(url: string, may: () => boolean = () => true): Pro
   for (let i = 0; i < 2; i++) {
     let x = db.get("SELECT * FROM outside_pictures WHERE hash = ?", hash);
     // What failed is tried again after 10 minutes, then less and less often
-    if (!x || (!x.ext && now > x.fetched_at + Math.min(DAY, 10 * MIN * 2 ** Math.min(x.fails - 1, 8)))) { if (!may()) throw new Busy("Too many pictures"); x = await fetchOnce(url, hash, x); }
+    if (!x || (!x.ext && now > x.fetched_at + Math.min(DAY, 10 * MIN * 2 ** Math.min(x.fails - 1, 8)))) { if (!may()) throw new Busy(); x = await fetchOnce(url, hash, x); }
     else if (x.ext && now > x.fetched_at + REFRESH) void fetchOnce(url, hash, x).catch(() => {});
     if (!x.ext) return null;
     if (now > x.used_at + DAY) db.run("UPDATE outside_pictures SET used_at = ? WHERE hash = ?", now, hash);
