@@ -12,6 +12,7 @@ import * as webhooks from "./webhooks.ts";
 import * as stats from "./stats.ts";
 import * as team from "./team.ts";
 import * as links from "./links.ts";
+import * as updates from "./updates.ts";
 import { expireErrors, logError } from "./errors.ts";
 import { MIN } from "./util.ts";
 
@@ -21,6 +22,7 @@ export function startJobs() {
     try { cleanUp(); expireErrors(); drafts.cleanUp(); files.cleanUp(); links.cleanUp(); team.cleanUp(); webhooks.cleanUp(); community.cleanUp(); } catch (e) { logError("Cleaning up", e); }
     try { community.promote(); community.awardBadges(); } catch (e) { logError("Groups and badges", e); }
     try { queueWeekly(); } catch (e) { logError("Weekly letter", e); }
+    try { await updates.daily(); } catch (e) { logError("Looking for a new version", e); }
     try { await dailyBackup(); } catch (e) { logError("Daily backup", e); }
   };
   const soon = async () => {

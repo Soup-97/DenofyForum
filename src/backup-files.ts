@@ -78,8 +78,9 @@ const locked = (e: unknown) => /locked|busy/i.test(e instanceof Error ? e.messag
 /**
  * Puts a backup in place of the current database, which is kept next to the backups.
  * Everybody has to log in again, and mail that was waiting back then is not sent.
+ * `fresh`: the backup was made a moment ago, and nothing has happened since. Then all of that stays as well.
  */
-export function restore(from: string, target = config.dbPath): string {
+export function restore(from: string, target = config.dbPath, fresh = false): string {
   verify(from);
   let kept = "";
   if (existsSync(target)) {
@@ -101,7 +102,7 @@ export function restore(from: string, target = config.dbPath): string {
   chmodSync(temp, 0o600);
   const copy = new DatabaseSync(temp);
   const has = (t: string) => copy.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t);
-  for (const t of ["sessions", "login_challenges", "password_resets", "email_tokens", "mail_queue"]) if (has(t)) copy.exec(`DELETE FROM ${t}`);
+  if (!fresh) for (const t of ["sessions", "login_challenges", "password_resets", "email_tokens", "mail_queue"]) if (has(t)) copy.exec(`DELETE FROM ${t}`);
   copy.close();
   // Only now touch the live database, when nothing can go wrong with the copy anymore.
   if (existsSync(target)) {

@@ -11,6 +11,7 @@ import "./routes/stats.ts";
 import "./routes/public.ts";
 import "./routes/feeds.ts";
 import "./routes/system.ts";
+import "./routes/updates.ts";
 import "./routes/writing.ts";
 import "./routes/tools.ts";
 import "./routes/community.ts";

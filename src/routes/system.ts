@@ -13,12 +13,13 @@ import { saveSettings, settings } from "../settings.ts";
 import { DAY, plural } from "../util.ts";
 import { when } from "../views/layout.ts";
 import { adminPage } from "./admin.ts";
+import { updatePanel } from "./updates.ts";
 
 get("/health", (c) => {
   try { db.value("SELECT COUNT(*) FROM settings"); return c.json({ ok: true }); } catch { return c.json({ ok: false }, 503); }
 });
 
-const NOTE: Record<string, string> = { manual: "Made by hand", "before-restore": "Before restoring" };
+const NOTE: Record<string, string> = { manual: "Made by hand", "before-restore": "Before restoring", "before-import": "Before an import" };
 const size = (n: number) => n < 1e6 ? `${Math.ceil(n / 1e3)} kB` : `${(n / 1e6).toFixed(1)} MB`;
 
 function problems(): string[] {
@@ -39,6 +40,7 @@ const page = (c: Ctx) => {
   const s = settings(), files = list(), log = errors(), open = problems();
   return adminPage(c, tr("System"), html`
     <section class="panel form"><h2>Checks</h2><p>Version ${VERSION} <code>${runtime}</code></p>${open.length ? html`<ul class="checks">${open.map((p) => html`<li>${tr(p)}</li>`)}</ul><p class="hint">All settings are explained in the README and in docs/INSTALL.md.</p>` : html`<p>Everything looks good.</p>`}</section>
+    ${updatePanel(c)}
     <form method="post" action="/admin/system/maintenance" class="panel form"><h2>Maintenance mode</h2>
       <p>${s.maintenance === "1" ? html`<span class="tag bad">On</span> Only administrators can use the forum.` : tr("While it is on, only administrators can use the forum. Everyone else sees your message.")}</p>
       <div class="field"><label for="f-text">Message</label><textarea id="f-text" name="text" rows="2" maxlength="500" placeholder="We'll be back soon.">${"\n"}${s.maintenanceText}</textarea></div>
