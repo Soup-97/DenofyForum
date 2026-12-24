@@ -67,6 +67,10 @@ const defaults = {
   introForum: "0",
   /** First steps after the setup: open while they are offered. Forums from before never had it. */
   guide: "",
+  /** Members may change their name themselves, days between two changes, and how many days the old name stays on the profile. */
+  nameChange: "0",
+  nameWait: "90",
+  nameShow: "365",
   /** Created when needed. */
   pushKey: "",
   /** Signs logins for other sites. Created when needed. */

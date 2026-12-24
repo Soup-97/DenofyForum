@@ -3,7 +3,7 @@ import { get, post, forbidden, notFound, HttpError, Redirect, type Ctx } from ".
 import { html, raw, esc, type Raw } from "../html.ts";
 import { db, type Row } from "../db.ts";
 import { config } from "../config.ts";
-import { needsSetup } from "../auth.ts";
+import { nameKey, needsSetup } from "../auth.ts";
 import { settings } from "../settings.ts";
 import { Limiter, MIN, fmt, fullDate, plural, url } from "../util.ts";
 import { avatar, editor, field, goneTag, feedLink, forumSign, icon, labelTag, forumsAt, layout, pager, problem, select, topicRows, userLink, when, type Crumb } from "../views/layout.ts";
@@ -20,6 +20,8 @@ import { symbol } from "../icons.ts";
 import { asset } from "../style.ts";
 import { dropDraft, schedule } from "../drafts.ts";
 import { ofPost } from "../files.ts";
+import { seesOnlineSql, seesProfile } from "../who.ts";
+import { filteredTopics, sameList, topicFilter, topicFilterForm } from "./filter.ts";
 import { guest, pictureOf, plain, shorten, topicMeta } from "../seo.ts";
 
 const throttle = (c: Ctx) => P.throttle(c.access);
@@ -77,7 +79,7 @@ export function home(c: Ctx) {
   if (needsSetup()) return c.redirect("/setup");
   const s = settings();
   const active = F.topicList(c.access, F.wantedTopics(c.access), "t.last_post_id DESC", 6);
-  const seen = db.all("SELECT u.id, u.username, u.avatar_at, g.name group_name, g.is_staff FROM users u JOIN groups g ON g.id = u.group_id WHERE u.last_seen_at > ? ORDER BY g.is_staff DESC, u.last_seen_at DESC LIMIT 40", Date.now() - 10 * MIN);
+  const seen = db.all(`SELECT u.id, u.username, u.avatar_at, g.name group_name, g.is_staff FROM users u JOIN groups g ON g.id = u.group_id WHERE u.last_seen_at > ? AND ${seesOnlineSql(c.access)} ORDER BY g.is_staff DESC, u.last_seen_at DESC LIMIT 40`, Date.now() - 10 * MIN);
   const team = seen.filter((u) => u.is_staff), online = seen.filter((u) => !u.is_staff), banner = asset("banner");
   const members = db.value("SELECT COUNT(*) FROM users WHERE deleted_at IS NULL");
   return c.html(layout(c, { title: s.name, meta: { description: tr(s.tagline), feed: { href: "/feed", title: tr("New topics") },
@@ -118,27 +120,28 @@ function forumOr404(c: Ctx, id = c.id): Row {
 get("/forum/:id", (c) => {
   const n = forumOr404(c);
   const mod = c.access.can("moderate", n.id), w = A.words(n.kind), fields = n.kind === "data" ? A.fieldsOf(n.id) : [], filter = filterOf(c, fields), by = n.kind === "blogs" ? filter.by : 0;
-  const picked = A.filterSql(fields, n.kind === "data" ? { ...filter, by: 0 } : { q: "", by, is: {}, sort: "" }), narrowed = !!picked.where || (!!n.kind && !!filter.sort);
+  const picked = A.filterSql(fields, n.kind === "data" ? { ...filter, by: 0 } : { q: "", by, is: {}, sort: "" }), only = n.kind ? undefined : topicFilter(c), narrowed = !!picked.where || !!only?.on || (!!n.kind && !!filter.sort);
   const labels = F.labels().filter((l) => db.get("SELECT 1 FROM topics t JOIN topic_labels x ON x.topic_id = t.id WHERE t.forum_id = ? AND x.label_id = ? LIMIT 1", n.id, l.id));
   const label = labels.find((l) => l.id === Number(c.q("label")));
   const choose = mod && c.q("select") === "1";
-  const where = `t.forum_id = ${n.id} AND t.merged_into IS NULL${mod ? "" : " AND t.deleted_at IS NULL"}${label ? ` AND EXISTS (SELECT 1 FROM topic_labels x WHERE x.topic_id = t.id AND x.label_id = ${Number(label.id)})` : ""}${picked.where}`;
-  const total: number = db.value(`SELECT COUNT(*) FROM topics t WHERE ${where}`, ...picked.values);
+  const where = `t.forum_id = ${n.id} AND t.merged_into IS NULL${mod ? "" : " AND t.deleted_at IS NULL"}${label ? ` AND EXISTS (SELECT 1 FROM topic_labels x WHERE x.topic_id = t.id AND x.label_id = ${Number(label.id)})` : ""}${picked.where}${only?.where ?? ""}`, values = [...picked.values, ...(only?.values ?? [])];
+  const total: number = db.value(`SELECT COUNT(*) FROM topics t WHERE ${where}`, ...values);
   const pages = Math.max(1, Math.ceil(total / config.topicsPerPage));
-  const votes = !!n.voting && c.q("sort") === "votes";
-  const sorted = (v: boolean) => { const q = new URLSearchParams(); if (label) q.set("label", String(label.id)); if (v) q.set("sort", "votes"); return `${c.path}${q.size ? `?${q}` : ""}`; };
-  const list = F.topicList(c.access, where, n.kind ? A.orderSql(fields, filter.sort) : votes ? "t.pinned DESC, t.vote_count DESC, t.last_post_id DESC" : "t.pinned DESC, t.last_post_id DESC", config.topicsPerPage, (c.page - 1) * config.topicsPerPage, picked.values);
+  const votes = !!n.voting && !only?.order && c.q("sort") === "votes", here = (change: Record<string, string>) => sameList(c, only ?? { on: false, where: "", values: [], order: "", chosen: {}, problem: "" }, change);
+  const sorted = (v: boolean) => here({ sort: v ? "votes" : "", order: "" });
+  const list = only?.on ? filteredTopics(c, where, values, only.order || (votes ? "t.pinned DESC, t.vote_count DESC, t.last_post_id DESC" : "t.pinned DESC, t.last_post_id DESC")) : F.topicList(c.access, where, n.kind ? A.orderSql(fields, filter.sort) : votes ? "t.pinned DESC, t.vote_count DESC, t.last_post_id DESC" : "t.pinned DESC, t.last_post_id DESC", config.topicsPerPage, (c.page - 1) * config.topicsPerPage, picked.values);
   const kids = [...c.access.nodes.values()].filter((k) => k.parent_id === n.id && c.access.can("view", k.id));
   const open = guest().can("view", n.id);
   return c.html(layout(c, { title: n.title, crumbs: crumbs(c, n, false),
     meta: { canonical: url("forum", n.id, n.title), description: shorten(n.description) || tr`Topics in ${n.title}`, hide: !open || !!label || votes || narrowed, ...(open ? { feed: { href: `/forum/${n.id}/feed`, title: tr`New topics in ${n.title}` } } : {}) }, body: html`
     <div class="head"><div><h1>${n.title}</h1>${n.description && html`<p>${n.description}</p>`}</div>
-      <div class="row">${c.access.can("topic", n.id) && html`<a class="btn" href="/new-topic?forum=${n.id}">${icon("plus")}${w.fresh}</a>`}${mod && !choose && total > 0 && html`<a class="btn quiet" href="?select=1${c.page > 1 && `&page=${c.page}`}">${w.choose}</a>`}${watchMenu(c, "forum", n.id, n.title)}</div></div>
+      <div class="row">${c.access.can("topic", n.id) && html`<a class="btn" href="/new-topic?forum=${n.id}">${icon("plus")}${w.fresh}</a>`}${mod && !choose && total > 0 && html`<a class="btn quiet" href="${here({ select: "1", page: c.page > 1 ? String(c.page) : "" })}">${w.choose}</a>`}${watchMenu(c, "forum", n.id, n.title)}</div></div>
     ${block("forum.top", c, { forum: n })}${kids.length > 0 && html`<h2 class="sr">Forums</h2>${forumRows(c, kids, F.unreadForums(c.access))}`}
     ${n.kind === "blogs" && blogHead(c, n, by)}${n.kind === "data" && (total > 3 || narrowed) && !choose && filterForm(c, n, fields, filter)}
-    ${labels.length > 0 && html`<nav class="labels" aria-label="Filter by label">${label && html`<a href="${c.path}">All</a>`}${labels.map((l) => html`<a href="${c.path}?label=${l.id}"${l.id === label?.id && raw(' aria-current="true"')}>${labelTag(l.name, l.color)}</a>`)}${label && watchMenu(c, "label", label.id, label.name)}</nav>`}
+    ${only && (total > 3 || narrowed) && !choose && topicFilterForm(c, n, only, label?.id ?? 0, votes)}
+    ${labels.length > 0 && html`<nav class="labels" aria-label="Filter by label">${label && html`<a href="${here({ label: "" })}">All</a>`}${labels.map((l) => html`<a href="${here({ label: String(l.id) })}"${l.id === label?.id && raw(' aria-current="true"')}>${labelTag(l.name, l.color)}</a>`)}${label && watchMenu(c, "label", label.id, label.name)}</nav>`}
     ${!!n.voting && n.kind !== "data" && html`<nav class="tabs" aria-label="Order"><a href="${sorted(false)}"${!votes && raw(' aria-current="page"')}>${n.kind ? tr("Newest") : tr("Latest activity")}</a><a href="${sorted(true)}"${votes && raw(' aria-current="page"')}>Most votes</a></nav>`}
-    <h2 class="sr">${w.list}</h2>${choose ? html`<form method="post" action="/mod/topics">${topicRows(list, w.none, false, true)}${bulkBar(c, url("forum", n.id, n.title))}</form>` : n.kind && list.length ? areaList(n, list, fields, c.page === 1 && !narrowed && !label) : topicRows(list, narrowed ? tr("Nothing fits. Try it with less.") : c.access.can("topic", n.id) ? w.first : w.none)}${pager(c, c.page, pages)}${open && feedLink(`/forum/${n.id}/feed`, w.feed)}` }));
+    <h2 class="sr">${w.list}</h2>${choose ? html`<form method="post" action="/mod/topics">${topicRows(list, w.none, false, true)}${bulkBar(c, url("forum", n.id, n.title))}</form>` : n.kind && list.length ? areaList(n, list, fields, c.page === 1 && !narrowed && !label) : topicRows(list, narrowed ? only?.problem || tr("Nothing fits. Try it with less.") : c.access.can("topic", n.id) ? w.first : w.none)}${pager(c, c.page, pages)}${open && feedLink(`/forum/${n.id}/feed`, w.feed)}` }));
 });
 
 const labelSelect = (chosen: number[] = []) => {
@@ -285,7 +288,7 @@ function postView(c: Ctx, p: Row, t: Row, nr: number, reactions: Row[], x: Besid
   if (article) return html`<article class="article panel${p.deleted_at ? " gone" : ""}" id="p${p.id}">
     <div class="by">${avatar({ id: p.user_id, username: p.username, avatar_at: p.avatar_at })}<p>${userLink(p.user_id, p.username)}${p.is_staff ? html` <span class="tag team">${tr(p.group_name)}</span>` : ""}<br><span class="hint">${when(p.created_at)}${kind !== "data" && html` · ${readingTime(p.html)}`}${edited && html` · ${edited}`}</span></p>${goneTag(p)}${block("post.author", c, { post: p, topic: t })}</div>
     ${kind === "data" && facts(t)}<div class="prose">${raw(p.html)}</div>${!p.deleted_at && block("post.bottom", c, { post: p, topic: t })}${foot}</article>
-    ${kind !== "data" && p.bio && html`<section class="panel author" aria-label="${tr("About the author")}">${avatar({ id: p.user_id, username: p.username, avatar_at: p.avatar_at }, "l")}<div><h2>${p.username}</h2><p>${shorten(plain(F.render(p.bio).html), 300)}</p>${kind === "blogs" && html`<p><a href="${url("forum", t.forum_id, t.forum_title ?? "")}?by=${p.user_id}">${tr`More by ${p.username}`}</a></p>`}</div></section>`}`;
+    ${kind !== "data" && p.bio && seesProfile(c.access, { id: p.user_id, see_profile: p.see_profile }) && html`<section class="panel author" aria-label="${tr("About the author")}">${avatar({ id: p.user_id, username: p.username, avatar_at: p.avatar_at }, "l")}<div><h2>${p.username}</h2><p>${shorten(plain(F.render(p.bio).html), 300)}</p>${kind === "blogs" && html`<p><a href="${url("forum", t.forum_id, t.forum_title ?? "")}?by=${p.user_id}">${tr`More by ${p.username}`}</a></p>`}</div></section>`}`;
   return html`<article class="post${p.deleted_at ? " gone" : ""}${solved ? " solved" : ""}" id="p${p.id}">
     <header>${avatar({ id: p.user_id, username: p.username, avatar_at: p.avatar_at }, "l")}
       <div>${userLink(p.user_id, p.username)}
@@ -330,7 +333,7 @@ function quoteOf(c: Ctx, id: number, topicId: number): string {
 /** Reads posts of a topic together with everything shown beside them. `where` starts with AND. */
 function showPosts(c: Ctx, t: Row, where: string, limit: number, offset: number, number: (p: Row, i: number) => number) {
   const posts = db.all(
-    `SELECT p.*, u.username, u.avatar_at, u.title, u.bio, u.post_count, u.created_at joined_at, g.is_staff, g.name group_name
+    `SELECT p.*, u.username, u.avatar_at, u.title, u.bio, u.see_profile, u.post_count, u.created_at joined_at, g.is_staff, g.name group_name
      FROM posts p JOIN users u ON u.id = p.user_id JOIN groups g ON g.id = u.group_id
      WHERE p.id IN (SELECT p.id FROM posts p WHERE p.topic_id = ?${shown(c, t)}${where} ORDER BY p.id LIMIT ? OFFSET ?) ORDER BY p.id`, t.id, limit, offset);
   const from = posts[0]?.id ?? 0, to = posts.at(-1)?.id ?? 0;
@@ -664,6 +667,20 @@ post("/api/preview", async (c) => {
   previews.hit(key);
   const body = (await c.form()).text("body");
   return c.json({ html: F.render(body.slice(0, config.maxPostLength)).html });
+});
+/** Names while somebody types @. The list of members is public, so this tells nothing new. */
+const lookups = new Limiter(120, MIN);
+get("/api/members", (c) => {
+  const u = c.need(), key = String(u.id), q = nameKey(c.q("q").trim().slice(0, 24)), topic = Number(c.q("topic")) || 0;
+  if (!q) return c.json([]);
+  if (lookups.blocked(key)) throw new HttpError(429, "Please slow down a little.");
+  lookups.hit(key);
+  const here = topic && db.get(`SELECT 1 FROM topics t WHERE t.id = ? AND ${F.visibleTopics(c.access)}`, topic) ? topic : 0, away = F.blockedBy(u.id);
+  // People from this topic first, then those who were here last, as far as they show it
+  return c.json(db.all(
+    `SELECT u.id, u.username, u.avatar_at, EXISTS (SELECT 1 FROM posts p WHERE p.topic_id = ? AND p.user_id = u.id AND p.deleted_at IS NULL AND p.pending = 0) here FROM users u
+     WHERE u.deleted_at IS NULL AND u.banned_at IS NULL AND u.id <> ? AND u.username_key LIKE ? ESCAPE '\\' ORDER BY here DESC, CASE WHEN ${seesOnlineSql(c.access)} THEN u.last_seen_at ELSE 0 END DESC, u.post_count DESC LIMIT 20`, here, u.id, `${q.replace(/[\\%_]/g, "\\$&")}%`)
+    .filter((x) => !away.has(x.id)).slice(0, 8).map((x) => ({ name: x.username, picture: x.avatar_at ? `/avatar/${x.id}?v=${x.avatar_at}` : [...x.username][0].toUpperCase() })));
 });
 get("/api/status", (c) => {
   const u = c.need();

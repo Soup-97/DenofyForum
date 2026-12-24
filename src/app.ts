@@ -6,6 +6,7 @@ import "./routes/own-pages.ts";
 import "./routes/moderation.ts";
 import "./routes/security.ts";
 import "./routes/people.ts";
+import "./routes/members.ts";
 import "./routes/admin.ts";
 import "./routes/confirm.ts";
 import "./routes/admin-search.ts";

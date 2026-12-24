@@ -5,6 +5,7 @@ import { highlight } from "./highlight.ts";
  * A small Markdown renderer. Input is never passed through as HTML:
  * every piece of text goes through esc(), and only this code creates tags.
  * All repetitions are bounded so long input can't slow things down.
+ * public/markdown.js reads the same language in the browser. Change both together.
  */
 export type MentionLookup = (name: string) => { id: number; username: string } | undefined;
 export interface FileInfo { name: string; size: string; image: boolean; width: number | null; height: number | null }
@@ -24,7 +25,7 @@ const FILE = /^\/file\/([\w-]{22})\.[a-z0-9]{1,8}$/;
 const URL_PART = String.raw`(?:https?:\/\/|\/(?![\/\\]))[^\s()<>"]{0,1000}`;
 const INLINE = new RegExp(
   [
-    "\\\\([\\\\`*_~\\[\\]()#>@!\\-])", // 1 escaped character
+    "\\\\([\\\\`*_~\\[\\]()#>@!\\-]|(?<=^\\\\)[+:|]|(?<=^\\d{1,9}\\\\)[.)])", // 1 escaped character. Some only at the start, where they would begin a list or a table
     "`([^`\\n]{1,2000})`", // 2 Code
     String.raw`(!?)\[([^\[\]\n]{0,300})\]\((${URL_PART})\)`, // 3 image? 4 text 5 target
     String.raw`\*\*(?=\S)([^\n]{1,1000}?)(?<=\S)\*\*(?!\*)`, // 6 bold

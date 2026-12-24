@@ -60,7 +60,7 @@ function forumsPage(c: Ctx, error = ""): Raw {
   return frame(c, "forums", html`${have > 0 && html`<p class="note">You already have ${plural(have, "forum", "forums")}. What you choose here is added to them.</p>`}
     <h2>Which forums do you need?</h2><p>Few forums are better than many empty ones. Start small, more can come at any time.</p>
     <nav class="doors" aria-label="Suggestions">${Object.entries(SUGGESTIONS).map(([k, x]) => html`<a class="panel" href="/admin/start?step=forums&set=${k}"${k === key && raw(' aria-current="true"')}><span><b>${tr(x.label)}</b><br><small>${tr(x.about)}</small></span></a>`)}</nav>
-    <form method="post" action="/admin/start/forums" class="panel form"><input type="hidden" name="set" value="${key}">${set.parts.map((p, i) => html`<fieldset><legend>${tr(p.title)}</legend>${p.forums.map((f, j) => html`<div class="suggest"><input type="checkbox" name="on" value="${i}-${j}" id="on-${i}-${j}" aria-label="Create “${tr(f.title)}”" checked>
+    <form method="post" action="/admin/start/forums" class="panel form"><input type="hidden" name="set" value="${key}">${set.parts.map((p, i) => html`<fieldset><legend>${tr(p.title)}</legend>${p.forums.map((f, j) => html`<div class="proposal"><input type="checkbox" name="on" value="${i}-${j}" id="on-${i}-${j}" aria-label="Create “${tr(f.title)}”" checked>
       <div>${field({ label: tr("Name"), name: `title-${i}-${j}`, value: tr(f.title), attrs: 'maxlength="80"' })}<p class="hint">${tr(f.text)}</p></div></div>`)}</fieldset>`)}
       <button class="btn">Create the forums</button></form><p><a href="/admin/forums">Or set up everything yourself</a></p>`, error);
 }

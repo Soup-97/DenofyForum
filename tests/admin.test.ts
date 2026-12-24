@@ -203,6 +203,8 @@ test("Nobody raises rights beyond their own, and full administrators are out of 
   await refused(`/admin/members/${b}/group`, { group: String(looks) }, "give another area");
   await refused(`/admin/members/${uid("Lim")}/group`, { group: "2" }, "own group");
   for (const n of ["Boss", "Second"]) { await refused(`/admin/members/${uid(n)}/group`, { group: "2" }, n); await refused(`/admin/members/${uid(n)}/link`, {}, n); await refused(`/admin/members/${uid(n)}/2fa`, {}, n); }
+  for (const n of ["Boss", "Second"]) await refused(`/admin/members/${uid(n)}/name`, { username: "Taken-over" }, n);
+  assert.equal((await lim.get(`/admin/members/${uid("Boss")}/name`)).status, 403);
   await refused("/admin/groups", { name: "Sneaky", staff: "on" }, "a team group");
   await refused(`/admin/groups/${people}/rights`, { areas: "1", area: "forums" }, "more areas for the own group");
   await refused(`/admin/groups/${people}/limits`, { file: "400", quota: "900000" }, "more space");
@@ -403,4 +405,12 @@ test("The explanation always agrees with what really happens", async () => {
   only({ minutes: 60 }); assert.match(text("Anna", open, "edit").why, /Only for 1 hour/); only({});
   const page = await boss.get(`/admin/permissions?name=anna&forum=${open}&right=topic`);
   assert.match(page.text, /<h2[^>]*>Yes<\/h2>/); assert.match((await boss.get(`/admin/permissions?name=Nobody&forum=${open}&right=topic`)).text, /No member named Nobody/);
+});
+
+test("Without the right to start messages, neither profile nor card offers it", async () => {
+  const offers = async (path: string) => /\/messages\/new\?to=/.test((await ben.get(path)).text), at = uid("Boss"), g = user("Ben").group_id;
+  assert.deepEqual([await offers(`/member/${at}`), await offers(`/member/${at}/card`)], [true, true]);
+  db.run("INSERT INTO fine_rights (group_id, node_id, name, value) VALUES (?, NULL, 'message', 0)", g);
+  assert.deepEqual([await offers(`/member/${at}`), await offers(`/member/${at}/card`)], [false, false]);
+  db.run("DELETE FROM fine_rights WHERE group_id = ? AND name = 'message' AND node_id IS NULL", g);
 });

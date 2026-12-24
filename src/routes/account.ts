@@ -17,7 +17,7 @@ import { sendConfirmation, sendPasswordChanged } from "../mails.ts";
 import { saveSettings, settings } from "../settings.ts";
 import { agree, published, rulesPublished } from "../pages.ts";
 import * as C from "../community.ts";
-import { pushSection } from "./community.ts";
+import { seesProfile } from "../who.ts";
 import { startChallenge } from "../twofactor.ts";
 import { reauth, reauthFields } from "./reauth.ts";
 import { passkeyButton, serviceButtons } from "./connect.ts";
@@ -170,8 +170,8 @@ post("/reset/:token", async (c) => {
 /* ---------- Settings ---------- */
 
 const SEES: Record<string, string> = { all: "Everyone can see this.", members: "Members can see this.", staff: "Only you and the team can see this." };
-function ownField(f: Row, value: string) {
-  const name = `pf-${f.id}`, hint = [f.hint, tr(SEES[f.audience] ?? "")].filter(Boolean).join(" ");
+function ownField(f: Row, value: string, open: boolean) {
+  const name = `pf-${f.id}`, hint = [f.hint, open || f.audience === "staff" ? tr(SEES[f.audience] ?? "") : ""].filter(Boolean).join(" ");
   if (f.kind === "choice") return html`${select(f.title, name, [["", tr("No answer")], ...f.choices.split("\n").map((x: string): [string, string] => [x, x])], value)}`;
   if (f.kind === "long") return html`<div class="field"><label for="f-${name}">${f.title}</label><textarea id="f-${name}" name="${name}" rows="3" maxlength="1000" aria-describedby="h-f-${name}">${"\n"}${value}</textarea><small id="h-f-${name}">${hint}</small></div>`;
   return field({ label: f.title, name, value, hint, type: f.kind === "link" ? "url" : "text", attrs: `maxlength="${f.kind === "link" ? 300 : 100}"` });
@@ -179,7 +179,7 @@ function ownField(f: Row, value: string) {
 const accountPage = (c: Ctx, error = "") => {
   const u = c.need();
   return layout(c, { title: tr("Settings"), narrow: true, body: html`<h1>Settings</h1>${problem(error)}
-  <p><a class="btn quiet" href="/account/security">Security: two-factor login, passkeys and devices</a> <a class="btn quiet" href="/account/keys">API keys</a></p>
+  <p><a class="btn quiet" href="/account/security">Security: two-factor login, passkeys and devices</a> <a class="btn quiet" href="/account/notifications">Notifications</a> <a class="btn quiet" href="/account/privacy">Your privacy</a> <a class="btn quiet" href="/account/name">Name</a> <a class="btn quiet" href="/account/keys">API keys</a></p>
   <section class="panel form"><h2>Avatar</h2>
     <div class="row">${avatar(u as any, "l")}<div data-avatar><label class="btn quiet" for="avatar">Choose image</label>
       <input class="sr" id="avatar" type="file" accept="image/png,image/jpeg,image/webp"><p class="hint" role="status">Will be cropped to 256 × 256 pixels.</p></div>
@@ -190,18 +190,13 @@ const accountPage = (c: Ctx, error = "") => {
     ${field({ label: tr("Title"), name: "title", value: u.title, hint: tr("Shown under your name, for example “Woodworker”."), attrs: 'maxlength="40"' })}
     ${field({ label: tr("Location"), name: "location", value: u.location, attrs: 'maxlength="60"' })}
     <div class="field"><label for="f-bio">About me</label><textarea id="f-bio" name="bio" rows="4" maxlength="1000">${"\n"}${u.bio}</textarea></div>
-    ${C.fields().map((f) => ownField(f, db.value("SELECT value FROM profile_values WHERE user_id = ? AND field_id = ?", u.id, f.id) ?? ""))}
+    <p class="hint">Who sees this is up to you: <a href="/account/privacy">Your privacy</a>.</p>
+    ${C.fields().map((f) => ownField(f, db.value("SELECT value FROM profile_values WHERE user_id = ? AND field_id = ?", u.id, f.id) ?? "", u.see_profile === "all"))}
     ${select(tr("Text size"), "font_size", [["s", tr("Small")], ["m", tr("Normal")], ["l", tr("Large")], ["xl", tr("Very large")]], u.font_size)}
     ${select(tr("Appearance"), "theme", [["auto", tr("Same as device")], ["light", tr("Light")], ["dark", tr("Dark")]], u.theme)}
     ${settings().themeChoice === "1" && select(tr("Theme"), "skin", [["", tr("The forum's theme")], ...themes().map((x): [string, string] => [x.id, tr(x.theme.name)])], u.skin)}
     ${languages.size > 1 && select(tr("Language"), "language", [["", tr("The forum's language")], ...[...languages.values()].map((l): [string, string] => [l.code, l.name])], u.language)}
     <button class="btn">Save profile</button></form>
-  ${mailEnabled && html`<form method="post" action="/account/notifications" class="panel form"><h2>Email notifications</h2>
-    <p>You get an email when something is still unread after a few minutes.</p>
-    ${[["mentions", tr("Someone mentions me or marks my reply as the solution, reminders, and news about my groups")], ["replies", tr("New replies in topics I follow")], ["topics", tr("New topics in forums, labels and from members I follow")], ["messages", tr("New private messages")], ["weekly", tr("Once a week: the highlights of the forum")]].map(([k, l]) =>
-      html`<label class="check"><input type="checkbox" name="${k}"${u["mail_" + k] ? raw(" checked") : ""}> ${l}</label>`)}
-    <button class="btn">Save email settings</button></form>`}
-  ${pushSection(u)}
   <form method="post" action="/account/email" class="panel form"><h2>Email address</h2>
     <p>${u.email}${mailEnabled && html` <span class="tag${u.email_verified_at ? " good" : " bad"}">${u.email_verified_at ? tr("Confirmed") : tr("Not confirmed")}</span>`}</p>
     ${field({ label: tr("New address"), name: "email", type: "email", attrs: 'required autocomplete="email"' })}
@@ -300,9 +295,9 @@ post("/account/cover/remove", (c) => {
   return c.redirect("/account", "Cover removed.");
 });
 get("/cover/:id", (c) => {
-  const a = db.get("SELECT mime, data FROM covers WHERE user_id = ?", c.id);
-  if (!a) throw notFound();
-  return { status: 200, headers: { "Content-Type": a.mime, "Cache-Control": "public, max-age=31536000, immutable" }, body: a.data };
+  const a = db.get("SELECT mime, data, u.id, u.see_profile FROM covers x JOIN users u ON u.id = x.user_id WHERE x.user_id = ?", c.id);
+  if (!a || !seesProfile(c.access, a)) throw notFound();
+  return { status: 200, headers: { "Content-Type": a.mime, "Cache-Control": a.see_profile === "all" ? "public, max-age=31536000, immutable" : "private, no-store" }, body: a.data };
 });
 get("/avatar/:id", (c) => {
   const a = db.get("SELECT mime, data FROM avatars WHERE user_id = ?", c.id);

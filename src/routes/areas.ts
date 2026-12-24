@@ -8,6 +8,7 @@ import { logAction, render } from "../forum.ts";
 import { pictureOf, plain, shorten } from "../seo.ts";
 import { fmt, plural, shortDate, url } from "../util.ts";
 import { avatar, field, goneTag, icon, labelTags, problem, select, tally, userLink, when } from "../views/layout.ts";
+import { seesProfile } from "../who.ts";
 import { adminPage, forumOf } from "./admin.ts";
 
 /** At 220 words a minute. */
@@ -68,9 +69,9 @@ export function filterForm(c: Ctx, n: Row, fields: A.DataField[], f: A.Filter): 
 /** Above the entries of a blog area: who writes here, or whose blog this is. */
 export function blogHead(c: Ctx, n: Row, by: number): Raw {
   if (by) {
-    const u = db.get("SELECT id, username, avatar_at, bio FROM users WHERE id = ? AND deleted_at IS NULL", by);
+    const u = db.get("SELECT id, username, avatar_at, bio, see_profile FROM users WHERE id = ? AND deleted_at IS NULL", by);
     if (!u) throw notFound("This member doesn't exist.");
-    return html`<section class="panel blog">${avatar(u as any, "l")}<div><h2>${tr`Blog of ${u.username}`}</h2>${u.bio && html`<p>${shorten(plain(render(u.bio).html), 200)}</p>`}<p class="row"><a href="${url("member", u.id, u.username)}">Profile</a><a href="${url("forum", n.id, n.title)}">All blogs</a></p></div></section>`;
+    return html`<section class="panel blog">${avatar(u as any, "l")}<div><h2>${tr`Blog of ${u.username}`}</h2>${u.bio && seesProfile(c.access, u) && html`<p>${shorten(plain(render(u.bio).html), 200)}</p>`}<p class="row"><a href="${url("member", u.id, u.username)}">Profile</a><a href="${url("forum", n.id, n.title)}">All blogs</a></p></div></section>`;
   }
   const list = A.writers(n.id);
   return list.length ? html`<nav class="writers" aria-label="${tr("Blogs")}">${list.map((u) => html`<a href="?by=${u.id}">${avatar(u as any, "s")}<span>${u.username}<small>${plural(u.n, "entry", "entries")}</small></span></a>`)}</nav>` : html``;

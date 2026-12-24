@@ -143,8 +143,8 @@ Built-in areas, as people know them from Invision Community. Each can be switche
 We worked through a demo of XenForo 2.3 and of WoltLab Suite 6.2 as administrator, XenForo also as an ordinary member. This is what they have and we don't, the most useful first.
 
 **Writing**
-- [ ] An editor that shows the finished text. Typing `**bold**` or `- list` formats at once, as in WoltLab. Posts stay Markdown, the plain field stays for everyone who prefers it or has no JavaScript
-- [ ] Suggestions while typing `@name` and `:emoji:`
+- [x] An editor that shows the finished text. Typing `**bold**` or `- list` formats at once, as in WoltLab. Posts stay Markdown, the plain field stays for everyone who prefers it or has no JavaScript
+- [x] Suggestions while typing `@name` and `:emoji:`
 
 **Administration**
 - [x] Grouped side menu and a search across all settings, instead of 19 tabs in a row
@@ -156,11 +156,11 @@ We worked through a demo of XenForo 2.3 and of WoltLab Suite 6.2 as administrato
 - [x] Copy the rights of one forum to others
 
 **Members**
-- [ ] Card with the most important facts when pointing at a name
-- [ ] Change your own name, with a waiting time and a visible old name
-- [ ] Choose for every kind of notification: here, by email, on the device
-- [ ] Privacy: who may see your profile details, write to you and see that you are online
-- [ ] Filters for topic lists: time, author, unanswered, order
+- [x] Card with the most important facts when pointing at a name
+- [x] Change your own name, with a waiting time and a visible old name
+- [x] Choose for every kind of notification: here, by email, on the device
+- [x] Privacy: who may see your profile details, write to you and see that you are online
+- [x] Filters for topic lists: time, author, unanswered, order
 
 **Forums and moderation**
 - [ ] Private topics: only the author and the team see them, for support and applications
