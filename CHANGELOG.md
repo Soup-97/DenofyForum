@@ -12,11 +12,15 @@ The first two numbers name the version. The last one is for repairs. Until 1.0 i
 - **Blogs:** members write under their own name, decide about comments below their entries, and have a page with everything they wrote
 - **Databases:** entries with fields of your own, as a table or cards, to sort, search and narrow down
 - **Own pages** put together from blocks: text, banner, latest topics or articles, links, forums, numbers. One of them can be the first page of the site
-- All of it uses the groups, permissions, reactions, search, moderation, feeds, API and data export of the forum. Nothing appears until you create it
+- All of these use the groups, permissions, reactions, search, moderation, feeds, API and data export of the forum. Nothing appears until you create it
+
+- **The editor shows the finished text.** Typing `**bold**` or `- list` formats at once. Posts are still stored as Markdown, and the plain field is one click away
+- **Suggestions while typing** `@name` and `:emoji:`
 
 **Please check**
 
 - Extensions that show something on the first page (`home.top` and so on) appear at `/forums` as soon as an own page is the first page
+- Extensions that change the text field of the editor by script: send the event `filled` to it afterwards, so that the finished text follows
 - Extensions with their own CSS for topics: articles have the class `article`, not `post`
 - With an https address, browsers now use only HTTPS for your domain. See [docs/INSTALL.md](docs/INSTALL.md) if something else runs there without it
 
