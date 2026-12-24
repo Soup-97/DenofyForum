@@ -260,7 +260,11 @@
      "questions": {
       "[]": {
        "text": "string",
-       "required": "boolean"
+       "required": "boolean",
+       "type": "string",
+       "options": "empty list",
+       "min": "nothing",
+       "max": "nothing"
       }
      },
      "url": "string"
@@ -283,7 +287,11 @@
    "questions": {
     "[]": {
      "text": "string",
-     "required": "boolean"
+     "required": "boolean",
+     "type": "string",
+     "options": "empty list",
+     "min": "nothing",
+     "max": "nothing"
     }
    },
    "url": "string"

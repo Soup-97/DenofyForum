@@ -6,6 +6,7 @@ import { extraText, MAX_SUMMARY, storedText, type Values } from "./areas.ts";
 import * as F from "./forum.ts";
 import { HttpError } from "./http.ts";
 import { refusal } from "./hooks.ts";
+import { answersProblem, type Question } from "./questions.ts";
 import { checkText, REFUSED } from "./rules.ts";
 import { settings } from "./settings.ts";
 import { REGULAR, trustOf } from "./trust.ts";
@@ -46,10 +47,7 @@ export function slowFor(a: Access, t: Row): number {
 }
 export const duration = (min: number) => min < 60 ? plural(min, "minute", "minutes") : plural(Math.ceil(min / 60), "hour", "hours");
 
-export interface Question { text: string; must: boolean }
-/** Questions the administration wants answered in new topics. */
-export const questionsOf = (n?: Row): Question[] => String(n?.questions ?? "").split("\n").filter(Boolean).map((q) => ({ text: q.replace(/\s*\*$/, ""), must: q.endsWith("*") }));
-export const withAnswers = (questions: Question[], answers: string[], body: string) => [...questions.flatMap((q, i) => answers[i] ? [`**${q.text}**\n\n${answers[i]}`] : []), body].join("\n\n");
+export { questionsOf, withAnswers } from "./questions.ts";
 
 /** What the rules say about a text. Regular members only have to follow the strict ones. */
 const refused = (a: Access, text: string) => a.isStaff ? "" : checkText(text) === "refuse" ? REFUSED : refusal(text, a.user!);
@@ -61,7 +59,7 @@ const longSummary = (s = "") => s.length > MAX_SUMMARY ? tr`The summary can have
 export interface NewTopic { title: string; body: string; labels: number[]; answers: string[]; question: string; options: string[]; poll?: F.PollInput; summary?: string; values?: Values }
 export const topicProblem = (a: Access, v: NewTopic, full: string, questions: Question[]): string =>
   F.checkTitle(v.title) || longSummary(v.summary) || F.checkBody(v.body) || F.checkBody(full) || refused(a, allText(v, full)) || (v.poll ? F.checkPoll(v.poll) : "") || tooMany(v.labels)
-  || (questions.some((q, i) => q.must && !v.answers[i]) ? "This forum asks a few questions. Answer them first." : "");
+  || answersProblem(questions, v.answers);
 export const allText = (v: NewTopic, full: string) => `${v.title} ${full} ${v.question} ${v.options.join(" ")} ${extraText(v.summary, v.values)}`;
 
 export function replyProblem(a: Access, t: Row, body: string): string {

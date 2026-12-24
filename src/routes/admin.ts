@@ -11,6 +11,7 @@ import { saveSettings, settings } from "../settings.ts";
 import { fmt, plural, shortDate, url } from "../util.ts";
 import { chosenSymbol, field, layout, pager, problem, select, symbolPicker, userLink } from "../views/layout.ts";
 import { forgetTitles, labels, logAction } from "../forum.ts";
+import { onlyTexts, questionsOf } from "../questions.ts";
 import { isKind, KINDS } from "../areas.ts";
 import { labelTag } from "../views/layout.ts";
 
@@ -114,7 +115,8 @@ function nodeForm(c: Ctx, n: Row, error = ""): Raw {
   return adminPage(c, n.title || "New", html`<h2>${n.id ? n.title : isForum ? fresh : tr("New category")}</h2>${!!n.id && kind === "data" && html`<p><a class="btn quiet" href="/admin/forums/${n.id}/fields">Fields of the entries</a></p>`}${problem(error)}
     <form method="post" class="panel form"><input type="hidden" name="type" value="${n.type}">
       ${field({ label: tr("Title"), name: "title", value: n.title, attrs: 'required maxlength="80"' })}${isForum && select(tr("Kind"), "kind", trPairs(KINDS), kind)}
-      ${isForum && html`${field({ label: tr("Description"), name: "description", value: n.description, attrs: 'maxlength="200"' })}${area(tr("Hint for new topics"), "hint", n.hint, tr("Shown above the form, for example what to include."))}${!kind && area(tr("Questions for new topics"), "questions", n.questions, tr("One per line, eight at most. Put a * at the end if an answer is required, for example: Which device? *"))}${select(tr("Located in"), "parent", parents, n.parent_id ?? "")}`}
+      ${isForum && html`${field({ label: tr("Description"), name: "description", value: n.description, attrs: 'maxlength="200"' })}${area(tr("Hint for new topics"), "hint", n.hint, tr("Shown above the form, for example what to include."))}${!kind && (onlyTexts(questionsOf(n)) ? html`${area(tr("Questions for new topics"), "questions", n.questions, tr("One per line, eight at most. Put a * at the end if an answer is required, for example: Which device? *"))}${n.id && html`<p class="hint"><a href="/admin/forums/${n.id}/questions">Choices, numbers and checkboxes as answers</a></p>`}`
+      : html`<div class="field"><b>Questions for new topics</b><ul>${questionsOf(n).map((q) => html`<li>${q.text}</li>`)}</ul><a href="/admin/forums/${n.id}/questions">Change the questions</a></div>`)}${select(tr("Located in"), "parent", parents, n.parent_id ?? "")}`}
       ${isForum && html`<label class="check"><input type="checkbox" name="voting"${n.voting && raw(" checked")}> Members can vote for topics here, for example for ideas</label>${!kind && html`<label class="check"><input type="checkbox" name="answers"${n.answers && raw(" checked")}> Members can vote for answers here, and the best answers come first</label>`}<label class="check"><input type="checkbox" name="menu"${n.menu && raw(" checked")}> Show in the menu at the top</label>${kind === "data" && select(tr("Show entries as"), "display", [["", tr("Table")], ["cards", tr("Cards with pictures")]], n.display ?? "")}`}
       ${isForum && html`<label class="check"><input type="checkbox" name="private"${n.private_topics && raw(" checked")} aria-describedby="h-private"> Private topics: members see only their own here</label><small id="h-private">For support or applications. Besides the author, only groups that may moderate this forum see a topic, and administrators. If you turn this off later, everyone who can read the forum sees all topics.</small>`}
       ${isForum && symbolPicker(n.icon ?? "")}
@@ -138,7 +140,7 @@ async function saveNode(c: Ctx, old?: Row) {
   const f = await c.form();
   const type = old?.type ?? (f.str("type") === "category" ? "category" : "forum");
   const parentId = type === "forum" ? f.int("parent") || null : null;
-  const v: Row = { ...old, type, title: f.str("title", 80), description: f.str("description"), hint: f.text("hint").slice(0, 1000), questions: f.text("questions").split("\n").map((q) => q.trim().slice(0, 150)).filter((q) => q && q !== "*").slice(0, 8).join("\n"), parent_id: parentId, position: f.int("position"), voting: f.has("voting") ? 1 : 0, icon: chosenSymbol(f.str("icon", 40), old?.icon) };
+  const v: Row = { ...old, type, title: f.str("title", 80), description: f.str("description"), hint: f.text("hint").slice(0, 1000), questions: !f.has("questions") ? old?.questions ?? "" : f.text("questions").split("\n").map((q) => q.trim().slice(0, 150)).filter((q) => q && q !== "*").slice(0, 8).join("\n"), parent_id: parentId, position: f.int("position"), voting: f.has("voting") ? 1 : 0, icon: chosenSymbol(f.str("icon", 40), old?.icon) };
   v.kind = type === "forum" && isKind(f.str("kind")) ? f.str("kind") : ""; v.menu = f.has("menu") ? 1 : 0; v.private_topics = type === "forum" && f.has("private") ? 1 : 0; v.answers = !v.kind && f.has("answers") ? 1 : 0;
   v.display = f.has("display") ? f.str("display") === "cards" ? "cards" : "" : old?.display ?? ""; if (v.kind) v.questions = "";
   if (!v.title) return c.html(nodeForm(c, v, "Enter a title."), 422);

@@ -9,6 +9,7 @@ import { forumJson, iso, memberJson, postJson, topicJson } from "../json.ts";
 import { SCOPES } from "../keys.ts";
 import * as M from "../moderation.ts";
 import * as P from "../posting.ts";
+import { MAX_ANSWER, sentFor, type Question } from "../questions.ts";
 import { absolute } from "../seo.ts";
 import { settings } from "../settings.ts";
 import { Limiter, MIN } from "../util.ts";
@@ -24,6 +25,7 @@ class Input {
   private readonly data: Record<string, unknown>;
   constructor(data: Record<string, unknown>) { this.data = data; }
   has(k: string) { return this.data[k] !== undefined; }
+  any(k: string): unknown { return this.data[k]; }
   private is<T>(k: string, type: string, what: string, empty: T): T {
     const v = this.data[k];
     if (v === undefined || v === null) return empty;
@@ -133,12 +135,18 @@ function valuesFrom(f: Input, forum: number, before: Values = {}): Values {
   if (r.error) throw new HttpError(422, r.error);
   return r.values;
 }
-const NEW_TOPIC: Fields = { forum: ["integer", "Where to start it", true], title: ["string", "3 to 120 characters", true], text: ["string", "The first post, as Markdown", true], labels: ["array", "Up to three label numbers"], answers: ["array", "Answers to the questions of the forum, in their order"], ...EXTRAS };
+/** One text per question. Numbers, true and false may come as such, several answers as a list. */
+function answersFrom(f: Input, questions: Question[]): string[] {
+  const sent = f.any("answers") ?? [], simple = (x: unknown) => ["string", "number", "boolean"].includes(typeof x);
+  if (!Array.isArray(sent) || sent.length > 50 || sent.some((x) => x !== null && !simple(x) && !(Array.isArray(x) && x.length <= 50 && x.every(simple)))) throw new HttpError(422, "“answers” must be a list with one answer per question.");
+  return questions.map((q, i) => sentFor(q, [sent[i] ?? ""].flat().map((x) => lines(String(x)))).slice(0, MAX_ANSWER(q)));
+}
+const NEW_TOPIC: Fields = { forum: ["integer", "Where to start it", true], title: ["string", "3 to 120 characters", true], text: ["string", "The first post, as Markdown", true], labels: ["array", "Up to three label numbers"], answers: ["array", "Answers to the questions of the forum, in their order. A list for “several”, true for “check”"], ...EXTRAS };
 call({ method: "POST", path: "/topics", scope: "write", about: "Start a topic. New members' topics may have to wait for a moderator: then “state” is “waiting”", body: NEW_TOPIC, gives: "The new topic",
   fn: (c, f) => {
     const u = c.needConfirmed(), forum = f.int("forum");
     if (!c.access.can("topic", forum)) throw forbidden("You can't start topics in this forum.");
-    const questions = P.questionsOf(c.access.nodes.get(forum)), answers = f.list("answers", "string").map((s) => lines(s).slice(0, 2000));
+    const questions = P.questionsOf(c.access.nodes.get(forum)), answers = answersFrom(f, questions);
     const v = { title: f.str("title"), body: f.text("text"), labels: f.list("labels", "number") as number[], answers, question: "", options: [], summary: f.text("summary"), values: valuesFrom(f, forum) }, body = P.withAnswers(questions, answers, v.body);
     const error = P.topicProblem(c.access, v, body, questions);
     if (error) throw new HttpError(422, error);

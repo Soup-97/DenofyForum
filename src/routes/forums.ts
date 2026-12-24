@@ -1,5 +1,5 @@
 import { counted, tr } from "../i18n.ts";
-import { get, post, forbidden, notFound, HttpError, Redirect, type Ctx } from "../http.ts";
+import { get, post, forbidden, notFound, HttpError, lines, Redirect, type Ctx } from "../http.ts";
 import { html, raw, esc, type Raw } from "../html.ts";
 import { idList } from "../access.ts";
 import { db, type Row } from "../db.ts";
@@ -14,6 +14,7 @@ import { areaList, around, blogHead, comments, extraFields, facts, filterForm, f
 import * as M from "../moderation.ts";
 import * as P from "../posting.ts";
 import { bestFirst, byDate, orderTabs, voteButton } from "./answers.ts";
+import { questionFields } from "./questions.ts";
 import { bulkBar, mayMakeWiki } from "./tools.ts";
 import { isNewcomer, listTabs, support, watchMenu, welcome } from "./community.ts";
 import * as C from "../community.ts";
@@ -22,6 +23,7 @@ import { symbol } from "../icons.ts";
 import { asset } from "../style.ts";
 import { dropDraft, schedule } from "../drafts.ts";
 import { ofPost } from "../files.ts";
+import { MAX_ANSWER, sentFor } from "../questions.ts";
 import { guest, pictureOf, plain, shorten, topicMeta } from "../seo.ts";
 
 const throttle = (c: Ctx) => P.throttle(c.access);
@@ -162,7 +164,7 @@ export const topicForm = (c: Ctx, v: Draft, error = "") => {
     <form method="post" action="/new-topic" class="panel form" data-topic-form>${v.scheduled && html`<input type="hidden" name="scheduled" value="${v.scheduled}">`}${select(tr("Forum"), "forum", options, forum.id)}
       ${!!forum.private_topics && html`<p class="note">${icon("lock")} Topics here are private: only you and the team see what you write.</p>`}${forum.hint && html`<p class="note pre">${forum.hint}</p>`}
       ${field({ label: forum.kind === "data" ? tr("Name") : tr("Title"), name: "title", value: v.title, attrs: 'required minlength="3" maxlength="120" autocomplete="off"' })}<div class="similar" role="status" hidden></div>
-      ${extraFields(forum, v)}${labelSelect(v.labels)}${questions.map((q, i) => html`<div class="field"><label for="f-a${i}">${q.text}${!q.must && html` <small class="opt">(optional)</small>`}</label><textarea id="f-a${i}" name="a${i}" rows="2" maxlength="2000"${q.must && raw(" required")}>${"\n"}${v.answers?.[i] ?? ""}</textarea></div>`)}
+      ${extraFields(forum, v)}${labelSelect(v.labels)}${questionFields(questions, v.answers)}
       ${editor(v.body, v.scheduled ? "" : "new-topic")}
       <details class="poll-form"${(v.question || v.options) && raw(" open")}><summary>Add a poll</summary>
         ${field({ label: tr("Question"), name: "question", value: v.question, attrs: 'maxlength="150" autocomplete="off"' })}
@@ -181,7 +183,7 @@ post("/new-topic", async (c) => {
     answers: [] as string[], scheduled: f.int("scheduled") || undefined, at: undefined as number | undefined };
   const forum = c.access.nodes.get(v.forum), more = readExtras(forum, f), all = { ...v, summary: more.summary, values: more.values };
   const questions = v.scheduled ? [] : P.questionsOf(forum);
-  all.answers = v.answers = questions.map((_, i) => f.text(`a${i}`).slice(0, 2000));
+  all.answers = v.answers = questions.map((q, i) => sentFor(q, f.all(`a${i}`).map((s) => lines(s))).slice(0, MAX_ANSWER(q)));
   const body = P.withAnswers(questions, v.answers, v.body);
   // The browser sends local time and its distance from UTC in minutes
   if (f.str("at")) v.at = Date.parse(f.str("at") + "Z") + Math.max(-900, Math.min(900, f.int("tz"))) * MIN || NaN;

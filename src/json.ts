@@ -3,7 +3,7 @@ import type { Access } from "./access.ts";
 import { fieldsOf, optionsOf, valuesOf } from "./areas.ts";
 import { db, type Row } from "./db.ts";
 import { labelsOf } from "./forum.ts";
-import { questionsOf } from "./posting.ts";
+import { questionsOf } from "./questions.ts";
 import { absolute } from "./seo.ts";
 import { url } from "./util.ts";
 
@@ -13,7 +13,7 @@ const state = (x: Row) => x.pending ? "waiting" : x.deleted_at ? "removed" : "vi
 
 export const forumJson = (n: Row, a?: Access) => ({
   id: n.id, type: n.type, kind: n.kind || "forum", parent_id: n.parent_id, title: n.title, description: n.description, topics: n.topic_count, posts: n.post_count, private_topics: !!n.private_topics, answer_votes: !!n.answers && !n.kind,
-  ...(a && n.type === "forum" ? { may_start_topics: a.can("topic", n.id), may_reply: a.can("reply", n.id), questions: questionsOf(n).map((q) => ({ text: q.text, required: q.must })) } : {}),
+  ...(a && n.type === "forum" ? { may_start_topics: a.can("topic", n.id), may_reply: a.can("reply", n.id), questions: questionsOf(n).map((q) => ({ text: q.text, required: q.must, type: q.type, options: q.options, min: q.min, max: q.max })) } : {}),
   ...(n.kind === "data" ? { fields: fieldsOf(n.id).map((f) => ({ id: f.id, name: f.title, type: f.type, required: !!f.must, options: optionsOf(f) })) } : {}),
   url: absolute(url("forum", n.id, n.title)),
 });
