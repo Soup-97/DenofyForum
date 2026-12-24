@@ -65,6 +65,8 @@ const defaults = {
   /** Shown to new members on the first page, with a link to the forum for introductions. */
   welcomeText: "Good to have you here. Have a look around, and don't be shy: nobody was born an expert.",
   introForum: "0",
+  /** First steps after the setup: open while they are offered. Forums from before never had it. */
+  guide: "",
   /** Members may change their name themselves, days between two changes, and how many days the old name stays on the profile. */
   nameChange: "0",
   nameWait: "90",

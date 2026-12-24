@@ -1,10 +1,25 @@
 import { mailEnabled } from "./config.ts";
 import { db, type Row } from "./db.ts";
+import { AREAS, FULL, isArea } from "./admin-menu.ts";
 import { settings } from "./settings.ts";
 
 export const GUEST = 1, MEMBER = 2, MODERATOR = 3, ADMIN = 4;
 export type Right = "view" | "topic" | "reply" | "moderate";
 export type Rights = Record<Right, boolean>;
+/** Finer rights, on top of those above. Without an entry in fine_rights the main group has them, and further groups say nothing. */
+export type Fine = "edit" | "delete" | "attach" | "poll" | "vote" | "react" | "message";
+export const FINE: Record<Fine, string> = { edit: "Edit own posts", delete: "Delete own posts", attach: "Attach files", poll: "Create polls", vote: "Vote in polls and for topics", react: "React to posts", message: "Start private messages" };
+export const isFine = (s: string): s is Fine => Object.hasOwn(FINE, s);
+
+/** Why something is allowed or not, see explain.ts for the words. */
+export type Reason =
+  /** No such forum, or the one above is hidden, or an API key without this permission. */
+  | { code: "unknown" | "hidden" | "key"; node?: Row }
+  | { code: "admin" | "guest" | "confirm" | "agree" }
+  /** What one group says: stored for this forum, for the whole group, or the standard. */
+  | { code: "group"; group: Row; yes: boolean; from: "forum" | "group" | "standard" | "nothing"; main: boolean; but?: "read" | "joining"; minutes?: number };
+export interface Decision { yes: boolean; reasons: Reason[] }
+const no = (reason: Reason): Decision => ({ yes: false, reasons: [reason] });
 
 /** Applies when nothing is stored for a forum and group. */
 export function defaultRights(group: Row): Rights {
@@ -23,6 +38,8 @@ export class Access {
   private more?: Row[];
   private nodeMap?: Map<number, Row>;
   private perms?: Map<string, Row>;
+  private fines?: Map<string, number>;
+  private open?: ReadonlySet<string>;
   private confirm?: boolean;
   private agree?: boolean;
 
@@ -30,7 +47,7 @@ export class Access {
     this.user = user;
     this.scopes = scopes;
     this.group = db.get("SELECT * FROM groups WHERE id = ?", user?.group_id ?? GUEST)!;
-    if (user && this.group.is_staff && !user.totp_at && settings().staff2fa === "1") {
+    if (user && (this.group.is_staff || this.group.areas) && !user.totp_at && settings().staff2fa === "1") {
       this.paused = true;
       this.group = db.get("SELECT * FROM groups WHERE id = ?", MEMBER)!;
     }
@@ -39,6 +56,11 @@ export class Access {
   get isStaff() { return !!this.group.is_staff && this.allows("moderate"); }
   /** Never with an API key: nothing in the admin area can be reached with one. */
   get isAdmin() { return !!this.group.is_admin && !this.scopes; }
+  /** Areas of the administration that are open. Full administrators have all of them, others those of their main group. */
+  get areas(): ReadonlySet<string> {
+    return this.open ??= new Set(this.scopes || !this.user ? [] : this.group.is_admin ? [...Object.keys(AREAS), FULL] : String(this.group.areas).split(",").filter(isArea));
+  }
+  mayAdmin(areas: readonly string[]) { return areas.some((x) => this.areas.has(x)); }
   get groups(): Row[] {
     this.more ??= this.user ? db.all("SELECT g.* FROM user_groups x JOIN groups g ON g.id = x.group_id WHERE x.user_id = ? AND g.is_staff = 0 ORDER BY g.name", this.user.id) : [];
     return [this.group, ...this.more];
@@ -61,22 +83,55 @@ export class Access {
     return this.nodeMap ??= new Map(db.all("SELECT * FROM nodes ORDER BY position, id").map((n) => [n.id, n]));
   }
 
-  can(right: Right, nodeId: number): boolean {
+  can(right: Right, nodeId: number): boolean { return this.decide(right, nodeId).yes; }
+
+  /** Every answer about a right in a forum comes from here, with its reasons. */
+  decide(right: Right, nodeId: number): Decision {
     const node = this.nodes.get(nodeId);
-    if (!node || node.type !== "forum") return false;
+    if (!node || node.type !== "forum") return no({ code: "unknown" });
     // A subforum is only visible if the forum above it is.
     const parent = node.parent_id ? this.nodes.get(node.parent_id) : undefined;
-    if (parent?.type === "forum" && !this.can("view", parent.id)) return false;
-    if (right !== "view" && !this.allows(right === "moderate" ? "moderate" : "write")) return false;
-    if (this.group.is_admin) return true;
-    if ((!this.user || this.mustConfirm || this.mustAgree) && right !== "view") return false;
+    if (parent?.type === "forum" && !this.can("view", parent.id)) return no({ code: "hidden", node: parent });
+    if (right !== "view" && !this.allows(right === "moderate" ? "moderate" : "write")) return no({ code: "key" });
+    if (this.group.is_admin) return { yes: true, reasons: [{ code: "admin" }] };
+    if (right !== "view" && !this.user) return no({ code: "guest" });
+    if (right !== "view" && this.mustConfirm) return no({ code: "confirm" });
+    if (right !== "view" && this.mustAgree) return no({ code: "agree" });
     this.perms ??= new Map(db.all(`SELECT * FROM permissions WHERE group_id IN ${idList(this.groups.map((g) => g.id))}`).map((p) => [`${p.group_id}:${p.node_id}`, p]));
-    return this.groups.some((g, i) => {
+    const reasons = this.groups.map((group, i): Reason => {
+      const stored = this.perms!.get(`${group.id}:${nodeId}`), rights = stored ?? (i === 0 ? defaultRights(group) : undefined);
+      const has = !!rights?.[right], from = stored ? "forum" : rights ? "standard" : "nothing";
       // Nobody becomes a moderator by joining a group on their own.
-      if (i > 0 && right === "moderate" && (this.paused || g.joining === "open" || g.joining === "auto")) return false;
-      const rights = this.perms!.get(`${g.id}:${nodeId}`) ?? (i === 0 ? defaultRights(g) : undefined);
-      return !!rights?.view && !!rights[right];
+      const but = has && !rights!.view ? "read" : has && i > 0 && right === "moderate" && (this.paused || group.joining === "open" || group.joining === "auto") ? "joining" : undefined;
+      return { code: "group", group, yes: has && !but, from, main: i === 0, but };
     });
+    return { yes: reasons.some((r) => r.code === "group" && r.yes), reasons };
+  }
+
+  /** The same for the finer rights. Without a forum it asks what counts where nothing else is set. */
+  decideFine(right: Fine, nodeId = 0): Decision {
+    if (!this.user) return no({ code: "guest" });
+    if (!this.allows("write")) return no({ code: "key" });
+    if (this.group.is_admin) return { yes: true, reasons: [{ code: "admin" }] };
+    const reasons = this.groups.map((group, i): Reason => {
+      const { value, from } = this.fineValue(group, right, nodeId);
+      return { code: "group", group, yes: value === undefined ? i === 0 : value > 0, from: from ?? (i === 0 ? "standard" : "nothing"), main: i === 0 };
+    });
+    return { yes: reasons.some((r) => r.code === "group" && r.yes), reasons };
+  }
+  fine(right: Fine, nodeId = 0): boolean { return this.decideFine(right, nodeId).yes; }
+  /** In at least one forum. */
+  fineSomewhere(right: Fine): boolean { return this.fine(right) || [...this.nodes.keys()].some((id) => this.fine(right, id) && this.can("view", id)); }
+  /** How long own posts can be changed there, in minutes: the best of all groups. 0 = always. */
+  minutes(nodeId: number): number {
+    if (this.group.is_admin) return 0;
+    const all = this.groups.flatMap((group, i) => this.fineValue(group, "minutes", nodeId).value ?? (i === 0 ? [Number(settings().editMinutes) || 0] : []));
+    return all.includes(0) ? 0 : Math.max(...all);
+  }
+  private fineValue(group: Row, name: Fine | "minutes", nodeId: number): { value?: number; from?: "forum" | "group" } {
+    this.fines ??= new Map(db.all(`SELECT * FROM fine_rights WHERE group_id IN ${idList(this.groups.map((g) => g.id))}`).map((r) => [`${r.group_id}:${r.node_id ?? 0}:${r.name}`, r.value]));
+    const here = nodeId ? this.fines.get(`${group.id}:${nodeId}:${name}`) : undefined, all = this.fines.get(`${group.id}:0:${name}`);
+    return here !== undefined ? { value: here, from: "forum" } : all !== undefined ? { value: all, from: "group" } : {};
   }
 
   forums(right: Right = "view"): number[] {

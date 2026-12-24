@@ -17,6 +17,7 @@ import { DAY, HOUR, fmt, fullDate, plural, shortDate, url } from "../util.ts";
 import { symbol } from "../icons.ts";
 import { avatar, chosenSymbol, field, layout, pager, problem, select, symbolPicker, topicRows, userLink, when } from "../views/layout.ts";
 import { adminPage } from "./admin.ts";
+import { mustMayChange, mustMayGive } from "../admin-rights.ts";
 import { crumbs, postOr404, topicOr404 } from "./forums.ts";
 
 /* ---------- Lists ---------- */
@@ -120,7 +121,7 @@ export const peopleTabs = (c: Ctx) => db.get("SELECT 1 FROM groups WHERE joining
   ? html`<nav class="tabs" aria-label="Members and groups">${[["/members", tr("Members")], ["/groups", tr("Groups")]].map(([h, l]) => html`<a href="${h}"${c.path === h && raw(' aria-current="page"')}>${l}</a>`)}</nav>` : html``;
 get("/groups", (c) => {
   const mine = new Map((c.user ? C.groupsOf(c.user.id) : []).map((g) => [g.id, g]));
-  const list = db.all(`SELECT g.*, (SELECT COUNT(*) FROM user_groups x WHERE x.group_id = g.id) n FROM groups g WHERE g.is_staff = 0 AND g.builtin = 0 AND (g.joining <> 'closed' OR g.id IN ${idList([...mine.keys()])}) ORDER BY g.name`);
+  const list = db.all(`SELECT g.*, (SELECT COUNT(*) FROM user_groups x WHERE x.group_id = g.id) n FROM groups g WHERE g.is_staff = 0 AND g.areas = '' AND g.builtin = 0 AND (g.joining <> 'closed' OR g.id IN ${idList([...mine.keys()])}) ORDER BY g.name`);
   const asked = new Set(c.user ? db.all("SELECT group_id FROM group_requests WHERE user_id = ?", c.user.id).map((r) => r.group_id) : []);
   return c.html(layout(c, { title: tr("Groups"), body: html`<h1>Groups</h1>${peopleTabs(c)}
     ${list.length ? list.map((g) => html`<section class="panel form"><h2>${g.name}</h2>${g.description && html`<p>${g.description}</p>`}<p class="hint">${plural(g.n, "member", "members")}.${g.joining === "auto" && tr` You get in automatically with: ${C.ruleText(g)}.`}</p>
@@ -130,7 +131,7 @@ get("/groups", (c) => {
     : html`<p class="empty panel">There are no groups to join.</p>`}` }));
 });
 post("/groups/:id/join", async (c) => {
-  const u = c.needConfirmed(), g = db.get("SELECT * FROM groups WHERE id = ? AND is_staff = 0 AND builtin = 0 AND joining IN ('open', 'request')", c.id);
+  const u = c.needConfirmed(), g = db.get("SELECT * FROM groups WHERE id = ? AND is_staff = 0 AND areas = '' AND builtin = 0 AND joining IN ('open', 'request')", c.id);
   if (!g) throw notFound("You can't join this group.");
   if (g.joining === "open") { C.joinGroup(u.id, g.id); return c.redirect("/groups", tr`Welcome to “${g.name}”.`); }
   const text = (await c.form()).str("text", 300);
@@ -138,7 +139,7 @@ post("/groups/:id/join", async (c) => {
   if (checkText(text) === "refuse") throw new HttpError(422, REFUSED);
   if (db.get("SELECT 1 FROM user_groups WHERE user_id = ? AND group_id = ?", u.id, g.id)) return c.redirect("/groups");
   if (db.run("INSERT OR IGNORE INTO group_requests VALUES (?, ?, ?, ?)", u.id, g.id, text, Date.now()).changes) {
-    for (const a of db.all("SELECT u.id FROM users u JOIN groups g ON g.id = u.group_id WHERE g.is_admin = 1 AND u.deleted_at IS NULL")) C.alert(a.id, () => tr`${u.username} would like to join “${g.name}”`, `/admin/groups/${g.id}`);
+    for (const a of db.all("SELECT u.id FROM users u JOIN groups g ON g.id = u.group_id WHERE (g.is_admin = 1 OR ',' || g.areas || ',' LIKE '%,members,%') AND u.deleted_at IS NULL")) C.alert(a.id, () => tr`${u.username} would like to join “${g.name}”`, `/admin/groups/${g.id}`);
   }
   return c.redirect("/groups", "Thanks. You'll hear from us once somebody has decided.");
 });
@@ -150,14 +151,14 @@ post("/groups/:id/leave", (c) => {
 });
 
 const JOINING: [string, string][] = [["closed", "Only administrators add members"], ["request", "Members can ask to join"], ["open", "Everyone can join"], ["auto", "Automatically, by the rules below"]];
-const groupOr404 = (c: Ctx) => { c.needAdmin(); const g = db.get("SELECT * FROM groups WHERE id = ?", c.id); if (!g || g.builtin) throw notFound("This group doesn't exist or can't be changed."); return g; };
+const groupOr404 = (c: Ctx) => { c.needAdmin(); const g = db.get("SELECT *, (is_staff OR areas <> '') is_staff FROM groups WHERE id = ?", c.id); if (!g || g.builtin) throw notFound("This group doesn't exist or can't be changed."); return g; };
 get("/admin/groups/:id", (c) => {
   const g = groupOr404(c);
   const total: number = db.value("SELECT COUNT(*) FROM user_groups WHERE group_id = ?", g.id);
   const list = db.all("SELECT u.id, u.username, u.avatar_at, x.auto, x.created_at FROM user_groups x JOIN users u ON u.id = x.user_id WHERE x.group_id = ? ORDER BY u.username_key LIMIT 50 OFFSET ?", g.id, (c.page - 1) * 50);
   const wishes = db.all("SELECT r.*, u.username FROM group_requests r JOIN users u ON u.id = r.user_id WHERE r.group_id = ? ORDER BY r.created_at LIMIT 100", g.id);
   const act = (userId: number, action: string, label: string, name: string) => html`<form method="post" action="/admin/groups/${g.id}/members"><input type="hidden" name="user" value="${userId}"><button class="btn quiet small" name="action" value="${action}">${label}<span class="sr"> ${name}</span></button></form>`;
-  return c.html(adminPage(c, g.name, html`<h2>${g.name}</h2>
+  return c.html(adminPage(c, g.name, html`<p><a href="/admin/groups">All groups</a> · <a href="/admin/groups/${g.id}/rights">Permissions of this group</a></p>
     ${wishes.length > 0 && html`<h3>Would like to join</h3><ul class="people one panel">${wishes.map((r) => html`<li><p>${userLink(r.user_id, r.username)}<span>${r.text} (${when(r.created_at)})</span></p><div class="row push">${act(r.user_id, "add", tr("Accept"), r.username)}${act(r.user_id, "decline", tr("Decline"), r.username)}</div></li>`)}</ul><br>`}
     <form method="post" class="panel form">${field({ label: tr("Name"), name: "name", value: g.name, attrs: 'required maxlength="40"' })}
       ${g.is_staff ? html`<p>This is a team group. It is a member's main group and is set under “Members”.</p>` : html`${field({ label: tr("Description"), name: "description", value: g.description, hint: tr("Shown on the page about groups."), attrs: 'maxlength="300"' })}${select(tr("Joining"), "joining", trPairs(JOINING), g.joining)}
@@ -169,6 +170,7 @@ get("/admin/groups/:id", (c) => {
 });
 post("/admin/groups/:id", async (c) => {
   const g = groupOr404(c), f = await c.form(), name = f.str("name", 40);
+  mustMayGive(c.access, g);
   if (!name) throw new HttpError(422, "Enter a name.");
   const at = (k: string, max: number) => Math.min(Math.max(0, f.int(k)), max);
   const joining = !g.is_staff && JOINING.some(([v]) => v === f.str("joining")) ? f.str("joining") : "closed";
@@ -182,9 +184,11 @@ post("/admin/groups/:id", async (c) => {
 });
 post("/admin/groups/:id/members", async (c) => {
   const g = groupOr404(c), f = await c.form(), action = f.str("action"), here = `/admin/groups/${g.id}`;
+  mustMayGive(c.access, g);
   if (g.is_staff) throw forbidden("Team groups are given under “Members”.");
   const u = f.has("user") ? db.get("SELECT * FROM users WHERE id = ? AND deleted_at IS NULL", f.int("user")) : F.lookupUser(f.str("name", 60));
   if (!u) throw new HttpError(422, "There is no member with this name.");
+  mustMayChange(c.access, u);
   if (action === "add") { C.joinGroup(u.id, g.id); C.alert(u.id, () => tr`You are now in the group “${g.name}”`, "/groups"); }
   else if (action === "remove") C.leaveGroup(u.id, g.id);
   else if (action === "decline") { if (db.run("DELETE FROM group_requests WHERE user_id = ? AND group_id = ?", u.id, g.id).changes) C.alert(u.id, () => tr`Your request to join “${g.name}” was declined`, "/groups"); }
@@ -199,7 +203,7 @@ post("/admin/groups/:id/members", async (c) => {
 const mayInvite = (c: Ctx) => { const u = c.need(); if (!C.mayInvite(c.access)) throw forbidden("You can't invite anyone at the moment."); return u; };
 const invitesPage = (c: Ctx, error = "") => {
   const u = mayInvite(c), list = C.invitesOf(u.id);
-  const groups = c.access.isAdmin ? db.all("SELECT id, name FROM groups WHERE is_staff = 0 AND builtin = 0 ORDER BY name") : [];
+  const groups = c.access.isAdmin ? db.all("SELECT id, name FROM groups WHERE is_staff = 0 AND areas = '' AND builtin = 0 ORDER BY name") : [];
   return layout(c, { title: tr("Invitations"), narrow: true, body: html`<h1>Invitations</h1><p>Create a link and send it to someone you know. ${c.access.isStaff ? "" : tr("Each link works once.")} The team can see who invited whom.</p>${problem(error)}
     ${settings().registration === "0" && html`<p class="note bad">Sign-up is closed at the moment, so nobody can use an invitation.</p>`}
     <form method="post" action="/invites" class="panel form">${field({ label: tr("For whom"), name: "note", hint: tr("Only for you, to keep track."), attrs: 'maxlength="80"' })}${select(tr("Valid for"), "days", [[7, plural(7, "day", "days")], [30, plural(30, "day", "days")], ...(c.access.isStaff ? [[365, tr("A year")] as [number, string]] : [])], 7)}
@@ -211,7 +215,7 @@ get("/invites", (c) => c.html(invitesPage(c)));
 post("/invites", async (c) => {
   mayInvite(c);
   const f = await c.form();
-  const group = db.value("SELECT id FROM groups WHERE id = ? AND is_staff = 0 AND builtin = 0", f.int("group")) ?? null;
+  const group = db.value("SELECT id FROM groups WHERE id = ? AND is_staff = 0 AND areas = '' AND builtin = 0", f.int("group")) ?? null;
   const error = C.createInvite(c.access, { note: f.str("note", 80), uses: Math.min(Math.max(1, f.int("uses")), 1000), days: Math.min(Math.max(1, f.int("days")), c.access.isStaff ? 365 : 30), groupId: group });
   return error ? c.html(invitesPage(c, error), 422) : c.redirect("/invites", "Here is your link.");
 });
@@ -236,14 +240,14 @@ export const isNewcomer = (u: Row) => !u.is_staff && (u.joined_at ?? u.created_a
 
 post("/topic/:id/support", async (c) => {
   const u = c.need(), t = topicOr404(c, c.id);
-  if (!c.access.nodes.get(t.forum_id)?.voting || t.deleted_at || t.locked || !c.access.can("reply", t.forum_id)) throw forbidden("You can't vote on this topic.");
+  if (!c.access.nodes.get(t.forum_id)?.voting || t.deleted_at || t.locked || !c.access.can("reply", t.forum_id) || !c.access.fine("vote", t.forum_id)) throw forbidden("You can't vote on this topic.");
   const f = await c.form(), on = f.str("on") === "1";
   F.voteTopic(u.id, t.id, on);
   return c.redirect(url("topic", t.id, t.title), on ? "Your vote counts." : "Your vote was taken back.");
 });
 export function support(c: Ctx, t: Row): Raw {
   if (!c.access.nodes.get(t.forum_id)?.voting) return html``;
-  const mine = !!c.user && F.hasVoted(c.user.id, t.id), can = !!c.user && !t.locked && !t.deleted_at && c.access.can("reply", t.forum_id);
+  const mine = !!c.user && F.hasVoted(c.user.id, t.id), can = !!c.user && !t.locked && !t.deleted_at && c.access.can("reply", t.forum_id) && c.access.fine("vote", t.forum_id);
   return html`<div class="panel support"><p><b>${fmt(t.vote_count)}</b> ${counted(t.vote_count, "person wants this", "people want this")}</p>${can ? html`<form method="post" action="/topic/${t.id}/support"><button class="btn${mine ? " quiet" : ""}" name="on" value="${mine ? 0 : 1}">${mine ? tr("Take back my vote") : tr("I want this, too")}</button></form>` : !c.user && !t.locked && html`<p><a href="/login?next=${encodeURIComponent(c.path)}">Log in to vote</a></p>`}</div>`;
 }
 

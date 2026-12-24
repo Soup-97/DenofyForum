@@ -147,13 +147,13 @@ We worked through a demo of XenForo 2.3 and of WoltLab Suite 6.2 as administrato
 - [x] Suggestions while typing `@name` and `:emoji:`
 
 **Administration**
-- [ ] Grouped side menu and a search across all settings, instead of 19 tabs in a row
-- [ ] Ask for the password again before entering the administration
-- [ ] First steps after setting up: name, email, first forums
-- [ ] Administrators who may only do some things, such as looks but not members
-- [ ] Finer rights: own posts (edit, delete, for how long), files, polls, reactions, private messages
-- [ ] Explain a right: why may this member do that here, and which group decides
-- [ ] Copy the rights of one forum to others
+- [x] Grouped side menu and a search across all settings, instead of 19 tabs in a row
+- [x] Ask for the password again before entering the administration
+- [x] First steps after setting up: name, email, first forums
+- [x] Administrators who may only do some things, such as looks but not members
+- [x] Finer rights: own posts (edit, delete, for how long), files, polls, reactions, private messages
+- [x] Explain a right: why may this member do that here, and which group decides
+- [x] Copy the rights of one forum to others
 
 **Members**
 - [x] Card with the most important facts when pointing at a name

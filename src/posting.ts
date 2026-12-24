@@ -2,12 +2,12 @@
 import { tr } from "./i18n.ts";
 import type { Access } from "./access.ts";
 import { db, type Row } from "./db.ts";
+import * as files from "./files.ts";
 import { extraText, MAX_SUMMARY, storedText, type Values } from "./areas.ts";
 import * as F from "./forum.ts";
 import { HttpError } from "./http.ts";
 import { refusal } from "./hooks.ts";
 import { checkText, REFUSED } from "./rules.ts";
-import { settings } from "./settings.ts";
 import { REGULAR, trustOf } from "./trust.ts";
 import { Limiter, MIN, plural } from "./util.ts";
 
@@ -24,13 +24,16 @@ export const mayReply = (a: Access, t: Row) => a.can("reply", t.forum_id) && !t.
 export const maySilence = (a: Access, t: Row) => !!a.user && a.user.id === t.user_id && a.allows("write") && !t.deleted_at && !t.locked && a.nodes.get(t.forum_id)?.kind === "blogs" && a.can("reply", t.forum_id);
 /** Topics in an area for articles, blogs or data have no solution, and their authors can always improve them. */
 const inArea = (a: Access, t: Row) => !!a.nodes.get(t.forum_id)?.kind;
-const inTime = (p: Row) => settings().editMinutes === "0" || p.created_at > Date.now() - Number(settings().editMinutes) * MIN;
-export const mayChange = (a: Access, p: Row, t: Row) => !!a.user && !p.deleted_at &&
-  (a.can("moderate", t.forum_id) || (p.user_id === a.user.id && !t.locked && !t.deleted_at && (inTime(p) || (p.id === t.first_post_id && inArea(a, t))) && a.can("reply", t.forum_id)));
+const inTime = (a: Access, p: Row, t: Row) => { const minutes = a.minutes(t.forum_id); return !minutes || p.created_at > Date.now() - minutes * MIN; };
+const mayTouch = (a: Access, p: Row, t: Row, how: "edit" | "delete") => !!a.user && !p.deleted_at &&
+  (a.can("moderate", t.forum_id) || (p.user_id === a.user.id && !t.locked && !t.deleted_at && a.fine(how, t.forum_id) && (inTime(a, p, t) || (p.id === t.first_post_id && inArea(a, t))) && a.can("reply", t.forum_id)));
+export const mayChange = (a: Access, p: Row, t: Row) => mayTouch(a, p, t, "edit");
 /** Wiki posts can be improved by regular members, but only the text. */
 export const mayEdit = (a: Access, p: Row, t: Row) => mayChange(a, p, t) ||
   (!!a.user && !!p.wiki && !p.deleted_at && !t.deleted_at && !t.locked && a.can("reply", t.forum_id) && trustOf(a.user) >= REGULAR);
-export const mayDelete = (a: Access, p: Row, t: Row) => p.id !== t.first_post_id && mayChange(a, p, t);
+export const mayDelete = (a: Access, p: Row, t: Row) => p.id !== t.first_post_id && mayTouch(a, p, t, "delete");
+/** Polls and wishes. */
+export const mayVote = (a: Access, t: Row) => mayReply(a, t) && a.fine("vote", t.forum_id);
 export const maySolve = (a: Access, t: Row) => !!a.user && a.allows("write") && !t.deleted_at && !inArea(a, t) && (a.user.id === t.user_id || a.can("moderate", t.forum_id));
 
 /** Minutes to wait until the next reply in slow mode. */
@@ -48,25 +51,29 @@ export const withAnswers = (questions: Question[], answers: string[], body: stri
 
 /** What the rules say about a text. Regular members only have to follow the strict ones. */
 const refused = (a: Access, text: string) => a.isStaff ? "" : checkText(text) === "refuse" ? REFUSED : refusal(text, a.user!);
+/** Files of one's own that are new in a text. Without a forum it is about messages. */
+export const filesRefused = (a: Access, text: string, forumId = 0, before = ""): string => !a.user || a.fine("attach", forumId) ? ""
+  : [...text.matchAll(/\/file\/([\w-]{22})\./g)].some(([, key]) => !before.includes(key) && files.byKey(key)?.user_id === a.user!.id) ? "You can't attach files here. Remove them from the text." : "";
+const NO_POLL = "You can't create polls here.";
 const tooMany = (labels: number[]) => labels.length > F.MAX_LABELS ? tr`Choose up to ${F.MAX_LABELS} labels.` : "";
 
 /* Each of these returns an error message or an empty string. */
 
 const longSummary = (s = "") => s.length > MAX_SUMMARY ? tr`The summary can have at most ${MAX_SUMMARY} characters.` : "";
-export interface NewTopic { title: string; body: string; labels: number[]; answers: string[]; question: string; options: string[]; poll?: F.PollInput; summary?: string; values?: Values }
+export interface NewTopic { forum?: number; title: string; body: string; labels: number[]; answers: string[]; question: string; options: string[]; poll?: F.PollInput; summary?: string; values?: Values }
 export const topicProblem = (a: Access, v: NewTopic, full: string, questions: Question[]): string =>
-  F.checkTitle(v.title) || longSummary(v.summary) || F.checkBody(v.body) || F.checkBody(full) || refused(a, allText(v, full)) || (v.poll ? F.checkPoll(v.poll) : "") || tooMany(v.labels)
+  F.checkTitle(v.title) || longSummary(v.summary) || F.checkBody(v.body) || F.checkBody(full) || refused(a, allText(v, full)) || (v.poll ? (a.fine("poll", v.forum) ? F.checkPoll(v.poll) : NO_POLL) : "") || filesRefused(a, allText(v, full), v.forum) || tooMany(v.labels)
   || (questions.some((q, i) => q.must && !v.answers[i]) ? "This forum asks a few questions. Answer them first." : "");
 export const allText = (v: NewTopic, full: string) => `${v.title} ${full} ${v.question} ${v.options.join(" ")} ${extraText(v.summary, v.values)}`;
 
 export function replyProblem(a: Access, t: Row, body: string): string {
   const wait = slowFor(a, t);
-  return F.checkBody(body) || refused(a, body) || (wait ? tr`This topic is in slow mode. You can write again in ${duration(wait)}.` : "");
+  return F.checkBody(body) || refused(a, body) || filesRefused(a, body, t.forum_id) || (wait ? tr`This topic is in slow mode. You can write again in ${duration(wait)}.` : "");
 }
 export function editProblem(a: Access, p: Row, t: Row, title: string | undefined, body: string, labels: number[], x: { summary?: string; values?: Values } = {}): string {
   const more = extraText(x.summary, x.values), all = `${body} ${more}`, before = p.id === t.first_post_id ? `${p.body} ${storedText(t.id)}` : p.body;
   const added = F.outsideLinks(all).some((l) => !before.includes(l));
-  return (title !== undefined && F.checkTitle(title)) || longSummary(x.summary) || F.checkBody(body) || tooMany(labels) || refused(a, `${title ?? ""} ${all}`)
+  return (title !== undefined && F.checkTitle(title)) || longSummary(x.summary) || F.checkBody(body) || tooMany(labels) || refused(a, `${title ?? ""} ${all}`) || filesRefused(a, all, t.forum_id, before)
     || (!a.can("moderate", t.forum_id) && trustOf(a.user!) < REGULAR && checkText(all) === "hold" && checkText(before) !== "hold" ? "A moderator has to look at this text first. Write it as a new post instead." : "")
     || (added && F.linksHeld(a, t.forum_id, all) ? "New members can't add links to a post afterwards. Write a new post instead, a moderator will review it." : "");
 }

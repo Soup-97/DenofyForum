@@ -2,7 +2,7 @@
 import { counted, language, tr } from "../i18n.ts";
 import { get, HttpError, notFound, post, safePath, type Ctx, type Res } from "../http.ts";
 import { html, raw } from "../html.ts";
-import { checkAccount, createUser, isBanned, signups } from "../auth.ts";
+import { checkAccount, confirmAdmin, createUser, isBanned, signups } from "../auth.ts";
 import { config } from "../config.ts";
 import { db, type Row } from "../db.ts";
 import { logError } from "../errors.ts";
@@ -38,8 +38,9 @@ post("/login/passkey", async (c) => {
   const f = await c.form(), { user, error } = K.check(f.str("id", 2000), f.str("client", 5000), f.str("auth", 5000), f.str("signature", 5000));
   if (!user || error) throw new HttpError(422, error ?? "This passkey doesn't work here.");
   if (isBanned(user)) throw new HttpError(403, banned(user));
-  signIn(c, user.id); // the device has checked possession and person, so no further code is needed
-  return c.json({ to: safePath(f.str("next", 4000)) });
+  const token = signIn(c, user.id), to = safePath(f.str("next", 4000)); // the device has checked possession and person, so no further code is needed
+  if (to.startsWith("/admin")) confirmAdmin(token);
+  return c.json({ to });
 });
 export const passkeySection = (u: Row) => html`<section class="panel form"><h2>Passkeys</h2><p>Log in with your fingerprint, face or the PIN of your device. No password, no code, and nothing that somebody could trick you into typing elsewhere.</p>
   ${K.passkeysOf(u.id).length > 0 && html`<ul class="devices">${K.passkeysOf(u.id).map((p) => html`<li><p><b>${p.name}</b><span class="hint">Added ${when(p.created_at)}, ${p.used_at ? html`last used ${when(p.used_at)}` : tr("not used yet")}</span></p>

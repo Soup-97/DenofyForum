@@ -57,7 +57,7 @@ export function pager(c: Ctx, page: number, pages: number, label = "Pages"): Raw
 export const feedLink = (href: string, label: string) => html`<p class="feed"><a href="${href}">${icon("feed")}${label}</a></p>`;
 
 export type Crumb = [href: string, label: string];
-interface Page { title: string; body: Raw; crumbs?: Crumb[]; narrow?: boolean; topic?: { id: number; last: number };
+interface Page { title: string; body: Raw; crumbs?: Crumb[]; narrow?: boolean; side?: Raw; topic?: { id: number; last: number };
   /** Pages that search engines may list. Everything without it is marked as not for them. */
   meta?: Meta }
 
@@ -66,7 +66,7 @@ export const forumsAt = (c: Ctx): string => front(c.access) ? "/forums" : "/";
 /** The theme for this visitor: one an administrator is trying out, their own choice, or that of the forum. */
 export function themeOf(c: Ctx): string {
   if (config.safeMode) return DEFAULT_THEME;
-  const s = settings(), trying = c.access.isAdmin ? c.cookie("try") : "", own = s.themeChoice === "1" ? c.user?.skin : "";
+  const s = settings(), trying = c.access.areas.has("looks") ? c.cookie("try") : "", own = s.themeChoice === "1" ? c.user?.skin : "";
   return [trying, own, s.theme].find((x) => x && hasTheme(x)) ?? DEFAULT_THEME;
 }
 
@@ -109,7 +109,7 @@ function foot(c: Ctx, s: Record<string, string>, pages: Set<string>): Raw {
 export function layout(c: Ctx, p: Page): Raw {
   const s = settings();
   const u = c.user;
-  const skin = themeOf(c), t = theme(skin), trying = c.access.isAdmin && !!c.cookie("try") && c.cookie("try") === skin;
+  const skin = themeOf(c), t = theme(skin), trying = c.access.areas.has("looks") && !!c.cookie("try") && c.cookie("try") === skin;
   const n = u ? unreadNotices(c.access) : 0;
   const m = u ? unreadConversations(u.id) : 0;
   const cases = u && c.access.moderatesAny ? openCases(c.access) + lonely(c.access).length : 0;
@@ -125,7 +125,7 @@ export function layout(c: Ctx, p: Page): Raw {
     ...navLinks.map((l) => ({ href: l.href, label: tr(l.label), icon: "dot", on: c.path === l.href || c.path.startsWith(l.href + "/") })),
     ...ownLinks(s.menuLinks).map((x) => ({ ...x, on: c.path === x.href })),
     ...(u && c.access.moderatesAny ? [{ href: "/mod", label: cases ? tr`Moderation (${cases})` : tr("Moderation"), icon: "shield", on: c.path.startsWith("/mod") }] : []),
-    ...(c.access.isAdmin ? [{ href: "/admin", label: tr("Admin"), icon: "gear", on: c.path.startsWith("/admin") }] : []),
+    ...(c.access.areas.size ? [{ href: "/admin", label: tr("Admin"), icon: "gear", on: c.path.startsWith("/admin") }] : []),
   ];
   const quick = [items[0], items.find((x) => x.href === (first ? "/forums" : "/new"))!];
   const link = (x: Item, withIcon = false) => html`<a href="${x.href}"${x.on && raw(' aria-current="page"')}>${withIcon && itemSign(x)}${x.label}</a>`;
@@ -139,7 +139,7 @@ export function layout(c: Ctx, p: Page): Raw {
   <link rel="stylesheet" href="/static/style.css">${look && html`<link rel="stylesheet" href="${look}" data-look-css>`}${styles.map((x) => html`<link rel="stylesheet" href="${x}">`)}
   ${language() !== "en" && html`<script src="/words/${language()}.js" defer></script>`}<script src="/static/app.js" defer></script>${scripts.map((x) => html`<script src="${x}" defer></script>`)}
 </head>
-<body data-layout="${t.layout}"${u && html` data-user="${u.id}"`}${u && c.access.fileMb > 0 && !c.access.mustConfirm && html` data-upload="${c.access.fileMb}"`}${p.topic && html` data-topic="${p.topic.id}" data-last="${p.topic.last}"`}>
+<body data-layout="${t.layout}"${u && html` data-user="${u.id}"`}${u && c.access.fileMb > 0 && !c.access.mustConfirm && !c.noFiles && c.access.fineSomewhere("attach") && html` data-upload="${c.access.fileMb}"`}${p.topic && html` data-topic="${p.topic.id}" data-last="${p.topic.last}"`}>
   <a class="skip" href="#content">Skip to content</a>
   <header class="top"><div class="wrap">
     <a class="brand" href="/">${logo ? html`<img src="${logo}" alt="${s.name}">` : s.name}</a>
@@ -157,7 +157,7 @@ export function layout(c: Ctx, p: Page): Raw {
         <form method="post" action="/logout"><button class="plain">Log out</button></form></div></details>`
     : html`<a href="/login">Log in</a>${s.registration === "1" && html`<a class="btn light" href="/register">Sign up</a>`}`}</div>
   </div></header>
-  <div class="frame">${t.layout === "side" && sidebar(c, items, p.crumbs)}<main id="content" class="wrap${p.narrow ? " narrow" : ""}">
+  <div class="frame">${t.layout === "side" && (p.side ?? sidebar(c, items, p.crumbs))}<main id="content" class="wrap${p.narrow ? " narrow" : ""}">
     ${trying && html`<form method="post" action="/admin/themes/${skin}" class="note confirm"><span>You're trying out the theme <b>${tr(t.name)}</b>. Nobody else sees it.</span><button class="btn small" name="do" value="use">Use it for the forum</button><button class="btn quiet small" name="do" value="stop">Stop trying</button></form>`}
     ${config.safeMode && c.access.isAdmin && html`<p class="note bad">The forum runs in safe mode, without extensions, themes and own CSS. Restart it without SAFE_MODE to leave.</p>`}
     ${p.crumbs && html`<nav class="crumbs" aria-label="Breadcrumb"><a href="${forumsAt(c)}">Forums</a>${p.crumbs.map(([h, l]) => html`<a href="${h}">${l}</a>`)}</nav>`}

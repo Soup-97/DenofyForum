@@ -11,7 +11,7 @@ import * as M from "../moderation.ts";
 /** The member a team member wants to act on. */
 export function target(c: Ctx): Row {
   const me = c.needStaff();
-  const u = db.get("SELECT u.*, g.is_staff FROM users u JOIN groups g ON g.id = u.group_id WHERE u.id = ?", c.id);
+  const u = db.get("SELECT u.*, (g.is_staff OR g.areas <> '') is_staff FROM users u JOIN groups g ON g.id = u.group_id WHERE u.id = ?", c.id);
   if (!u || u.deleted_at) throw notFound("This member doesn't exist.");
   if (u.id === me.id || (u.is_staff && !c.access.isAdmin)) throw forbidden("You can't do this with this member.");
   return u;
@@ -67,7 +67,7 @@ post("/member/:id/spam", (c) => {
 post("/member/:id/block", async (c) => {
   const me = c.need();
   const on = (await c.form()).str("on") === "1";
-  const u = db.get("SELECT u.*, g.is_staff FROM users u JOIN groups g ON g.id = u.group_id WHERE u.id = ? AND u.deleted_at IS NULL", c.id);
+  const u = db.get("SELECT u.*, (g.is_staff OR g.areas <> '') is_staff FROM users u JOIN groups g ON g.id = u.group_id WHERE u.id = ? AND u.deleted_at IS NULL", c.id);
   if (!u) throw notFound("This member doesn't exist.");
   if (!on) db.run("DELETE FROM blocks WHERE user_id = ? AND blocked_id = ?", me.id, u.id);
   else {

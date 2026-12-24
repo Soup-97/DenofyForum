@@ -14,6 +14,7 @@ import { settings } from "../settings.ts";
 import { fmt, fullDate, plural, shortDate, url } from "../util.ts";
 import { avatar, field, layout, problem, select, userLink, when } from "../views/layout.ts";
 import * as W from "../who.ts";
+import { mustMayChange } from "../admin-rights.ts";
 import { adminPage } from "./admin.ts";
 import { pushSection } from "./community.ts";
 import { reauth, reauthFields } from "./reauth.ts";
@@ -29,7 +30,7 @@ export const formerly = (c: Ctx, u: Row): Raw => {
 };
 
 get("/member/:id/card", (c) => {
-  const u = db.get("SELECT u.*, g.name group_name, g.is_staff FROM users u JOIN groups g ON g.id = u.group_id WHERE u.id = ? AND u.deleted_at IS NULL", c.id);
+  const u = db.get("SELECT u.*, g.name group_name, (g.is_staff OR g.areas <> '') is_staff FROM users u JOIN groups g ON g.id = u.group_id WHERE u.id = ? AND u.deleted_at IS NULL", c.id);
   if (!u) throw notFound("This member doesn't exist.");
   const page = url("member", u.id, u.username);
   if (c.req.headers["sec-fetch-mode"] === "navigate") return c.redirect(page); // only a piece of a page
@@ -38,7 +39,7 @@ get("/member/:id/card", (c) => {
   return { status: 200, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "private, no-store" }, body: html`<div class="who">${avatar(u as any, "l")}<div><p class="name"><b>${u.username}</b>${u.is_staff ? html` <span class="tag team">${tr(u.group_name)}</span>` : ""}${isBanned(u) && html` <span class="tag bad">Banned</span>`}</p>${title && html`<p>${title}</p>`}
     ${formerly(c, u)}<p class="hint">Joined ${shortDate(u.created_at)}</p>${W.seesOnline(c.access, u) && html`<p class="hint">Last seen: ${when(u.last_seen_at)}</p>`}</div></div>
     <dl class="stats"><div><dt>Posts</dt><dd>${fmt(u.post_count)}</dd></div>${all && html`<div><dt>Reactions</dt><dd>${fmt(reactionsOf(u.id))}</dd></div><div><dt>Solutions</dt><dd>${fmt(solutionsOf(u.id))}</dd></div>`}</dl>
-    <div class="row"><a class="btn small" href="${page}">Profile</a>${!mine && W.mayWrite(c.access, u) && html`<a class="btn quiet small" href="/messages/new?to=${encodeURIComponent(u.username)}">Send message</a>`}
+    <div class="row"><a class="btn small" href="${page}">Profile</a>${!mine && c.access.fine("message") && W.mayWrite(c.access, u) && html`<a class="btn quiet small" href="/messages/new?to=${encodeURIComponent(u.username)}">Send message</a>`}
       ${c.user && !mine && html`<form method="post" action="/watch"><input type="hidden" name="kind" value="member"><input type="hidden" name="ref" value="${u.id}"><button class="btn quiet small" name="level" value="${now ? 0 : 1}" title="${now ? tr("Back to normal") : tr("Hear about every new topic")}">${now > 0 ? tr("Following") : now < 0 ? tr("Muted") : tr("Follow")}</button></form>`}</div>`.s };
 });
 
@@ -80,9 +81,10 @@ function adminName(c: Ctx, u: Row, error = "", value = ""): Raw {
       <form method="post" action="/admin/members/${u.id}/name/${o.id}/release" data-confirm="Forget the name “${o.name}”? Anybody can take it then."><button class="btn quiet small">Forget<span class="sr"> ${o.name}</span></button></form></li>`)}</ul>
       <p class="hint">These names are reserved. Once forgotten, a name disappears from the profile, and others can take it.</p>` : html`<p class="empty panel">None. The name was never changed.</p>`}`);
 }
-get("/admin/members/:id/name", (c) => { c.needAdmin(); return c.html(adminName(c, memberOr404(c))); });
+get("/admin/members/:id/name", (c) => { c.needAdmin(); const u = memberOr404(c); mustMayChange(c.access, u); return c.html(adminName(c, u)); });
 post("/admin/members/:id/name", async (c) => {
   const me = c.needAdmin(), u = memberOr404(c), name = (await c.form()).str("username", 60);
+  mustMayChange(c.access, u);
   const error = name === u.username ? "That is already the name." : checkName(name, u.id);
   if (error) return c.html(adminName(c, u, error, name), 422);
   N.rename(u, name, me.id);
@@ -91,6 +93,7 @@ post("/admin/members/:id/name", async (c) => {
 });
 post("/admin/members/:id/name/:name/release", (c) => {
   const me = c.needAdmin(), u = memberOr404(c), old = db.get("SELECT * FROM old_names WHERE id = ? AND user_id = ?", Number(c.params.name) || 0, u.id);
+  mustMayChange(c.access, u);
   if (!old || !N.release(u.id, old.id)) throw notFound();
   logAction(me.id, "Earlier name forgotten", u.username, url("member", u.id, u.username));
   return c.redirect(`/admin/members/${u.id}/name`, tr`${old.name} is free again.`);

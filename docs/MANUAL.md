@@ -90,7 +90,7 @@ Warnings carry points that expire. The administrators set how many points lead t
 
 ### The first hour
 
-1. Install the forum as described in [INSTALL.md](INSTALL.md). The first account you create is the administrator. The setup code for it appears where the server was started.
+1. Install the forum as described in [INSTALL.md](INSTALL.md). The first account you create is the administrator. The setup code for it appears where the server was started. **First steps** then asks for the name, tries whether emails arrive, creates your first forums from suggestions and asks who may join. You can skip every step and find the guide in the menu later.
 2. **Admin → System** checks the server and names what is missing, such as the address of the forum or email.
 3. **Forums:** create a few categories and forums. Few forums with life in them are better than many empty ones.
 4. **Pages:** write rules, privacy policy and imprint. The texts to start with aren't legal advice.
@@ -98,6 +98,12 @@ Warnings carry points that expire. The administrators set how many points lead t
 6. **General:** decide who can sign up, and set a question that people in your field can answer and programs can't.
 7. Turn on two-factor login for yourself, then make it required for the team.
 8. Copy the backups to another machine, see [BACKUPS.md](BACKUPS.md). Try restoring one once.
+
+### Finding your way
+
+The menu on the left is sorted by topic, on a phone it unfolds at the top. **Find a setting** searches the names and explanations of all settings and takes you to the field itself.
+
+The administration asks for your password again, and for the second factor if you use one. It stays open while you work in it and closes after an hour without activity. If that happens while you fill in a form, nothing is lost. Whoever logs in without a password, through another service for example, logs in again instead, and has to fill in such a form once more.
 
 ### Forums and permissions
 
@@ -107,6 +113,10 @@ Every forum has a table of groups with four rights: read, start topics, reply, m
 - If a group can't read a forum, nothing of it appears anywhere: not in search, lists, feeds, notifications or the API.
 - A subforum is only visible to those who see the forum above it.
 - Hints, questions, voting and a symbol are set on the page of the forum as well.
+- **Copy permissions** takes the table of one forum over to others, and shows first what will change.
+- **Explain a permission** says whether a member may do something in a forum, and why: which group, which forum, a ban, a missing confirmation.
+
+Finer permissions decide who can edit and delete their own posts and for how long, attach files, create polls, vote, react and start private messages. Without a setting, all members can do that, as before. Set them for a group under **Groups → Permissions**, and differently for one forum on the page of the forum. A setting for the forum counts more than the one for the group. Moderators can always change posts in their forums.
 
 ### Articles, blogs and databases
 
@@ -136,6 +146,16 @@ On the page of a group you decide how to get in: only through you, on request, f
 A new group starts with the rights of members, a new team group with those of moderators. Check the forums that should be different.
 
 Limits for files and the colour of names are set in the list of groups.
+
+### Limited administrators
+
+Somebody can look after the design without seeing the members. Create a group, open its **Permissions** and tick the areas: general, looks and pages, forums, members, moderation. Then make it the main group of that person.
+
+- They see only their areas, and nothing else opens, not even with the address.
+- They can't give anyone more than they have themselves, and can't change full administrators, their own group or groups that can do more than they can. Forums they can't read don't appear.
+- Logins, webhooks, extensions and system stay with full administrators, because they lead to everything else.
+- Required two-factor login counts for them, too. API keys never administer.
+- One full administrator always remains.
 
 ### Keeping order
 

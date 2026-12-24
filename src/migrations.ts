@@ -691,4 +691,17 @@ export const migrations: string[] = [
   -- Holds all that counting, filtering and sorting the topics of a forum asks for
   CREATE INDEX topics_facts ON topics(forum_id, last_post_id DESC, deleted_at, merged_into, pinned, last_post_at, user_id, reply_count, vote_count, solution_id);
   `,
+  /* 16: limited administrators, finer rights */
+  `
+  ALTER TABLE groups ADD COLUMN areas TEXT NOT NULL DEFAULT ''; -- of the administration, with commas, see admin-menu.ts
+  ALTER TABLE sessions ADD COLUMN admin_at INTEGER; -- when the password was last asked for, renewed by activity in the administration
+  -- Only what differs from the standard, see Fine in access.ts. Without a forum it counts everywhere
+  CREATE TABLE fine_rights (
+    group_id INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+    node_id INTEGER REFERENCES nodes(id) ON DELETE CASCADE,
+    name TEXT NOT NULL, value INTEGER NOT NULL
+  );
+  CREATE UNIQUE INDEX fine_rights_place ON fine_rights(group_id, COALESCE(node_id, 0), name);
+  CREATE INDEX fine_rights_node ON fine_rights(node_id) WHERE node_id IS NOT NULL;
+  `,
 ];
