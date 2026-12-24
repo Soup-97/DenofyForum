@@ -1,0 +1,6 @@
+/* Everything on one surface: posts and lists are separated by lines and space, not by boxes. */
+.topics.panel, .post { background: none; border: 0; box-shadow: none; }
+.topics > li { border-radius: var(--radius); } .topics.panel > li + li { border-top: 0; } .topics { margin-inline: -14px; } .topics > li { padding-inline: 14px; }
+.post { padding: 22px 0 14px; margin: 0; border-radius: 0; } .post + .post { border-top: 1px solid var(--line); }
+.post.solved { padding-inline: 18px; border-radius: var(--radius); background: color-mix(in srgb, var(--wash) 55%, transparent); border: 0; } .post:target { box-shadow: -4px 0 0 var(--accent); }
+@media (max-width: 700px) { .post { padding: 16px 0 8px; } .post.solved { padding-inline: 12px; } }

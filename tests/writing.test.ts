@@ -178,7 +178,7 @@ test("Markdown: tables, spoilers, code, videos", () => {
 
 test("Spoilers don't show up in search results or descriptions", async () => {
   const t = F.createTopic(open, 1, "About the film", "Good film\n\n::: spoiler\nThe butler did it\n:::\n\nWatch it");
-  assert.equal(F.search(new (await import("../src/access.ts")).Access(null), "butler", 0, 5, 0).total, 0);
+  assert.equal(F.search(new (await import("../src/access.ts")).Access(null), { q: "butler" }, 5, 0).total, 0);
   assert.match((await guest.get(`/topic/${t}`)).text, /name="description" content="Good film Watch it"/);
 });
 

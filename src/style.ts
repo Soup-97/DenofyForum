@@ -40,7 +40,7 @@ export function palette(bar: string, accent: string, t?: Pick<Theme, "light" | "
 /** Fonts that devices bring along, so nothing has to be loaded from anywhere. */
 export const FONTS: Record<string, [label: string, stack: string]> = {
   "": ["As the theme has it", ""],
-  standard: ["Standard", '"Avenir Next", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif'],
+  standard: ["Standard", 'Geist, "Segoe UI", system-ui, sans-serif'],
   system: ["The device's own", "system-ui, sans-serif"],
   classic: ["Classic", 'Helvetica, Arial, "Liberation Sans", sans-serif'],
   wide: ["Wide", 'Verdana, "DejaVu Sans", sans-serif'],
@@ -55,6 +55,7 @@ export const CORNERS: Record<string, string> = { "": "As the theme has them", "0
 export const ASSETS: Record<string, { max: number; types: string[] }> = {
   logo: { max: 300_000, types: ["image/png", "image/jpeg", "image/webp", "image/svg+xml"] },
   icon: { max: 1_500_000, types: ["image/png"] },
+  banner: { max: 2_000_000, types: ["image/jpeg", "image/png", "image/webp"] },
   font: { max: 1_000_000, types: ["font/woff2"] },
 };
 export function kindOf(b: Buffer): string {

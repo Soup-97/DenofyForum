@@ -109,11 +109,13 @@ These promises apply to every release and settle arguments about new features.
 - [x] Themes: gallery, trying out, sharing as a file, choice for members
 - [x] Extensions can add settings, blocks and themes, with a stable, versioned interface. Switched on and off without a restart; safe mode for emergencies
 - [x] Install as an app on the phone
+- [x] A new base design with one set of symbols and its own font, delivered by the forum itself
+- [x] First page with a picture and news, own menu entries, a real footer with links and profiles elsewhere, colours for group names
 
 ## 0.9 Hardening
 
-- [ ] Measured with one million posts, with published results
-- [ ] Search filters: author, date, label, solved, sort order
+- [x] Measured with one million posts, with [published results](docs/PERFORMANCE.md)
+- [x] Search filters: author, date, label, solved, sort order
 - [ ] Statistics for administrators, without tracking people
 - [ ] Independent security review
 - [ ] Tested on Deno
@@ -123,9 +125,19 @@ These promises apply to every release and settle arguments about new features.
 
 Stable interfaces for extensions and the API, supported updates from every version since 0.3, complete manual.
 
+## After 1.0: more than a forum
+
+Built-in areas, as people know them from Invision Community. Each can be switched off, uses the same groups, rights, reactions, search, moderation and data export as the forum, and appears only where it is wanted. In this order:
+
+- **1.1 Clubs:** groups of members with their own forums, members, leaders and pages; open, on request, by invitation or hidden
+- **1.2 Articles and pages:** editorial articles, blogs of members, own pages put together from blocks, simple databases with own fields
+- **1.3 Events:** calendar with sign-up, reminders and calendar feeds
+- **1.4 Gallery and downloads:** albums; files with versions, change notes, ratings and support topic
+- **1.5 Paid memberships:** groups for money through a payment provider, with invoices and cancelling. Needs legal advice first
+
 ## Later, or as an extension
 
-Chat, events calendar, media gallery, articles, paid memberships, advertising, federation (ActivityPub), reply by email, automatic translation and summaries. All useful for some forums, none needed by every forum.
+Chat, shop for goods, advertising, federation (ActivityPub), reply by email, automatic translation and summaries. All useful for some forums, none needed by every forum.
 
 ## Research
 

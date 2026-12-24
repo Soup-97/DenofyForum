@@ -1,10 +1,11 @@
+import { SYMBOLS, icon, isSymbol, site, symbol } from "../icons.ts";
 import { asset, barColor, styleLink } from "../style.ts";
 import { DEFAULT_THEME, hasTheme, theme } from "../themes.ts";
 import { counted, language, languages, tr } from "../i18n.ts";
 import { mayInvite } from "../community.ts";
 import { current } from "../announcements.ts";
 import type { Ctx } from "../http.ts";
-import type { Row } from "../db.ts";
+import { db, type Row } from "../db.ts";
 import { html, raw, type Raw } from "../html.ts";
 import { config, mailEnabled } from "../config.ts";
 import { settings } from "../settings.ts";
@@ -13,53 +14,27 @@ import { openCases } from "../moderation.ts";
 import { head, type Meta } from "../seo.ts";
 import { published } from "../pages.ts";
 import { block, navLinks, scripts, styles } from "../hooks.ts";
-import { ago, fullDate, plural, url } from "../util.ts";
+import { ago, fmt, fullDate, plural, url } from "../util.ts";
 
-const PATHS: Record<string, string> = {
-  bell: "M6 9a6 6 0 1 1 12 0c0 5 2 6 2 7H4c0-1 2-2 2-7M10 20a2 2 0 0 0 4 0",
-  feed: "M5 5a14 14 0 0 1 14 14M5 11a8 8 0 0 1 8 8M6 18h.01",
-  mail: "M3 6h18v12H3zM3 7l9 6 9-6",
-  search: "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M15.5 15.5 21 21",
-  pin: "M9 3h6l-1 6 4 4H6l4-4zM12 13v8",
-  lock: "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3",
-  check: "M4 12.5 9.5 18 20 6.5",
-  plus: "M12 5v14M5 12h14",
-  forums: "M4 5h16v11H9l-5 4z",
-  news: "M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18",
-  people: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.3a3.5 3.5 0 0 1 0 6.4M18 14.5c2.2.8 3.5 2.8 3.5 5.5",
-  shield: "M12 3 4.5 6v5.5c0 4.7 3.1 7.9 7.5 9.5 4.4-1.6 7.5-4.8 7.5-9.5V6z",
-  gear: "M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5M9 14.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5",
-  menu: "M4 6h16M4 12h16M4 18h16",
-  star: "M6 4h12v16l-6-4-6 4z",
-  more: "M5 12h.01M12 12h.01M19 12h.01",
-  dot: "M12 8v8M8 12h8",
-};
-export const icon = (name: string) =>
-  raw(`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[name]}"/></svg>`);
-
+export { icon } from "../icons.ts";
 export const when = (t: number) => html`<time datetime="${new Date(t).toISOString()}" title="${fullDate(t)}">${ago(t)}</time>`;
 
 export function avatar(u: { id: number; username: string; avatar_at?: number | null }, size = "m"): Raw {
   if (u.avatar_at) return html`<img class="av av-${size}" src="/avatar/${u.id}?v=${u.avatar_at}" alt="" loading="lazy">`;
   return html`<span class="av av-${size} av-c${u.id % 6}" aria-hidden="true">${[...u.username].slice(0, 2).join("").toUpperCase()}</span>`;
 }
-/** The sign of a forum: its emoji, or the first letter of its name. */
-export const forumSign = (n: Row) => n.icon ? html`<span class="sign-f" aria-hidden="true">${n.icon}</span>` : html`<span class="sign-f av-c${n.id % 6}" aria-hidden="true">${([...String(n.title)][0] ?? "").toUpperCase()}</span>`;
-export const userLink = (id: number, name: string) => html`<a class="user" href="${url("member", id, name)}">${name}</a>`;
+/** The symbol of a forum. */
+export const forumSign = (n: Row) => html`<span class="sign-f" aria-hidden="true">${symbol(n.icon || "chat")}</span>`;
+/** Choice of a symbol. An emoji from earlier stays until something else is chosen. */
+export const symbolPicker = (now: string) => html`<fieldset class="symbols"><legend>Symbol</legend><div>${[...(now && !isSymbol(now) ? [[now, now] as const] : []), ...Object.entries(SYMBOLS).map(([k, x]) => [k, tr(x.label)] as const)].map(([k, l]) =>
+  html`<label title="${l}"><input type="radio" name="icon" value="${k}"${k === (now || "chat") && raw(" checked")}><span class="sr">${l}</span>${isSymbol(k) ? symbol(k) : html`<span aria-hidden="true">${k}</span>`}</label>`)}</div></fieldset>`;
+/** What may be stored after a choice: a known symbol, or what was there before. */
+export const chosenSymbol = (value: string, before = ""): string => isSymbol(value) || value === before ? value : "";
+/** A group can give its members' names a colour. */
+export const userLink = (id: number, name: string) => { const color = db.value("SELECT g.color FROM users u JOIN groups g ON g.id = u.group_id WHERE u.id = ?", id); return html`<a class="user${color ? ` gc-${color}` : ""}" href="${url("member", id, name)}">${name}</a>`; };
 
-/** Tally marks: show how much is new to this member. Groups of five, a plus above ten. */
-export function tally(n: number): Raw {
-  if (!n) return html``;
-  const shown = Math.min(n, 10);
-  let d = "";
-  let x = 2;
-  for (let i = 1; i <= shown; i++) {
-    if (i % 5 === 0) { d += `M${x - 17} 12.5L${x - 1} 3.5`; x += 4; }
-    else { d += `M${x} 2.5L${x + 0.6} 13.5`; x += 4; }
-  }
-  return html`<span class="tally" title="${plural(n, "new post", "new posts")}">${raw(
-    `<svg viewBox="0 0 ${x} 16" width="${x}" height="16" aria-hidden="true"><path d="${d}"/></svg>`)}${n > 10 ? "+" : ""}<span class="sr">${plural(n, "new post", "new posts")}</span></span>`;
-}
+/** How much is new to this member. */
+export const tally = (n: number): Raw => n ? html`<span class="tally" title="${plural(n, "new post", "new posts")}"><span aria-hidden="true">${n > 99 ? "99+" : n}</span><span class="sr">${plural(n, "new post", "new posts")}</span></span>` : html``;
 
 export function pager(c: Ctx, page: number, pages: number, label = "Pages"): Raw {
   if (pages < 2) return html``;
@@ -92,15 +67,40 @@ export function themeOf(c: Ctx): string {
   return [trying, own, s.theme].find((x) => x && hasTheme(x)) ?? DEFAULT_THEME;
 }
 
-interface Item { href: string; label: string; icon: string; on: boolean; text?: string }
+interface Item { href: string; label: string; icon: string; on: boolean; text?: string; sign?: string }
+/** The administrators' own entries for the menu. */
+export const ownLinks = (text: string): Item[] => text.split("\n").flatMap((line) => {
+  const [label, href = "", sign = ""] = line.split("|").map((x) => x.trim());
+  if (!label || !/^(https?:\/\/[^\s"<>]+|\/(?!\/)[^\s"<>\\]*)$/.test(href) || (sign && !isSymbol(sign))) return [];
+  return [{ href, label: label.slice(0, 40), sign, icon: href.startsWith("/") ? "dot" : "out", on: false }];
+}).slice(0, 12);
+const itemSign = (x: Item) => x.sign ? symbol(x.sign) : icon(x.icon);
 /** Menu and forums at the side. */
 function sidebar(c: Ctx, items: Item[], crumbs: Crumb[] = []): Raw {
   const all = [...c.access.nodes.values()], here = /^\/forum\/(\d+)/.exec(c.path)?.[1] ?? /^\/forum\/(\d+)/.exec(crumbs.at(-1)?.[0] ?? "")?.[1];
   const inside = (parent: number | null) => all.filter((n) => n.parent_id === parent && n.type === "forum" && c.access.can("view", n.id));
   const list = (forums: Row[]): Raw => html`<ul>${forums.map((n) => { const kids = inside(n.id); return html`<li><a href="${url("forum", n.id, n.title)}"${String(n.id) === here && raw(' aria-current="page"')}>${forumSign(n)}<span>${n.title}</span></a>${kids.length > 0 && list(kids)}</li>`; })}</ul>`;
   const loose = inside(null);
-  return html`<nav class="side" aria-label="Menu and forums"><ul>${items.map((x) => html`<li><a href="${x.href}"${x.on && !(here && x.href === "/") && raw(' aria-current="page"')}>${icon(x.icon)}<span>${x.text ?? x.label}</span></a></li>`)}</ul>
+  return html`<nav class="side" aria-label="Menu and forums"><ul>${items.map((x) => html`<li><a href="${x.href}"${x.on && !(here && x.href === "/") && raw(' aria-current="page"')}>${itemSign(x)}<span>${x.text ?? x.label}</span></a></li>`)}</ul>
     ${loose.length > 0 && list(loose)}${all.filter((n) => n.type === "category").map((n) => { const f = inside(n.id); return f.length > 0 && html`<h2>${n.title}</h2>${list(f)}`; })}${block("side", c, {})}</nav>`;
+}
+
+/** Addresses of profiles elsewhere, one per line. */
+export const socialLinks = (text: string): string[] => text.split("\n").map((x) => x.trim()).filter((x) => /^https:\/\/[^\s"<>]+$/.test(x) && URL.canParse(x)).slice(0, 10);
+
+function foot(c: Ctx, s: Record<string, string>, pages: Set<string>): Raw {
+  const forums = [...c.access.nodes.values()].filter((n) => n.type === "forum" && c.access.can("view", n.id) && c.access.nodes.get(n.parent_id)?.type !== "forum").slice(0, 6);
+  const list = (title: string, links: (Raw | false | "")[]) => html`<div><h2>${title}</h2><ul>${links.filter(Boolean).map((l) => html`<li>${l}</li>`)}</ul></div>`, a = (href: string, label: string) => html`<a href="${href}">${label}</a>`;
+  const logo = asset("logo"), social = socialLinks(s.socialLinks), own = ownLinks(s.footerLinks);
+  return html`<footer class="wrap"><div class="foot"><div class="about"><p class="brand">${logo ? html`<img src="${logo}" alt="${s.name}">` : s.name}</p>${(s.footerText || s.tagline) && html`<p>${s.footerText || tr(s.tagline)}</p>`}
+      ${social.length > 0 && html`<ul class="social">${social.map((x) => { const at = site(x); return html`<li><a href="${x}" rel="me noopener" aria-label="${at.name}" title="${at.name}">${at.sign}</a></li>`; })}</ul>`}</div>
+    <nav aria-label="About this forum">
+      ${forums.length > 0 && list(tr("Forums"), forums.map((n) => a(url("forum", n.id, n.title), n.title)))}
+      ${list(tr("Community"), [a("/new", c.user ? tr("New") : tr("Latest")), a("/highlights", tr("Highlights")), a("/members", tr("Members")), a("/search", tr("Search")), !c.user && s.registration === "1" && a("/register", tr("Sign up")), ...own.map((l) => a(l.href, l.label))])}
+      ${list(tr("Help and legal"), [pages.has("rules") && a("/rules", tr("Rules")), a("/contact", tr("Contact")), a("/report", tr("Report illegal content")), pages.has("privacy") && a("/privacy", tr("Privacy")), pages.has("imprint") && a("/imprint", tr("Imprint")), a("/developers", tr("For developers"))])}</nav></div>
+    ${block("footer", c, {})}
+    <div class="base"><span>© ${new Date().getFullYear()} ${s.name}</span><span>Powered by <a href="https://github.com/Soup-97/DenofyForum" rel="noopener">Denofy</a>, free software under the MIT License</span>
+    ${!c.user && languages.size > 1 && html`<form method="post" action="/language" class="speak"><input type="hidden" name="back" value="${c.path}"><label for="language">Language</label> <select id="language" name="language">${[...languages.values()].map((x) => html`<option value="${x.code}" lang="${x.code}"${x.code === language() && raw(" selected")}>${x.name}</option>`)}</select> <button class="btn quiet small">Change</button></form>`}</div></footer>`;
 }
 
 export function layout(c: Ctx, p: Page): Raw {
@@ -116,10 +116,11 @@ export function layout(c: Ctx, p: Page): Raw {
     { href: "/new", label: u ? tr("New") : tr("Latest"), icon: "news", on: ["/new", "/unanswered", "/highlights"].includes(c.path) },
     { href: "/members", label: tr("Members"), icon: "people", on: c.path.startsWith("/member") || c.path === "/groups" },
     ...navLinks.map((l) => ({ href: l.href, label: tr(l.label), icon: "dot", on: c.path === l.href || c.path.startsWith(l.href + "/") })),
+    ...ownLinks(s.menuLinks).map((x) => ({ ...x, on: c.path === x.href })),
     ...(u && c.access.moderatesAny ? [{ href: "/mod", label: cases ? tr`Moderation (${cases})` : tr("Moderation"), icon: "shield", on: c.path.startsWith("/mod") }] : []),
     ...(c.access.isAdmin ? [{ href: "/admin", label: tr("Admin"), icon: "gear", on: c.path.startsWith("/admin") }] : []),
   ];
-  const link = (x: Item, withIcon = false) => html`<a href="${x.href}"${x.on && raw(' aria-current="page"')}>${withIcon && icon(x.icon)}${x.label}</a>`;
+  const link = (x: Item, withIcon = false) => html`<a href="${x.href}"${x.on && raw(' aria-current="page"')}>${withIcon && itemSign(x)}${x.label}</a>`;
   return html`<html lang="${language()}" data-accent="${s.accent}" data-theme="${u?.theme ?? "auto"}" data-size="${u?.font_size ?? "m"}">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -162,9 +163,7 @@ export function layout(c: Ctx, p: Page): Raw {
     ${c.flash && html`<p class="note ok" role="status">${c.flash}</p>`}
     ${block("page.top", c, {})}${p.body}${block("page.bottom", c, {})}
   </main></div>
-  <footer class="wrap"><nav aria-label="About this forum">${pages.has("rules") && html`<a href="/rules">Rules</a>`}${pages.has("privacy") && html`<a href="/privacy">Privacy</a>`}${pages.has("imprint") && html`<a href="/imprint">Imprint</a>`}
-    <a href="/contact">Contact</a><a href="/report">Report illegal content</a><a href="/developers">For developers</a>${block("footer", c, {})}</nav><span>Powered by Denofy, free software under the MIT License</span>
-    ${!u && languages.size > 1 && html`<form method="post" action="/language" class="speak"><input type="hidden" name="back" value="${c.path}"><label for="language">Language</label> <select id="language" name="language">${[...languages.values()].map((x) => html`<option value="${x.code}" lang="${x.code}"${x.code === language() && raw(" selected")}>${x.name}</option>`)}</select> <button class="btn quiet small">Change</button></form>`}</footer>
+  ${foot(c, s, pages)}
   <nav class="dock" aria-label="Quick menu">${items.slice(0, 2).map((x) => link(x, true))}${u ? html`<a href="/new-topic" class="write">${icon("plus")}Write</a>
     <a href="/notifications"${c.path === "/notifications" && raw(' aria-current="page"')}><span class="ico">${icon("bell")}<b data-count="notices"${!n && raw(" hidden")}>${n}</b></span>Alerts</a>` : link(items[2], true)}
     <details class="menu"><summary>${icon("menu")}Menu</summary><div>${items.slice(2).map((x) => link(x, true))}${!u && html`<a href="/login">Log in</a>${s.registration === "1" && html`<a href="/register">Sign up</a>`}`}</div></details></nav>
@@ -195,9 +194,9 @@ export const select = (label: string, name: string, options: [string | number, s
 /** Text editor. `draft` is the key under which the browser keeps the draft. */
 export const editor = (value = "", draft = "", label = "Text", name = "body", mentions = true) => html`<div class="editor" data-editor>
   <div class="tools" hidden>
-    ${[["bold", tr("Bold"), "B"], ["italic", tr("Italic"), "I"], ["link", tr("Link"), tr("Link")], ["quote", tr("Quote"), tr("Quote")], ["code", tr("Code"), "</>"], ["list", tr("List"), tr("List")], ["table", tr("Table"), tr("Table")], ["spoiler", tr("Spoiler"), tr("Spoiler")]]
-      .map(([k, t, l]) => html`<button type="button" data-md="${k}" title="${t}" aria-label="${t}">${l}</button>`)}
-    <button type="button" data-emoji aria-expanded="false" title="Emoji" aria-label="Emoji">☺</button><button type="button" data-file title="Add images or files" hidden>File</button>
+    ${[["bold", tr("Bold")], ["italic", tr("Italic")], ["link", tr("Link")], ["quote", tr("Quote")], ["code", tr("Code")], ["list", tr("List")], ["table", tr("Table")], ["spoiler", tr("Spoiler")]]
+      .map(([k, t]) => html`<button type="button" data-md="${k}" title="${t}" aria-label="${t}">${icon(k)}</button>`)}
+    <button type="button" data-emoji aria-expanded="false" title="Emoji" aria-label="Emoji">${icon("smile")}</button><button type="button" data-file title="Add images or files" aria-label="Add images or files" hidden>${icon("file")}</button>
     <button type="button" class="end" data-preview aria-pressed="false">Preview</button></div>
   <label class="sr" for="f-${name}">${tr(label)}</label>
   <textarea id="f-${name}" name="${name}" rows="8" required${draft && html` data-draft="${draft}"`}>${"\n"}${value}</textarea>
@@ -215,12 +214,12 @@ export function topicRow(t: Row, withForum = false, choose = false): Raw {
   const href = url("topic", t.id, t.title) + (fresh ? "?new=1" : "");
   return html`<li class="topic${fresh ? " fresh" : ""}${t.deleted_at ? " gone" : ""}">
     ${avatar({ id: t.user_id, username: t.username, avatar_at: t.avatar_at })}
-    <div class="what"><h3>${choose && html`<input type="checkbox" name="topic" value="${t.id}" aria-label="Choose ${t.title}"> `}${labelTags(t)}<a href="${href}">${t.title}</a>${tally(t.new_count)}</h3>
+    <div class="what"><h3>${choose && html`<input type="checkbox" name="topic" value="${t.id}" aria-label="Choose ${t.title}"> `}<a href="${href}">${t.title}</a>${tally(t.new_count)}</h3>
       <p>${t.pinned ? html`<span class="tag">${icon("pin")}Pinned</span>` : ""}${t.locked ? html`<span class="tag">${icon("lock")}Locked</span>` : ""}${
-        t.solution_id ? html`<span class="tag good">${icon("check")}Solved</span>` : ""}${goneTag(t)}
+        t.solution_id ? html`<span class="tag good">${icon("check")}Solved</span>` : ""}${goneTag(t)}${labelTags(t)}
         ${t.username}${withForum && html` in <a href="${url("forum", t.forum_id, t.forum_title)}">${t.forum_title}</a>`}, ${when(t.created_at)}</p></div>
-    <p class="num"><b>${t.reply_count}</b> ${counted(t.reply_count, "reply", "replies")}${!!t.voting && html`<br><b>${t.vote_count}</b> ${counted(t.vote_count, "vote", "votes")}`}</p>
-    <p class="last"><a href="/post/${t.last_post_id}">${when(t.last_post_at)}</a><span>${t.last_username}</span></p></li>`;
+    <p class="num">${!!t.voting && html`<span title="${plural(t.vote_count, "vote", "votes")}">${icon("votes")}<b>${fmt(t.vote_count)}</b><span class="sr"> ${counted(t.vote_count, "vote", "votes")}</span></span> `}<span title="${plural(t.reply_count, "reply", "replies")}">${icon("replies")}<b>${fmt(t.reply_count)}</b><span class="sr"> ${counted(t.reply_count, "reply", "replies")}</span></span></p>
+    <p class="last">${avatar({ id: t.last_user_id, username: t.last_username, avatar_at: t.last_avatar_at }, "s")}<a href="/post/${t.last_post_id}">${when(t.last_post_at)}</a><span>${t.last_username}</span></p></li>`;
 }
 export const topicRows = (list: Row[], empty: string, withForum = false, choose = false) =>
   list.length ? html`<ul class="topics panel">${list.map((t) => topicRow(t, withForum, choose))}</ul>` : html`<p class="empty panel">${empty}</p>`;

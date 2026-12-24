@@ -365,7 +365,8 @@ export function topicList(a: Access, where: string, order: string, limit: number
      LEFT JOIN topic_reads r ON r.topic_id = t.id AND r.user_id = ${uid}
      WHERE ${where} ORDER BY ${order} LIMIT ? OFFSET ?`, limit, offset);
 }
-export const visibleTopics = (a: Access) => `t.deleted_at IS NULL AND t.forum_id IN ${idList(a.forums())}`;
+// The plus keeps SQLite from collecting all topics of all forums first: walking through the newest ones is much faster
+export const visibleTopics = (a: Access) => `t.deleted_at IS NULL AND +t.forum_id IN ${idList(a.forums())}`;
 /** The same without what a member has muted. */
 export const wantedTopics = (a: Access) => visibleTopics(a) + notMuted(a.user?.id ?? 0);
 export const UNREAD = "t.last_post_id > (SELECT read_all_id FROM users WHERE id = :u) AND t.last_post_id > COALESCE((SELECT last_post_id FROM topic_reads WHERE user_id = :u AND topic_id = t.id), 0)";
@@ -374,23 +375,84 @@ export const unreadWhere = (userId: number) => UNREAD.replaceAll(":u", String(Nu
 /** IDs of forums with unread topics. */
 export function unreadForums(a: Access): Set<number> {
   if (!a.user) return new Set();
-  return new Set(db.all(`SELECT DISTINCT t.forum_id id FROM topics t WHERE ${wantedTopics(a)} AND ${unreadWhere(a.user.id)}`).map((r) => r.id));
+  const one = `SELECT 1 FROM topics t INDEXED BY topics_unread WHERE t.forum_id = ? AND ${wantedTopics(a)} AND ${unreadWhere(a.user.id)} LIMIT 1`;
+  return new Set(a.forums().filter((id) => db.get(one, id)));
 }
 
-export function search(a: Access, q: string, forumId: number, limit: number, offset: number): { total: number; hits: Row[] } {
-  const terms = q.toLowerCase().match(/[\p{L}\p{N}]+/gu)?.slice(0, 8) ?? [];
-  if (!terms.length) return { total: 0, hits: [] };
-  const match = terms.map((t) => `"${t}"*`).join(" ");
-  const forums = a.forums().filter((id) => !forumId || id === forumId);
-  const from = `FROM posts_fts JOIN posts p ON p.id = posts_fts.rowid JOIN topics t ON t.id = p.topic_id
-    WHERE posts_fts MATCH ? AND p.deleted_at IS NULL AND t.deleted_at IS NULL AND t.forum_id IN ${idList(forums)}`;
-  return {
-    total: db.value(`SELECT COUNT(*) ${from}`, match),
-    hits: db.all(
-      `SELECT p.id, p.created_at, t.title, t.forum_id, (SELECT username FROM users WHERE id = p.user_id) username,
-         snippet(posts_fts, 1, char(1), char(2), '…', 28) snippet
-       ${from} ORDER BY bm25(posts_fts, 6.0, 1.0) LIMIT ? OFFSET ?`, match, limit, offset),
-  };
+/** What a search looks for. Everything is optional, but without words or an author it finds nothing. */
+export interface Find {
+  q?: string; forum?: number; author?: string; label?: number;
+  /** Days as 2026-12-24, both included. */
+  from?: string; to?: string;
+  state?: string; within?: string; sort?: string;
+}
+export const SEARCH_SORT = ["best", "new", "old", "replies"], SEARCH_STATE = ["solved", "unsolved"], SEARCH_WITHIN = ["titles", "topics"];
+
+/** Words, "exact phrases" and -excluded words, in the language of SQLite. Empty if there is nothing to look for. */
+export function matchFor(q: string, titles = false): string {
+  const want: string[] = [], not: string[] = [];
+  for (const m of [...q.toLowerCase().replace(/[„“”«»]/g, '"').matchAll(/(?<=^|\s)(-?)(?:"([^"]*)"|([^\s"]+))/g)].slice(0, 12)) {
+    const words = (m[2] ?? m[3]).match(/[\p{L}\p{N}]+/gu) ?? [];
+    if (!words.length) continue;
+    // A phrase stays together. In e-mail or v1.2 the parts can stand anywhere, as in any other search
+    const parts = m[2] !== undefined ? [`"${words.join(" ")}"`] : m[1] ? [`"${words.join(" ")}"`] : words.map((w) => w.length > 2 ? `"${w}"*` : `"${w}"`); // "a*" would be nearly every post
+    (m[1] ? not : want).push(...parts);
+  }
+  if (!want.length) return "";
+  const all = want.slice(0, 12).join(" AND ");
+  return (titles ? `{title} : (${all})` : `(${all})`) + (not.length ? ` NOT (${not.join(" OR ")})` : "");
+}
+const day = (s: string | undefined, plus: number): number | undefined => {
+  const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(s ?? "");
+  return m ? new Date(+m[1], +m[2] - 1, +m[3] + plus).getTime() : undefined;
+};
+/** A forum and all forums below it. */
+function withChildren(a: Access, id: number): number[] {
+  const below = (n: number): boolean => { for (let x = a.nodes.get(n), i = 0; x && i < 20; x = a.nodes.get(x.parent_id), i++) if (x.id === id) return true; return false; };
+  return a.forums().filter(below);
+}
+
+const fold = (w: string) => w.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+/** The part of a text around the first match, with matches between \x01 and \x02. SQLite's own excerpts take far too long in large forums. */
+export function excerpt(text: string, match: string): string {
+  const parts = [...match.split(" NOT (")[0].matchAll(/"([^"]+)"(\*?)/g)].flatMap((m) => m[1].split(" ").map((w) => [fold(w), m[2] === "*"] as const));
+  const words = [...text.matchAll(/[\p{L}\p{N}\p{M}]+/gu)], hit = (w: string) => { const x = fold(w); return parts.some(([p, start]) => start ? x.startsWith(p) : x === p); };
+  const first = Math.max(0, words.findIndex((w) => hit(w[0]))), from = Math.max(0, first - 8), shown = words.slice(from, from + 30);
+  if (!shown.length) return "";
+  let out = from ? "…" : "", at = from ? shown[0].index : 0;
+  for (const w of shown) { if (hit(w[0])) { out += `${text.slice(at, w.index)}\x01${w[0]}\x02`; at = w.index + w[0].length; } }
+  const last = shown.at(-1)!, end = from + 30 < words.length ? last.index + last[0].length : text.length;
+  return out + text.slice(at, Math.min(end, at + 1000)) + (end < text.length ? "…" : "");
+}
+
+/** Only so many matches are sorted and counted, the newest first. Without a limit, a very common word would stop the forum for seconds. */
+const ENOUGH = 10_000;
+
+export function search(a: Access, f: Find, limit: number, offset: number): { total: number; more: boolean; hits: Row[] } {
+  const none = { total: 0, more: false, hits: [] };
+  const match = matchFor(f.q ?? "", f.within === "titles"), author = f.author?.trim() ? lookupUser(f.author.trim())?.id ?? 0 : undefined;
+  if (author === 0 || (!match && author === undefined)) return none;
+  const where = ["p.deleted_at IS NULL", "t.deleted_at IS NULL", `+t.forum_id IN ${idList(f.forum ? withChildren(a, f.forum) : a.forums())}`], values: (string | number)[] = [];
+  const add = (sql: string, ...v: (string | number)[]) => { where.push(sql); values.push(...v); };
+  if (match) add("posts_fts MATCH ?", match);
+  if (author) add("p.user_id = ?", author);
+  const from = day(f.from, 0), to = day(f.to, 1);
+  if (from !== undefined) add("p.created_at >= ?", from);
+  if (to !== undefined) add("p.created_at < ?", to);
+  if (f.label) add("EXISTS (SELECT 1 FROM topic_labels x WHERE x.topic_id = t.id AND x.label_id = ?)", f.label);
+  if (f.state === "solved") add("t.solution_id IS NOT NULL"); else if (f.state === "unsolved") add("t.solution_id IS NULL");
+  if (f.within) add("p.id = t.first_post_id");
+  const tables = `${match ? "posts_fts CROSS JOIN posts p INDEXED BY posts_light ON p.id = posts_fts.rowid" : "posts p"} CROSS JOIN topics t ON t.id = p.topic_id`;
+  const sort = f.sort === "old" || f.sort === "replies" || f.sort === "new" ? f.sort : match ? "best" : "new", id = match ? "posts_fts.rowid" : "p.id";
+  const key = sort === "best" ? "bm25(posts_fts, 6.0, 1.0)" : sort === "replies" ? "-t.reply_count" : "0";
+  const found = db.all(`SELECT id, COUNT(*) OVER () n FROM (SELECT ${id} id, ${key} k FROM ${tables} WHERE ${where.join(" AND ")} ORDER BY ${id} ${sort === "old" ? "" : "DESC"} LIMIT ${ENOUGH + 1})
+    ORDER BY k, id ${sort === "old" ? "" : "DESC"} LIMIT ? OFFSET ?`, ...values, limit, offset);
+  if (!found.length) return none;
+  const ids = found.map((r) => r.id as number);
+  const rows = new Map(db.all(
+    `SELECT p.id, p.created_at, t.title, t.forum_id, t.reply_count, t.solution_id, (SELECT username FROM users WHERE id = p.user_id) username, f.body
+     FROM posts p JOIN topics t ON t.id = p.topic_id JOIN posts_fts f ON f.rowid = p.id WHERE p.id IN ${idList(ids)}`).map((r) => [r.id, { ...r, snippet: excerpt(r.body, match) }]));
+  return { total: Math.min(found[0].n, ENOUGH), more: found[0].n > ENOUGH, hits: ids.map((id) => rows.get(id)!).filter(Boolean) };
 }
 
 /** Topics about the same thing, judged by the words of a title. */
@@ -493,7 +555,7 @@ export function highlights(a: Access, days: number, limit: number): Row[] {
   return top.map((t) => list.get(t.id)!);
 }
 /** First topics of new members that nobody has answered. */
-export const lonely = (a: Access): Row[] => topicList(a, `${visibleTopics(a)} AND t.forum_id IN ${idList(a.forums("moderate"))} AND t.reply_count = 0 AND t.locked = 0
+export const lonely = (a: Access): Row[] => topicList(a, `${visibleTopics(a)} AND +t.forum_id IN ${idList(a.forums("moderate"))} AND t.reply_count = 0 AND t.locked = 0
   AND t.created_at BETWEEN ${Date.now() - 14 * 86400_000} AND ${Date.now() - 12 * 3600_000}
   AND NOT EXISTS (SELECT 1 FROM posts p WHERE p.user_id = t.user_id AND p.id < t.first_post_id)
   AND NOT EXISTS (SELECT 1 FROM groups g WHERE g.id = u.group_id AND g.is_staff = 1)`, "t.id", 20);

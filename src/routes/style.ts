@@ -8,7 +8,8 @@ import { saveSettings, settings } from "../settings.ts";
 import { accents, asset, ASSETS, barColor, CORNERS, FONTS, isColor, kindOf, lookCss, styleSheet, themeCss, type Look } from "../style.ts";
 import { cssProblem, hasTheme, theme } from "../themes.ts";
 import { fmt } from "../util.ts";
-import { problem, select, themeOf } from "../views/layout.ts";
+import { SYMBOLS, symbol } from "../icons.ts";
+import { field, ownLinks, problem, socialLinks, select, themeOf } from "../views/layout.ts";
 import { adminPage } from "./admin.ts";
 
 const CSS = { "Content-Type": "text/css; charset=utf-8" };
@@ -86,7 +87,39 @@ post("/admin/style/:name/remove", (c) => {
   db.run("DELETE FROM assets WHERE name = ?", c.params.name);
   if (c.params.name === "font") saveSettings({ font: s.font === "own" ? "" : s.font, fontHeads: s.fontHeads === "own" ? "" : s.fontHeads });
   logAction(me.id, "Style changed", c.params.name, "/admin/style");
-  return c.redirect("/admin/style", "Removed.");
+  return c.redirect(c.params.name === "banner" ? "/admin/home" : "/admin/style", "Removed.");
+});
+
+/* ---------- First page and menu ---------- */
+
+const homePage = (c: Ctx, error = "", v: Record<string, string> = settings()) => {
+  const lines = (label: string, name: string, hint: string) => html`<div class="field"><label for="f-${name}">${label}</label><textarea id="f-${name}" name="${name}" rows="4" maxlength="2000" spellcheck="false" aria-describedby="h-${name}">${"\n"}${v[name]}</textarea><small id="h-${name}">${hint}</small></div>`;
+  return adminPage(c, tr("Layout"), html`${problem(error)}
+    ${upload("banner", tr("Picture on the first page"), tr`A wide picture behind the heading, best at 1600 by 500 pixels. It is darkened behind the text so that it stays readable. JPEG, PNG or WebP up to ${SIZE(ASSETS.banner.max)}.`, true)}
+    <form method="post"><section class="panel form"><h2>First page</h2>
+      ${field({ label: tr("Heading"), name: "tagline", value: v.tagline, attrs: 'maxlength="120"' })}
+      ${field({ label: tr("Text below"), name: "bannerText", value: v.bannerText, attrs: 'maxlength="200"' })}
+      ${select(tr("Show news from this forum as tiles"), "newsForum", [["0", tr("None")], ...[...c.access.nodes.values()].filter((n) => n.type === "forum").map((n): [string, string] => [String(n.id), n.title])], v.newsForum)}
+      <p class="hint">The five latest topics, with the first picture of each. Only for those who can see the forum.</p></section>
+    <section class="panel form"><h2>Menu</h2>
+      ${lines(tr("More entries for the menu"), "menuLinks", tr("One per line: name, address and, if you like, a symbol, with vertical lines between them. Example: Play | https://play.example.org | game"))}
+      <details><summary>Names of the symbols</summary><p class="hint names">${Object.keys(SYMBOLS).map((k) => html`<span>${symbol(k)}<code>${k}</code></span> `)}</p></details></section>
+    <section class="panel form"><h2>Footer</h2>
+      ${field({ label: tr("A few words about the forum"), name: "footerText", value: v.footerText, hint: tr("Without them, the heading of the first page appears."), attrs: 'maxlength="300"' })}
+      ${lines(tr("More links in the footer"), "footerLinks", tr("One per line: name and address with a vertical line between them. Example: Wiki | https://wiki.example.org"))}
+      ${lines(tr("Your profiles elsewhere"), "socialLinks", tr("One address per line, starting with https. The sign of the site appears by itself, for example for Discord, YouTube or Instagram."))}</section>
+    <button class="btn">Save</button></form>`);
+};
+get("/admin/home", (c) => { c.needAdmin(); return c.html(homePage(c)); });
+post("/admin/home", async (c) => {
+  c.needAdmin();
+  const f = await c.form(), text = (n: string) => f.text(n).slice(0, 2000).trim();
+  const v = { tagline: f.str("tagline", 120), bannerText: f.str("bannerText", 200), newsForum: String(c.access.nodes.get(f.int("newsForum"))?.id ?? 0), menuLinks: text("menuLinks"), footerText: f.str("footerText", 300), footerLinks: text("footerLinks"), socialLinks: text("socialLinks") };
+  const bad = (lines: string, good: (l: string) => unknown[]) => lines.split("\n").find((l) => l.trim() && !good(l).length);
+  const wrong = bad(v.menuLinks, ownLinks) ?? bad(v.footerLinks, ownLinks) ?? bad(v.socialLinks, socialLinks);
+  if (wrong) return c.html(homePage(c, tr`This line doesn't work: “${wrong.trim()}”. Nothing was saved.`, v), 422);
+  saveSettings(v);
+  return c.redirect("/admin/home", "Settings saved.");
 });
 
 /* ---------- App ---------- */

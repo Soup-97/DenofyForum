@@ -1,0 +1,13 @@
+/* A sky that fades into the page, and everything on it floats. */
+:root { --shadow: 0 4px 14px light-dark(#2a3a7a1c, #0005); }
+body { background: linear-gradient(light-dark(#a9cdfb, #2a2a6e), var(--bg) 560px) no-repeat var(--bg); }
+.top { top: 12px; margin: 12px 16px 0; border: 0; border-radius: var(--radius); box-shadow: var(--shadow); background: var(--panel) !important; }
+.find input { border-radius: 24px; }
+.panel, .post { border-color: transparent; }
+.btn { border-radius: 24px; } h1, .side h2 { font-weight: 800; }
+@media (min-width: 1100px) {
+  [data-layout="side"] .frame { padding-left: 16px; } [data-layout="side"] footer.wrap { margin-left: 272px; border: 0; }
+  [data-layout="side"] .side { top: 88px; height: auto; margin-top: 24px; max-height: calc(100vh - 104px); background: var(--panel); border: 0; border-radius: var(--radius); box-shadow: var(--shadow); }
+}
+html { scroll-padding-top: 92px; }
+@media (max-width: 700px) { .top { top: 8px; margin: 8px 8px 0; } }

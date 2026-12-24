@@ -1,0 +1,13 @@
+{
+  "denofy": 1,
+  "name": "Arcade",
+  "description": "Floating cards on a coloured sky, for gaming and other lively communities.",
+  "author": "Denofy",
+  "version": "1.0.0",
+  "layout": "side",
+  "header": "plain",
+  "corners": 16,
+  "fontHeads": "round",
+  "light": { "bg": "#e9f1fc", "panel": "#ffffff", "sunk": "#eff4fb", "ink": "#16203a", "soft": "#505d78", "line": "#dbe5f3", "accent": "#4a3fd1", "wash": "#e8e6ff", "btn": "#4a3fd1", "btnink": "#ffffff", "mark": "#ffcf33", "tally": "#8d4a00", "bad": "#b0203b", "badwash": "#fde6ea", "bar": "#3a2fb0" },
+  "dark": { "bg": "#101426", "panel": "#1a2038", "sunk": "#222a46", "ink": "#e8ecfa", "soft": "#a6b0cc", "line": "#2d3657", "accent": "#afa8ff", "wash": "#2c2c5e", "btn": "#afa8ff", "btnink": "#14103d", "mark": "#ffcf33", "tally": "#ffcf33", "bad": "#ff9db0", "badwash": "#43202f", "bar": "#3a2fb0" }
+}

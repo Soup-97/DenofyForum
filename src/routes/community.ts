@@ -13,7 +13,8 @@ import { deviceName } from "../auth.ts";
 import { checkText, REFUSED } from "../rules.ts";
 import { settings } from "../settings.ts";
 import { DAY, HOUR, fmt, fullDate, plural, shortDate, url } from "../util.ts";
-import { avatar, field, layout, pager, problem, select, topicRows, userLink, when } from "../views/layout.ts";
+import { symbol } from "../icons.ts";
+import { avatar, chosenSymbol, field, layout, pager, problem, select, symbolPicker, topicRows, userLink, when } from "../views/layout.ts";
 import { adminPage } from "./admin.ts";
 import { crumbs, postOr404, topicOr404 } from "./forums.ts";
 
@@ -248,14 +249,14 @@ export function support(c: Ctx, t: Row): Raw {
 /* ---------- Badges, ranks and profile fields ---------- */
 
 const badgeForm = (b: Row) => html`<form method="post" action="/admin/badges" class="panel form">${b.id && html`<input type="hidden" name="id" value="${b.id}">`}<h2>${b.id ? tr("Change badge") : tr("New badge")}</h2>
-  ${field({ label: tr("Name"), name: "title", value: b.title, attrs: 'required maxlength="40"' })}${field({ label: tr("What it is for"), name: "description", value: b.description, attrs: 'maxlength="150"' })}${field({ label: tr("Emoji"), name: "icon", value: b.icon ?? "🏅", attrs: 'required maxlength="16"' })}
+  ${field({ label: tr("Name"), name: "title", value: b.title, attrs: 'required maxlength="40"' })}${field({ label: tr("What it is for"), name: "description", value: b.description, attrs: 'maxlength="150"' })}${symbolPicker(b.icon ?? "medal")}
   <div class="inline">${select(tr("Given"), "rule", [["", tr("By the team")], ...Object.entries(C.RULES).map(([k, r]): [string, string] => [k, tr`Automatically: ${tr(r.label)}`])], b.rule ?? "")}${field({ label: tr("From how many"), name: "amount", type: "number", value: b.amount || 1, attrs: 'min="1" max="1000000"' })}</div><button class="btn">Save badge</button></form>`;
 get("/admin/badges", (c) => {
   c.needAdmin();
   const list = db.all("SELECT b.*, (SELECT COUNT(*) FROM user_badges x WHERE x.badge_id = b.id) n FROM badges b ORDER BY b.rule, b.amount, b.id");
   const edit = list.find((b) => String(b.id) === c.q("edit"));
   return c.html(adminPage(c, tr("Badges"), html`<p>Badges appear on profiles. Automatic ones are given within a few minutes and stay.</p>
-    ${list.length > 0 && html`<div class="panel scroll"><table><thead><tr><th>Badge</th><th>Given</th><th>Members</th><th><span class="sr">Actions</span></th></tr></thead><tbody>${list.map((b) => html`<tr><td>${b.icon} <a href="?edit=${b.id}">${tr(b.title)}</a></td><td>${b.rule ? `${tr(C.RULES[b.rule].label)}: ${fmt(b.amount)}` : tr("By the team")}</td><td>${fmt(b.n)}</td>
+    ${list.length > 0 && html`<div class="panel scroll"><table><thead><tr><th>Badge</th><th>Given</th><th>Members</th><th><span class="sr">Actions</span></th></tr></thead><tbody>${list.map((b) => html`<tr><td class="with-icon">${symbol(b.icon)} <a href="?edit=${b.id}">${tr(b.title)}</a></td><td>${b.rule ? `${tr(C.RULES[b.rule].label)}: ${fmt(b.amount)}` : tr("By the team")}</td><td>${fmt(b.n)}</td>
       <td><form method="post" action="/admin/badges/${b.id}/delete" data-confirm="Delete “${tr(b.title)}”? Everyone loses it."><button class="btn quiet small">Delete<span class="sr"> ${tr(b.title)}</span></button></form></td></tr>`)}</tbody></table></div>`}
     ${badgeForm(edit ?? {})}
     <form method="post" action="/admin/ranks" class="panel form"><h2>Ranks</h2><div class="field"><label for="f-ranks">Number of posts and title, one per line</label><textarea id="f-ranks" name="ranks" rows="5" aria-describedby="h-ranks">${"\n"}${C.ranks().map((r) => `${r.posts} ${r.title}`).join("\n")}</textarea>
@@ -263,8 +264,8 @@ get("/admin/badges", (c) => {
 });
 post("/admin/badges", async (c) => {
   c.needAdmin();
-  const f = await c.form(), title = f.str("title", 40), icon = f.str("icon", 16), rule = Object.hasOwn(C.RULES, f.str("rule")) ? f.str("rule") : "";
-  if (!title || !icon) throw new HttpError(422, "A badge needs a name and an emoji.");
+  const f = await c.form(), title = f.str("title", 40), icon = chosenSymbol(f.str("icon", 16), db.value("SELECT icon FROM badges WHERE id = ?", f.int("id")) ?? "") || "medal", rule = Object.hasOwn(C.RULES, f.str("rule")) ? f.str("rule") : "";
+  if (!title) throw new HttpError(422, "A badge needs a name.");
   const v = [title, f.str("description", 150), icon, rule, rule ? Math.min(Math.max(1, f.int("amount")), 1e6) : 0] as const;
   if (f.int("id")) db.run("UPDATE badges SET title = ?, description = ?, icon = ?, rule = ?, amount = ? WHERE id = ?", ...v, f.int("id"));
   else db.run("INSERT INTO badges (title, description, icon, rule, amount) VALUES (?, ?, ?, ?, ?)", ...v);
@@ -291,9 +292,9 @@ post("/member/:id/badge", async (c) => {
 export function badgeView(c: Ctx, u: Row): Raw {
   const list = C.badgesOf(u.id), rest = c.access.isStaff ? db.all("SELECT * FROM badges ORDER BY title").filter((b) => !list.some((x) => x.id === b.id)) : [];
   if (!list.length && !rest.length) return html``;
-  return html`<section><h2>Badges</h2>${list.length > 0 && html`<ul class="badges">${list.map((b) => html`<li class="panel"><span class="sign" aria-hidden="true">${b.icon}</span><p><b>${tr(b.title)}</b><span>${b.reason || tr(b.description)}</span><small>${shortDate(b.created_at)}</small></p>
+  return html`<section><h2>Badges</h2>${list.length > 0 && html`<ul class="badges">${list.map((b) => html`<li class="panel"><span class="sign-f" aria-hidden="true">${symbol(b.icon)}</span><p><b>${tr(b.title)}</b><span>${b.reason || tr(b.description)}</span><small>${shortDate(b.created_at)}</small></p>
       ${c.access.isStaff && html`<form method="post" action="/member/${u.id}/badge"><input type="hidden" name="badge" value="${b.id}"><button class="act" name="action" value="remove">Remove<span class="sr"> ${tr(b.title)}</span></button></form>`}</li>`)}</ul>`}
-    ${rest.length > 0 && html`<details class="give"><summary>Give a badge</summary><form method="post" action="/member/${u.id}/badge" class="panel form inline">${select(tr("Badge"), "badge", rest.map((b): [number, string] => [b.id, `${b.icon} ${tr(b.title)}`]), "")}${field({ label: tr("Reason, public"), name: "reason", id: "f-badge-reason", attrs: 'maxlength="150"' })}<button class="btn">Give</button></form></details>`}</section>`;
+    ${rest.length > 0 && html`<details class="give"><summary>Give a badge</summary><form method="post" action="/member/${u.id}/badge" class="panel form inline">${select(tr("Badge"), "badge", rest.map((b): [number, string] => [b.id, tr(b.title)]), "")}${field({ label: tr("Reason, public"), name: "reason", id: "f-badge-reason", attrs: 'maxlength="150"' })}<button class="btn">Give</button></form></details>`}</section>`;
 }
 
 const KINDS: [string, string][] = [["text", "One line"], ["long", "Several lines"], ["link", "Link"], ["choice", "One of several answers"]];

@@ -14,9 +14,11 @@ import { bulkBar, mayMakeWiki } from "./tools.ts";
 import { isNewcomer, listTabs, support, watchMenu, welcome } from "./community.ts";
 import * as C from "../community.ts";
 import { block, emit } from "../hooks.ts";
+import { symbol } from "../icons.ts";
+import { asset } from "../style.ts";
 import { dropDraft, schedule } from "../drafts.ts";
 import { ofPost } from "../files.ts";
-import { guest, shorten, topicMeta } from "../seo.ts";
+import { guest, pictureOf, plain, shorten, topicMeta } from "../seo.ts";
 
 const throttle = (c: Ctx) => P.throttle(c.access);
 
@@ -32,11 +34,11 @@ function forumRow(c: Ctx, n: Row, unread: Set<number>, last: Map<number, Row>): 
   const kids = [...c.access.nodes.values()].filter((k) => k.parent_id === n.id && c.access.can("view", k.id));
   const t = last.get(n.last_topic_id);
   const fresh = [n, ...kids].some((k) => unread.has(k.id));
-  return html`<li class="forum${fresh ? " fresh" : ""}">${forumSign(n)}
+  return html`<li class="forum panel${fresh ? " fresh" : ""}">${forumSign(n)}
     <div class="what"><h3><a href="${url("forum", n.id, n.title)}">${n.title}</a>${fresh && html`<span class="new">new</span>`}</h3>
       ${n.description && html`<p>${n.description}</p>`}
-      ${kids.length > 0 && html`<p class="kids">${kids.map((k) => html`<a href="${url("forum", k.id, k.title)}">${k.title}</a>`)}</p>`}</div>
-    <p class="num"><b>${fmt(n.topic_count)}</b> ${counted(n.topic_count, "topic", "topics")}<br><b>${fmt(n.post_count)}</b> ${counted(n.post_count, "post", "posts")}</p>
+      ${kids.length > 0 && html`<p class="kids">${kids.map((k) => html`<a href="${url("forum", k.id, k.title)}">${symbol(k.icon || "chat")}${k.title}</a>`)}</p>`}</div>
+    <p class="num"><span><b>${fmt(n.topic_count)}</b> ${counted(n.topic_count, "topic", "topics")}</span> <span><b>${fmt(n.post_count)}</b> ${counted(n.post_count, "post", "posts")}</span></p>
     ${t ? html`<div class="recent">${avatar({ id: t.last_user_id, username: t.username, avatar_at: t.avatar_at }, "s")}
       <p><a href="/post/${t.last_post_id}">${t.title}</a><span>${t.username}, ${when(t.last_post_at)}</span></p></div>` : html`<p class="recent quiet">Nothing posted yet</p>`}</li>`;
 }
@@ -46,7 +48,17 @@ function forumRows(c: Ctx, nodes: Row[], unread: Set<number>): Raw {
     const t = n.last_topic_id && db.get("SELECT t.*, u.username, u.avatar_at FROM topics t JOIN users u ON u.id = t.last_user_id WHERE t.id = ?", n.last_topic_id);
     if (t) last.set(t.id, t);
   }
-  return html`<ul class="forums panel">${nodes.map((n) => forumRow(c, n, unread, last))}</ul>`;
+  return html`<ul class="forums">${nodes.map((n) => forumRow(c, n, unread, last))}</ul>`;
+}
+
+/** The latest topics of one forum with their first picture. */
+function newsTiles(c: Ctx, forum: number): Raw {
+  if (!forum || !c.access.can("view", forum)) return html``;
+  const list = F.topicList(c.access, `${F.visibleTopics(c.access)} AND t.forum_id = ${forum}`, "t.pinned DESC, t.id DESC", 5), n = c.access.nodes.get(forum)!;
+  if (!list.length) return html``;
+  return html`<section class="news"><h2><a href="${url("forum", n.id, n.title)}">${n.title}</a></h2><ul class="tiles">${list.map((t) => {
+    const markup: string = db.value("SELECT html FROM posts WHERE id = ? AND deleted_at IS NULL", t.first_post_id) ?? "", picture = pictureOf(markup);
+    return html`<li${!picture && raw(' class="words"')}>${picture && html`<img src="${picture}" alt="" loading="lazy">`}<div><h3><a href="${url("topic", t.id, t.title)}">${t.title}</a></h3>${!picture && html`<p class="start">${shorten(plain(markup).replace(/ (?=[.,;:!?)])/g, ""), 300)}</p>`}<p>${t.username}, ${when(t.created_at)}</p></div></li>`; })}</ul></section>`;
 }
 
 get("/", (c) => {
@@ -58,19 +70,21 @@ get("/", (c) => {
   const sections = all.filter((n) => n.type === "category").map((n) => ({ n, forums: visible(n.id) })).filter((x) => x.forums.length);
   const loose = visible(null);
   const active = F.topicList(c.access, F.wantedTopics(c.access), "t.last_post_id DESC", 6);
-  const online = db.all("SELECT id, username FROM users WHERE last_seen_at > ? ORDER BY last_seen_at DESC LIMIT 30", Date.now() - 10 * MIN);
+  const seen = db.all("SELECT u.id, u.username, u.avatar_at, g.name group_name, g.is_staff FROM users u JOIN groups g ON g.id = u.group_id WHERE u.last_seen_at > ? ORDER BY g.is_staff DESC, u.last_seen_at DESC LIMIT 40", Date.now() - 10 * MIN);
+  const team = seen.filter((u) => u.is_staff), online = seen.filter((u) => !u.is_staff), banner = asset("banner");
   const members = db.value("SELECT COUNT(*) FROM users WHERE deleted_at IS NULL");
   return c.html(layout(c, { title: s.name, meta: { description: tr(s.tagline), feed: { href: "/feed", title: tr("New topics") },
     data: [{ "@context": "https://schema.org", "@type": "WebSite", name: s.name, url: config.siteUrl + "/" }] }, body: html`
-    <div class="intro"><h1>${tr(s.tagline) || s.name}</h1>${c.user && html`<a class="btn" href="/new-topic">${icon("plus")}New topic</a>`}</div>${welcome(c)}${block("home.top", c, {})}
-    <div class="split"><div>
+    <div class="intro${banner ? " hero" : ""}">${banner && html`<img src="${banner}" alt="">`}<div><h1>${tr(s.tagline) || s.name}</h1>${s.bannerText && html`<p>${s.bannerText}</p>`}</div>${c.user ? html`<a class="btn" href="/new-topic">${icon("plus")}New topic</a>` : banner && s.registration === "1" && html`<a class="btn" href="/register">Join in</a>`}</div>${welcome(c)}${block("home.top", c, {})}
+    <div class="split"><div>${newsTiles(c, Number(s.newsForum))}
       ${loose.length > 0 && forumRows(c, loose, unread)}
       ${sections.map(({ n, forums }) => html`<section><h2>${n.title}</h2>${forumRows(c, forums, unread)}</section>`)}
       ${!loose.length && !sections.length && html`<p class="empty panel">There are no forums here yet.${c.access.isAdmin && html` <a href="/admin/forums">Create the first forum</a>`}</p>`}${block("home.bottom", c, {})}
     </div><aside aria-label="${tr("Latest activity")}">
       ${active.length > 0 && html`<h2>Latest posts</h2><ul class="brief">${active.map((t) => html`<li>${avatar({ id: t.last_user_id, username: t.last_username, avatar_at: t.last_avatar_at }, "s")}
         <p><a href="/post/${t.last_post_id}">${t.title}</a><span>${t.last_username}, ${when(t.last_post_at)}</span></p></li>`)}</ul>`}
-      <h2>Online now</h2><p class="online">${online.length ? online.map((u, i) => html`${i > 0 && ", "}${userLink(u.id, u.username)}`) : tr("Nobody is logged in")}</p>
+      ${team.length > 0 && html`<h2>Team online</h2><ul class="brief">${team.map((u) => html`<li>${avatar(u as any, "s")}<p>${userLink(u.id, u.username)}<span class="rank">${tr(u.group_name)}</span></p></li>`)}</ul>`}
+      <h2>Online now</h2><p class="online">${online.length ? online.map((u, i) => html`${i > 0 && ", "}${userLink(u.id, u.username)}`) : tr(team.length ? "Nobody else is logged in" : "Nobody is logged in")}</p>
       <p class="hint">${plural(members, "member", "members")}</p>${block("home.aside", c, {})}
     </aside></div>` }));
 });
@@ -226,7 +240,7 @@ function reactionBar(c: Ctx, p: Row, list: Row[]): Raw {
   const body = html`${used.map(([k, r]) => {
     const who = list.filter((x) => x.type === k);
     return pill(k, html`<span aria-hidden="true">${r.icon}</span> ${tr(r.label)} <b>${who.length}</b>`, who.slice(0, 12).map((x) => x.username).join(", "));
-  })}${can && html`<details class="menu react"><summary class="act">React</summary><div>${Object.entries(F.REACTIONS).map(([k, r]) =>
+  })}${can && html`<details class="menu react"><summary class="act">${icon("react")}<span>React</span></summary><div>${Object.entries(F.REACTIONS).map(([k, r]) =>
     html`<button name="type" value="${k}" class="plain"><span aria-hidden="true">${r.icon}</span> ${tr(r.label)}</button>`)}</div></details>`}`;
   return can ? html`<form method="post" action="/post/${p.id}/react" class="reactions">${body}</form>` : html`<div class="reactions">${body}</div>`;
 }
@@ -300,7 +314,7 @@ function showPosts(c: Ctx, t: Row, where: string, limit: number, offset: number,
   const posts = db.all(
     `SELECT p.*, u.username, u.avatar_at, u.title, u.post_count, u.created_at joined_at, g.is_staff, g.name group_name
      FROM posts p JOIN users u ON u.id = p.user_id JOIN groups g ON g.id = u.group_id
-     WHERE p.topic_id = ?${shown(c, t)}${where} ORDER BY p.id LIMIT ? OFFSET ?`, t.id, limit, offset);
+     WHERE p.id IN (SELECT p.id FROM posts p WHERE p.topic_id = ?${shown(c, t)}${where} ORDER BY p.id LIMIT ? OFFSET ?) ORDER BY p.id`, t.id, limit, offset);
   const from = posts[0]?.id ?? 0, to = posts.at(-1)?.id ?? 0;
   const blocked = c.user ? F.blockedBy(c.user.id) : new Set<number>();
   const reactions = new Map<number, Row[]>();
@@ -586,17 +600,26 @@ post("/post/:id/report", async (c) => {
 
 /* ---------- Search ---------- */
 
+const finding = (c: Ctx): F.Find => ({ q: c.q("q").slice(0, 200), forum: Number(c.q("forum")) || 0, author: c.q("author").slice(0, 60), label: Number(c.q("label")) || 0, from: c.q("from"), to: c.q("to"), state: c.q("state"), within: c.q("within"), sort: c.q("sort") });
 get("/search", (c) => {
-  const q = c.q("q").slice(0, 200);
-  const forum = Number(c.q("forum")) || 0;
-  const { total, hits } = F.search(c.access, q, forum, 20, (c.page - 1) * 20);
+  const f = finding(c), asked = !!(f.q || f.author);
+  const { total, more, hits } = F.search(c.access, f, 20, (c.page - 1) * 20);
   const mark = (s: string) => raw(esc(s).replaceAll("\u0001", "<mark>").replaceAll("\u0002", "</mark>"));
-  const options: [number, string][] = [[0, tr("All forums")], ...c.access.forums().map((id): [number, string] => [id, c.access.nodes.get(id)!.title])];
+  const labels = F.labels(), some = (x: number | string | undefined) => !!x;
+  const nothing = f.author && !F.lookupUser(f.author.trim()) ? tr`There is no member “${f.author}”.` : some(f.label || f.from || f.to || f.state || f.within || f.forum || f.author) ? tr("Nothing found. Try fewer words or filters.") : tr`Nothing found for “${f.q}”. Try fewer or shorter words.`;
   return c.html(layout(c, { title: tr("Search"), body: html`<h1>Search</h1>
-    <form action="/search" class="panel form inline">${field({ label: tr("Search terms"), name: "q", type: "search", value: q })}${select(tr("Forum"), "forum", options, forum)}<button class="btn">Search</button></form>
-    ${q && html`<p>${total ? plural(total, "result", "results") : tr`Nothing found for “${q}”. Try fewer or shorter words.`}</p>`}
+    <form action="/search" class="panel form"><div class="inline">${field({ label: tr("Search terms"), name: "q", type: "search", value: f.q, hint: tr("Use “quotes” for exact phrases, and a minus to leave out a -word.") })}${select(tr("Sort by"), "sort", [["best", tr("Best match")], ["new", tr("Newest")], ["old", tr("Oldest")], ["replies", tr("Most replies")]], f.sort || "best")}<button class="btn">Search</button></div>
+      <details class="filters"${some(f.forum || f.author || f.label || f.from || f.to || f.state || f.within) && raw(" open")}><summary>Filters</summary><div class="grid">
+        ${select(tr("Forum"), "forum", [[0, tr("All forums")], ...c.access.forums().map((id): [number, string] => [id, c.access.nodes.get(id)!.title])], f.forum)}
+        ${field({ label: tr("Written by"), name: "author", value: f.author, attrs: 'maxlength="60" autocomplete="off"' })}
+        ${labels.length > 0 && select(tr("Label"), "label", [[0, tr("Any")], ...labels.map((l): [number, string] => [l.id, l.name])], f.label)}
+        ${select(tr("Solution"), "state", [["", tr("Any")], ["solved", tr("Solved")], ["unsolved", tr("Not solved")]], f.state)}
+        ${select(tr("Look in"), "within", [["", tr("All posts")], ["topics", tr("First posts only")], ["titles", tr("Titles only")]], f.within)}
+        ${field({ label: tr("From day"), name: "from", type: "date", value: f.from })}${field({ label: tr("To day"), name: "to", type: "date", value: f.to })}
+      </div></details></form>
+    ${asked && html`<p role="status">${more ? tr`More than ${fmt(total)} results. Add words or filters to narrow them down.` : total ? plural(total, "result", "results") : nothing}</p>`}
     ${hits.length > 0 && html`<h2 class="sr">Results</h2><ul class="hits panel">${hits.map((h) => html`<li><h3><a href="/post/${h.id}">${h.title}</a></h3><p>${mark(h.snippet)}</p>
-      <p class="hint">${h.username} in ${c.access.nodes.get(h.forum_id)!.title}, ${when(h.created_at)}</p></li>`)}</ul>`}${pager(c, c.page, Math.ceil(total / 20))}` }));
+      <p class="hint">${h.solution_id && html`<span class="tag good">Solved</span> `}${h.username} in ${c.access.nodes.get(h.forum_id)!.title}, ${when(h.created_at)}, ${plural(h.reply_count, "reply", "replies")}</p></li>`)}</ul>`}${pager(c, c.page, Math.ceil(total / 20))}` }));
 });
 
 /* ---------- Endpoints for app.js ---------- */

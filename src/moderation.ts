@@ -184,7 +184,8 @@ export function answer(d: Row, byId: number, withdraw: boolean, text: string) {
 /* ---------- What is waiting ---------- */
 
 const reportWhere = (a: Access) => `r.handled_at IS NULL AND t.forum_id IN ${idList(a.forums("moderate"))}`;
-const waitingWhere = (a: Access) => `t.forum_id IN ${idList(a.forums("moderate"))} AND ((p.pending = 1 AND t.deleted_at IS NULL) OR (t.pending = 1 AND p.id = t.first_post_id))`;
+const waitingWhere = (a: Access) => `t.forum_id IN ${idList(a.forums("moderate"))} AND p.id IN (SELECT id FROM posts WHERE pending = 1 UNION SELECT first_post_id FROM topics WHERE pending = 1)
+  AND ((p.pending = 1 AND t.deleted_at IS NULL) OR (t.pending = 1 AND p.id = t.first_post_id))`;
 export const mayHandleReport = (a: Access, id: number) => !!db.get(`SELECT 1 FROM reports r JOIN posts p ON p.id = r.post_id JOIN topics t ON t.id = p.topic_id WHERE r.id = ? AND ${reportWhere(a)}`, id);
 export const mayHandlePost = (a: Access, id: number) => !!db.get(`SELECT 1 FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.id = ? AND ${waitingWhere(a)}`, id);
 export const openReports = (a: Access) => db.all(
