@@ -43,7 +43,7 @@ export function exportUser(u: Row) {
     sites_with_access: dated(db.all("SELECT c.name, g.scope, g.created_at FROM client_grants g JOIN clients c ON c.id = g.client_id WHERE g.user_id = ?", u.id)),
     devices: db.all("SELECT device, created_at, used_at FROM sessions WHERE user_id = ?", u.id).map((s) => ({ device: s.device, logged_in_at: iso(s.created_at), last_used_at: iso(s.used_at) })),
     blocked_members: db.all("SELECT u.id, u.username name FROM blocks b JOIN users u ON u.id = b.blocked_id WHERE b.user_id = ?", u.id),
-    decisions: dated(db.all("SELECT kind, reason, post_id, points, ends_at, created_at, objection, answer, withdrawn_at FROM decisions WHERE user_id = ?", u.id)).map((d: Row) => ({ ...d, ends_at: iso(d.ends_at), withdrawn_at: iso(d.withdrawn_at) })),
+    decisions: dated(db.all("SELECT kind, reason, post_id, topic_id, points, ends_at, created_at, objection, answer, withdrawn_at FROM decisions WHERE user_id = ?", u.id)).map((d: Row) => ({ ...d, ends_at: iso(d.ends_at), withdrawn_at: iso(d.withdrawn_at) })),
     team_notes: dated(db.all("SELECT text, created_at FROM member_notes WHERE user_id = ?", u.id)),
     reports: dated(db.all("SELECT post_id, reason, created_at FROM reports WHERE user_id = ?", u.id)),
     contact: dated(db.all("SELECT kind, name, email, category, target, text, created_at, outcome, answer FROM cases WHERE user_id = ?", u.id)),
@@ -62,7 +62,7 @@ export async function deleteUser(u: Row, withPosts: boolean) {
     db.run(
       `UPDATE users SET username = ?, username_key = ?, email = ?, pass_hash = ?, group_id = 2, title = '', location = '', bio = '', skin = '',
          avatar_at = NULL, cover_at = NULL, invited_by = NULL, mail_weekly = 0, email_verified_at = NULL, mail_token = NULL, totp_secret = NULL, totp_at = NULL, ban_id = NULL, ban_reason = '', trust_fixed = NULL, held = 0, last_seen_at = 0, deleted_at = ? WHERE id = ?`, name, name.toLowerCase(), `deleted-${u.id}`, hash, Date.now(), u.id);
-    for (const table of ["avatars", "sessions", "password_resets", "follows", "topic_reads", "notifications", "email_tokens", "mail_queue", "recovery_codes", "login_challenges", "known_devices", "blocks", "decisions", "drafts", "scheduled", "member_notes", "announcements_seen", "user_groups", "group_requests", "covers", "profile_values", "user_badges", "watches", "bookmarks", "alerts", "push_devices", "invites", "api_keys", "passkeys", "identities", "client_codes", "client_tokens", "client_grants"]) db.run(`DELETE FROM ${table} WHERE user_id = ?`, u.id);
+    for (const table of ["avatars", "sessions", "password_resets", "follows", "topic_reads", "notifications", "email_tokens", "mail_queue", "recovery_codes", "login_challenges", "known_devices", "blocks", "decisions", "drafts", "scheduled", "member_notes", "announcements_seen", "user_groups", "group_requests", "covers", "profile_values", "user_badges", "watches", "bookmarks", "alerts", "push_devices", "invites", "api_keys", "passkeys", "identities", "client_codes", "client_tokens", "client_grants", "topic_stops"]) db.run(`DELETE FROM ${table} WHERE user_id = ?`, u.id);
     forgetVotes(u.id);
     // Open reports of illegal content still have to be looked at, but no longer say who sent them.
     db.run("DELETE FROM cases WHERE user_id = ? AND kind = 'contact'", u.id);

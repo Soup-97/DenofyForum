@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { Browser, listen } from "./browser.ts";
 
-process.env.FORUM_DB = ":memory:"; process.env.SMTP_HOST = "127.0.0.1"; process.env.SMTP_PORT = "1"; process.env.MAIL_FROM = "forum@x.example";
+process.env.FORUM_DB = ":memory:"; process.env.MAIL_DIR = "unused"; // emails stay in the queue
 const { server } = await import("../src/app.ts");
 const { db } = await import("../src/db.ts");
 const F = await import("../src/forum.ts");
@@ -14,7 +14,7 @@ const { Access } = await import("../src/access.ts");
 const { signups } = await import("../src/auth.ts");
 const { saveSettings } = await import("../src/settings.ts");
 const { exportUser } = await import("../src/privacy.ts");
-const { queueWeekly } = await import("../src/mails.ts");
+const { queueDigests, queueWeekly } = await import("../src/mails.ts");
 const { remindDue } = await import("../src/community.ts");
 const { calls } = await import("../src/routes/api.ts");
 
@@ -147,6 +147,8 @@ test("Notifications, reminders, emails, the weekly letter, hooks, feeds and expo
   assert.deepEqual([F.notices(access("Ben")).length, F.unreadNotices(access("Ben")) - 1, F.notices(access("Elsewhere")).length], [0, 0, 0]); // 1: the report
   assert.equal(F.unreadNoticesToMail(access("Ben"), 0, Date.now()).length, 0);
   remindDue(); queueWeekly(Date.now() + 8 * 86400_000);
+  queueDigests(Date.now() + 3600_000);
+  assert.ok(db.value("SELECT COUNT(*) FROM mail_queue WHERE recipient = 'Anna@x.example' COLLATE NOCASE") > 0, "emails were written at all");
   for (const m of db.all("SELECT * FROM mail_queue WHERE recipient IN ('Ben@x.example', 'Elsewhere@x.example', 'ben@x.example', 'elsewhere@x.example')")) assert.doesNotMatch(m.subject + m.body, SECRET);
   for (const x of db.all("SELECT * FROM alerts WHERE user_id IN (?, ?)", uid("Ben"), uid("Elsewhere"))) assert.doesNotMatch(JSON.stringify(x), SECRET);
   assert.doesNotMatch(JSON.stringify(db.all("SELECT body FROM deliveries")), SECRET); assert.match(JSON.stringify(db.all("SELECT body FROM deliveries")), /An open topic/);

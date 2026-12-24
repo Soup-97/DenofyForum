@@ -9,6 +9,7 @@ import { refusal } from "./hooks.ts";
 import { answersProblem, type Question } from "./questions.ts";
 import { checkText, REFUSED } from "./rules.ts";
 import { settings } from "./settings.ts";
+import { stopped, stopText } from "./stops.ts";
 import { REGULAR, trustOf } from "./trust.ts";
 import { Limiter, MIN, plural } from "./util.ts";
 
@@ -20,7 +21,9 @@ export function throttle(a: Access) {
   postLimit.hit(key);
 }
 
-export const mayReply = (a: Access, t: Row) => a.can("reply", t.forum_id) && !t.deleted_at && ((!t.locked && !t.comments_off) || a.can("moderate", t.forum_id));
+export const mayReply = (a: Access, t: Row) => a.can("reply", t.forum_id) && !t.deleted_at && ((!t.locked && !t.comments_off) || a.can("moderate", t.forum_id)) && !stopped(a, t);
+/** Why somebody who could reply elsewhere in the forum can't do it here, for error messages. */
+export const whyNoReply = (a: Access, t: Row): string | undefined => { const s = stopped(a, t); return s ? `${stopText(s)} ${tr`Reason: ${s.reason}`}` : t.locked ? "This topic is locked." : t.comments_off ? "Comments are closed." : undefined; };
 /** Authors decide about comments below their own blog entries. A lock by moderators stays above that. */
 export const maySilence = (a: Access, t: Row) => !!a.user && a.user.id === t.user_id && a.allows("write") && !t.deleted_at && !t.locked && a.nodes.get(t.forum_id)?.kind === "blogs" && a.can("reply", t.forum_id);
 /** Topics in an area for articles, blogs or data have no solution, and their authors can always improve them. */
@@ -30,7 +33,7 @@ export const mayChange = (a: Access, p: Row, t: Row) => !!a.user && !p.deleted_a
   (a.can("moderate", t.forum_id) || (p.user_id === a.user.id && !t.locked && !t.deleted_at && (inTime(p) || (p.id === t.first_post_id && inArea(a, t))) && a.can("reply", t.forum_id)));
 /** Wiki posts can be improved by regular members, but only the text. */
 export const mayEdit = (a: Access, p: Row, t: Row) => mayChange(a, p, t) ||
-  (!!a.user && !!p.wiki && !p.deleted_at && !t.deleted_at && !t.locked && a.can("reply", t.forum_id) && trustOf(a.user) >= REGULAR);
+  (!!a.user && !!p.wiki && !p.deleted_at && !t.deleted_at && !t.locked && a.can("reply", t.forum_id) && trustOf(a.user) >= REGULAR && !stopped(a, t));
 export const mayDelete = (a: Access, p: Row, t: Row) => p.id !== t.first_post_id && mayChange(a, p, t);
 export const maySolve = (a: Access, t: Row) => !!a.user && a.allows("write") && !t.deleted_at && !inArea(a, t) && (a.user.id === t.user_id || a.can("moderate", t.forum_id));
 

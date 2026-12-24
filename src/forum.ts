@@ -10,6 +10,7 @@ import { cardOf, ownTitle, queueLinks } from "./links.ts";
 import { renderMarkdown, withoutSpoilers } from "./markdown.ts";
 import { notMuted, watchers, watching } from "./community.ts";
 import { tellTopic, tellUser } from "./live.ts";
+import { copyStops } from "./stops.ts";
 import { checkText } from "./rules.ts";
 import { FORUMS_ONLY, saveExtras, storedText, type Values } from "./areas.ts";
 import { settings } from "./settings.ts";
@@ -293,6 +294,7 @@ export function movePosts(from: Row, ids: number[], to: Row | { title: string; f
       target = db.run("INSERT INTO topics (forum_id, user_id, title, created_at, last_post_at, last_user_id) VALUES (?, ?, ?, ?, ?, ?)", forumId, isPrivate(from.forum_id) && isPrivate(forumId) ? from.user_id : p.user_id, to.title, p.created_at, p.created_at, p.user_id).id;
       // Whoever followed or read the old topic does the same with the new one.
       db.run("INSERT INTO follows (user_id, topic_id) SELECT user_id, ? FROM follows WHERE topic_id = ?", target, from.id);
+      copyStops(from.id, target);
       db.run("INSERT INTO topic_reads (user_id, topic_id, last_post_id) SELECT user_id, ?, last_post_id FROM topic_reads WHERE topic_id = ?", target, from.id);
     } else { target = to.id; forumId = to.forum_id; }
     const list = idList(chosen.map((p) => p.id));
@@ -310,6 +312,7 @@ export function mergeTopics(from: Row, to: Row) {
     db.run("UPDATE posts SET topic_id = ? WHERE topic_id = ?", to.id, from.id);
     db.run("UPDATE posts_fts SET title = '' WHERE rowid = ?", from.first_post_id);
     db.run("INSERT OR IGNORE INTO follows (user_id, topic_id) SELECT user_id, ? FROM follows WHERE topic_id = ?", to.id, from.id);
+    copyStops(from.id, to.id);
     // Who had read further in one than in the other should rather see a post twice than miss one.
     db.run("UPDATE topic_reads SET last_post_id = MIN(last_post_id, (SELECT r.last_post_id FROM topic_reads r WHERE r.topic_id = ?1 AND r.user_id = topic_reads.user_id)) WHERE topic_id = ?2 AND user_id IN (SELECT user_id FROM topic_reads WHERE topic_id = ?1)", from.id, to.id);
     for (const t of ["follows", "topic_reads"]) db.run(`DELETE FROM ${t} WHERE topic_id = ?`, from.id);

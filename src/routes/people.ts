@@ -64,7 +64,7 @@ get("/member/:id", (c) => {
       <p>${p.body.slice(0, 200)}${p.body.length > 200 ? "…" : ""}</p><p class="hint">${when(p.created_at)}</p></li>`)}</ul>` : html`<p class="empty panel">No posts yet.</p>`}</section>
     ${mayBan && html`<section><h2>Moderation</h2>
       <p>${plural(M.activePoints(u.id), "warning point", "warning points")}. <a href="/member/${u.id}/warn">Warn ${u.username}</a></p>
-      ${history.length > 0 && html`<div class="panel scroll"><table><tbody>${history.map((d) => html`<tr><td>${when(d.created_at)}</td><td>${({ warning: tr`Warning, ${plural(d.points, "point", "points")}`, ban: tr("Ban"), post: tr("Post removed"), topic: tr("Topic removed") } as Record<string, string>)[d.kind]}${d.withdrawn_at && html` <span class="tag">Withdrawn</span>`}</td><td>${d.reason}</td></tr>`)}</tbody></table></div>`}
+      ${history.length > 0 && html`<div class="panel scroll"><table><tbody>${history.map((d) => html`<tr><td>${when(d.created_at)}</td><td>${({ warning: tr`Warning, ${plural(d.points, "point", "points")}`, ban: tr("Ban"), post: tr("Post removed"), topic: tr("Topic removed"), reply: tr("Replies stopped in a topic") } as Record<string, string>)[d.kind]}${d.withdrawn_at && html` <span class="tag">Withdrawn</span>`}</td><td>${d.reason}</td></tr>`)}</tbody></table></div>`}
       ${banned ? html`<form method="post" action="/member/${u.id}/unban" class="panel form">
         <p>Banned ${u.banned_until ? tr`until ${shortDate(u.banned_until)}` : tr("permanently")}.${u.ban_reason && tr` Reason: ${u.ban_reason}`}</p><button class="btn">Lift ban</button></form>`
       : html`<form method="post" action="/member/${u.id}/ban" class="panel form inline" data-confirm="Ban ${u.username}?">
@@ -235,7 +235,7 @@ get("/mod", (c) => {
   const log = db.all(`SELECT l.*, u.username FROM mod_log l JOIN users u ON u.id = l.user_id WHERE l.forum_id IN ${mine} ${c.access.isStaff ? "OR l.forum_id IS NULL" : ""} ORDER BY l.id DESC LIMIT 50`);
   return c.html(layout(c, { title: tr("Moderation"), body: html`<h1>Moderation</h1>
     ${caseList(c)}
-    ${objections.length > 0 && html`<h2>Objections</h2>${objections.map((d) => html`<article class="panel form report"><h3>${userLink(d.user_id, d.username)}: ${({ warning: tr("Warning"), ban: tr("Ban"), post: tr("Post removed"), topic: tr("Topic removed") } as Record<string, string>)[d.kind]}</h3>
+    ${objections.length > 0 && html`<h2>Objections</h2>${objections.map((d) => html`<article class="panel form report"><h3>${userLink(d.user_id, d.username)}: ${({ warning: tr("Warning"), ban: tr("Ban"), post: tr("Post removed"), topic: tr("Topic removed"), reply: tr("Replies stopped in a topic") } as Record<string, string>)[d.kind]}</h3>
       <p class="hint">Decided by ${d.by_name}, ${when(d.created_at)}. Reason: ${d.reason}</p>${d.body && html`<blockquote>${d.body.slice(0, 400)}</blockquote>`}<p class="pre">${d.objection}</p>${teamBox(c, `objection:${d.id}`)}
       <form method="post" action="/mod/objection/${d.id}"><div class="field"><label for="a-${d.id}">Answer to the member</label><textarea id="a-${d.id}" name="answer" rows="3" maxlength="3000" required></textarea></div>
         <div class="row"><button class="btn" name="action" value="withdraw">Withdraw the decision</button><button class="btn quiet" name="action" value="keep">Keep the decision</button></div></form></article>`)}`}

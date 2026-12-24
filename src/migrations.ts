@@ -674,7 +674,31 @@ export const migrations: string[] = [
   CREATE INDEX post_votes_user ON post_votes(user_id);
   -- Prepared texts for warnings
   ALTER TABLE warning_types ADD COLUMN text TEXT NOT NULL DEFAULT '';
-  -- Members who can't reply in one topic. The reason is in the decision
+  -- Decisions can now be about replies in one topic, too. The old table only allowed four kinds
+  CREATE TABLE decisions_new (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    token TEXT NOT NULL UNIQUE,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    by_id INTEGER NOT NULL REFERENCES users(id),
+    kind TEXT NOT NULL, -- warning, ban, post, topic, reply
+    reason TEXT NOT NULL,
+    post_id INTEGER REFERENCES posts(id),
+    topic_id INTEGER REFERENCES topics(id),
+    points INTEGER NOT NULL DEFAULT 0,
+    ends_at INTEGER,
+    parent_id INTEGER REFERENCES decisions_new(id) ON DELETE SET NULL,
+    reported INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    read_at INTEGER,
+    objection TEXT NOT NULL DEFAULT '', objected_at INTEGER,
+    answer TEXT NOT NULL DEFAULT '', answered_at INTEGER,
+    withdrawn_at INTEGER
+  );
+  INSERT INTO decisions_new SELECT * FROM decisions ORDER BY id;
+  DROP TABLE decisions;
+  ALTER TABLE decisions_new RENAME TO decisions;
+  CREATE INDEX decisions_user ON decisions(user_id, id);
+  -- Members who can't reply in one topic
   CREATE TABLE topic_stops (
     topic_id INTEGER NOT NULL REFERENCES topics(id) ON DELETE CASCADE,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

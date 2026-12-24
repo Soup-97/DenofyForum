@@ -197,7 +197,7 @@ call({ method: "GET", path: "/topics/:id/posts", about: "The posts of a topic, o
 call({ method: "POST", path: "/topics/:id/posts", scope: "write", about: "Reply to a topic", body: { text: ["string", "Markdown", true] }, gives: "The new post",
   fn: (c, f) => {
     const u = c.needConfirmed(), t = topicOr404(c, c.id), body = f.text("text");
-    if (!P.mayReply(c.access, t)) throw forbidden(t.locked || t.comments_off ? "This topic is locked." : undefined);
+    if (!P.mayReply(c.access, t)) throw forbidden(P.whyNoReply(c.access, t));
     const error = P.replyProblem(c.access, t, body);
     if (error) throw new HttpError(422, error);
     P.throttle(c.access);

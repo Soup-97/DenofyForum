@@ -374,6 +374,20 @@ if (pick) {
   pick.addEventListener("change", limit); limit();
 }
 
+/* Warning: a template fills in the form, but never replaces what somebody wrote */
+const templates = document.querySelector("[data-templates]");
+if (templates) {
+  const form = templates.form, set = () => templates.selectedOptions[0]?.dataset ?? {};
+  let before = set().text ?? "";
+  form.querySelector("[name=fill]").hidden = true;
+  templates.addEventListener("change", () => {
+    const { text, points, days } = set(), { reason } = form.elements;
+    if (!reason.value.trim() || reason.value === before) reason.value = text;
+    form.elements.points.value = points; form.elements.days.value = days; form.elements.filled.value = templates.value;
+    before = text;
+  });
+}
+
 /* Links to copy: select everything at once */
 document.addEventListener("focusin", (e) => { if (e.target.matches("input[readonly]")) e.target.select(); });
 

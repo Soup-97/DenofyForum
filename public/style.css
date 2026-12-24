@@ -331,3 +331,4 @@ p > a:only-child { display: inline-block; padding-block: 2px; }
 .up { display: inline-flex; align-items: center; gap: 5px; } .up .icon { width: 17px; height: 17px; } .up.mine .icon { fill: currentColor; } .content > footer > form:has(.up), .content > footer > .up { margin: 0; }
 .answers { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 18px; margin: 22px 0 12px; } .answers h2, .answers .tabs { margin: 0; }
 .ask { margin: 0 0 16px; padding: 0; border: 0; } .ask legend { padding: 0; margin-bottom: 4px; font-weight: 550; }
+.stop h2 { display: flex; align-items: center; gap: 8px; margin-top: 0; font-size: 1.05rem; } .stop > p { margin: 0 0 8px; }
