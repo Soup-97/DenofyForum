@@ -10,7 +10,7 @@ import { settings } from "../settings.ts";
 import { AREAS, areasFor, isArea, menu } from "../admin-menu.ts";
 import { openCases } from "../moderation.ts";
 import { logged } from "./people.ts";
-import { avatar, icon, userLink, when } from "../views/layout.ts";
+import { avatar, field, icon, pager, userLink, when } from "../views/layout.ts";
 
 const cache = new Map<string, { at: number; stats: S.Stats }>();
 const stats = (range: string): S.Stats => {
@@ -85,4 +85,26 @@ get("/admin", (c: Ctx) => {
     <ul class="areas">${menu().map((g) => { const pages = g.pages.filter((p) => p.href !== "/admin" && c.access.mayAdmin(areasFor(g, p))); return pages.length > 0 && html`<li class="panel"><span class="kpi-sign">${icon(g.icon)}</span><div><h3>${tr(g.label)}</h3>
       ${isArea(g.area) && html`<p class="hint">${tr(AREAS[g.area][1])}</p>`}<p class="kids">${pages.map((p) => html`<a href="${p.href}">${tr(p.label)}</a>`)}</p></div></li>`; })}</ul>
     <p class="hint">Denofy ${VERSION}</p>`));
+});
+
+/** What the team did, which emails wait, and what went wrong. */
+get("/admin/log", (c: Ctx) => {
+  c.needAdmin();
+  const part = ["mail", "errors"].includes(c.q("part")) ? c.q("part") : "", q = c.q("q").slice(0, 60), like = `%${q.replace(/[\\%_]/g, "\\$&")}%`;
+  const tabs = html`<nav class="tabs" aria-label="Logs">${([["", tr("Actions of the team")], ["mail", tr("Emails that wait")], ["errors", tr("Errors")]] as [string, string][]).map(([k, l]) => html`<a href="/admin/log${k && `?part=${k}`}"${k === part && raw(' aria-current="page"')}>${l}</a>`)}</nav>`;
+  if (part === "mail") {
+    const list = db.all("SELECT recipient, attempts, next_at FROM mail_queue ORDER BY id LIMIT 200");
+    return c.html(adminPage(c, "Logs", html`${tabs}${!mailEnabled && html`<p class="note">No mail server is set up, so nothing is sent.</p>`}${list.length ? html`<div class="panel scroll"><table class="rows"><thead><tr><th>To</th><th class="end">Tries</th><th>Next try</th></tr></thead><tbody>${list.map((m) =>
+      html`<tr><td>${m.recipient}</td><td class="end">${fmt(m.attempts)}</td><td>${when(m.next_at)}</td></tr>`)}</tbody></table></div>` : html`<p class="empty panel">No email waits. Sent ones aren't kept, and subjects aren't shown, because they can name private things.</p>`}`));
+  }
+  if (part === "errors") {
+    const list = db.all("SELECT * FROM errors ORDER BY last_at DESC LIMIT 50");
+    return c.html(adminPage(c, "Logs", html`${tabs}${list.length ? html`<div class="panel scroll"><table class="rows"><thead><tr><th>Where</th><th>What</th><th class="end">How often</th><th>Last time</th></tr></thead><tbody>${list.map((e) =>
+      html`<tr><td>${e.place}</td><td class="long">${String(e.message).slice(0, 300)}</td><td class="end">${fmt(e.count)}</td><td>${when(e.last_at)}</td></tr>`)}</tbody></table></div><p class="hint">The details are under <a href="/admin/system">System</a>.</p>` : html`<p class="empty panel">Nothing went wrong lately.</p>`}`));
+  }
+  const where = "(u.username LIKE ?1 ESCAPE '\\' OR l.action LIKE ?1 ESCAPE '\\' OR l.target LIKE ?1 ESCAPE '\\')", total: number = db.value(`SELECT COUNT(*) FROM mod_log l JOIN users u ON u.id = l.user_id WHERE ${where}`, like);
+  const list = db.all(`SELECT l.*, u.username FROM mod_log l JOIN users u ON u.id = l.user_id WHERE ${where} ORDER BY l.id DESC LIMIT 50 OFFSET ?2`, like, (c.page - 1) * 50);
+  return c.html(adminPage(c, "Logs", html`${tabs}<form class="panel form inline" action="/admin/log">${field({ label: tr("Who, what or whom"), name: "q", type: "search", value: q })}<button class="btn">Search</button></form>
+    ${list.length ? html`<div class="panel scroll"><table class="rows"><thead><tr><th>When</th><th>Who</th><th>What</th><th>Whom or what</th></tr></thead><tbody>${list.map((l) =>
+      html`<tr><td>${when(l.created_at)}</td><td>${userLink(l.user_id, l.username)}</td><td>${logged(l.action)}</td><td>${l.link ? html`<a href="${l.link}">${tr(l.target)}</a>` : l.target}</td></tr>`)}</tbody></table></div>` : html`<p class="empty panel">No entries.</p>`}${pager(c, c.page, Math.ceil(total / 50))}`));
 });
