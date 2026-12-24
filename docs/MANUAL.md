@@ -21,7 +21,10 @@ For everyone who uses, looks after or runs a forum with Denofy. The names in **b
 ### Writing
 
 - **New topic** starts a topic. Some forums ask questions or give hints first, and similar topics appear while you type the title.
-- Texts are written in Markdown: `**bold**`, `*italic*`, `> quote`, `- list`, `` `code` ``. The buttons above the text do it for you, and **Preview** shows the result.
+- While you write, you see the finished text. Use the buttons above it, or type Markdown: `**bold**`, `*italic*`, `> quote`, `- list`, `# heading` and `` `code` `` turn into the finished form at once. Ctrl+Z gives you the signs back.
+- **Markdown** above the text shows it with all signs, for everyone who prefers that. Your browser remembers the choice. **Preview** then shows the result.
+- Click a picture to describe it for people who can't see it. Click a table for more rows and columns, or a link to change its address.
+- Type `@` and the start of a name, or `:` and two letters for an emoji, and choose with the arrow keys and Enter.
 - Mention somebody with `@name`. Select text in a post to quote only that part.
 - Images and files can be dragged, pasted or chosen. Place, time and camera are removed from photos.
 - What you type is kept as a draft, also for your other devices, for 90 days.
