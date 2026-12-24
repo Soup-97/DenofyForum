@@ -5,6 +5,7 @@ import "./routes/moderation.ts";
 import "./routes/security.ts";
 import "./routes/people.ts";
 import "./routes/admin.ts";
+import "./routes/stats.ts";
 import "./routes/public.ts";
 import "./routes/feeds.ts";
 import "./routes/system.ts";

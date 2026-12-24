@@ -13,7 +13,7 @@ import { chosenSymbol, field, layout, pager, problem, select, symbolPicker, user
 import { labels, logAction } from "../forum.ts";
 import { labelTag } from "../views/layout.ts";
 
-const TABS = [["/admin", "General"], ["/admin/home", "Layout"], ["/admin/themes", "Themes"], ["/admin/style", "Style"], ["/admin/forums", "Forums"], ["/admin/members", "Members"], ["/admin/groups", "Groups"], ["/admin/labels", "Labels"], ["/admin/fields", "Profile fields"], ["/admin/badges", "Badges"], ["/admin/warnings", "Warnings"], ["/admin/rules", "Rules"], ["/admin/announcements", "Announcements"], ["/admin/pages", "Pages"], ["/admin/logins", "Logins"], ["/admin/webhooks", "Webhooks"], ["/admin/extensions", "Extensions"], ["/admin/system", "System"]];
+const TABS = [["/admin", "General"], ["/admin/stats", "Statistics"], ["/admin/home", "Layout"], ["/admin/themes", "Themes"], ["/admin/style", "Style"], ["/admin/forums", "Forums"], ["/admin/members", "Members"], ["/admin/groups", "Groups"], ["/admin/labels", "Labels"], ["/admin/fields", "Profile fields"], ["/admin/badges", "Badges"], ["/admin/warnings", "Warnings"], ["/admin/rules", "Rules"], ["/admin/announcements", "Announcements"], ["/admin/pages", "Pages"], ["/admin/logins", "Logins"], ["/admin/webhooks", "Webhooks"], ["/admin/extensions", "Extensions"], ["/admin/system", "System"]];
 export function adminPage(c: Ctx, title: string, body: Raw) {
   return layout(c, { title: tr`Admin: ${tr(title)}`, body: html`<h1>Admin</h1><nav class="tabs" aria-label="Admin sections">${TABS.map(([h, l]) =>
     html`<a href="${h}"${(h === "/admin" ? c.path === h : c.path.startsWith(h)) && raw(' aria-current="page"')}>${tr(l)}</a>`)}</nav>${body}` });

@@ -2,6 +2,7 @@ import { tr } from "./i18n.ts";
 import { db, type Row } from "./db.ts";
 import { ADMIN, MEMBER } from "./access.ts";
 import { sendNewDevice } from "./mails.ts";
+import { count, midnight } from "./stats.ts";
 import { isOld } from "./old-passwords.ts";
 import { DAY, HOUR, Limiter, MIN, hashPassword, newToken, numericDate, sha256, verifyPassword } from "./util.ts";
 
@@ -15,6 +16,7 @@ export function sessionUser(token: string): Row | null {
     "SELECT u.*, s.created_at session_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?", sha256(token), now);
   if (!u || isBanned(u)) return null;
   if (now - u.last_seen_at > MIN) {
+    if (u.last_seen_at < midnight(now)) count("active", now);
     db.run("UPDATE users SET last_seen_at = ? WHERE id = ?", now, u.id);
     db.run("UPDATE sessions SET used_at = ? WHERE token_hash = ?", now, sha256(token));
   }
@@ -105,6 +107,7 @@ export async function createUser(username: string, email: string, password: stri
     const error = invalid(); // check again after awaiting
     if (error) return { error };
     const now = Date.now();
+    count("active", now);
     return db.run(
       `INSERT INTO users (username, username_key, email, pass_hash, group_id, created_at, last_seen_at, read_all_id)
        VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(id), 0) FROM posts))`,

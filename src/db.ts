@@ -52,12 +52,12 @@ export const db = {
   close: () => conn.close(),
 };
 
-function migrate() {
+async function migrate() {
   const current = Number(Object.values(conn.prepare("PRAGMA user_version").get() as Row)[0]);
   if (current > migrations.length) throw new Error("This database was used with a newer version of Denofy. Update Denofy, or restore an older backup.");
   if (current && current < migrations.length && config.backupDir) {
     const file = prepareBackup(`before-update-${current}`);
-    conn.prepare("VACUUM INTO ?").run(file.temp);
+    await backup(conn, file.temp); // not VACUUM INTO, which Deno only allows with all rights
     console.log(`Updating the database. A copy of the old one is in ${file.done()}`);
   }
   for (let v = current; v < migrations.length; v++) {
@@ -67,4 +67,4 @@ function migrate() {
     });
   }
 }
-migrate();
+await migrate();

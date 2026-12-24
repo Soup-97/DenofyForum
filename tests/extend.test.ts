@@ -251,7 +251,9 @@ test("First page: picture, news, own menu entries, colours of groups", async () 
 test("Safe mode starts without extensions, themes and own CSS", () => {
   const code = `const { loadExtensions, listExtensions, setEnabled } = await import(${JSON.stringify(API)}); const { saveSettings } = await import(${JSON.stringify(new URL("../src/settings.ts", import.meta.url).href)}); const { styleSheet } = await import(${JSON.stringify(new URL("../src/style.ts", import.meta.url).href)});
     saveSettings({ extensions: '["full"]', css: "x{}", theme: "night" }); await loadExtensions(); console.log(JSON.stringify([listExtensions().some((x) => x.running), styleSheet(), (await setEnabled("full", true)).slice(0, 13), await setEnabled("full", false), listExtensions().some((x) => x.enabled)]));`;
-  const out = execFileSync(process.execPath, ["--disable-warning=ExperimentalWarning", "--input-type=module", "-e", code], { env: { ...process.env, SAFE_MODE: "1", FORUM_DB: ":memory:" }, encoding: "utf8" });
+  const file = join(mkdtempSync(join(tmpdir(), "denofy-safe-")), "safe.mjs");
+  writeFileSync(file, code);
+  const out = execFileSync(process.execPath, ["--disable-warning=ExperimentalWarning", file], { env: { ...process.env, SAFE_MODE: "1", FORUM_DB: ":memory:" }, encoding: "utf8" });
   assert.equal(out.trim().split("\n").at(-1), '[false,"","The forum run","",false]');
   assert.ok(F);
 });
@@ -259,7 +261,7 @@ test("Safe mode starts without extensions, themes and own CSS", () => {
 test("Published steps of the database never change", async () => {
   // Forums that already took these steps would miss whatever is added to them. Add a new step instead, and raise the number here with the next release.
   const { migrations } = await import("../src/migrations.ts");
-  assert.equal(createHash("sha256").update(migrations.slice(0, 11).join("\n--\n")).digest("hex").slice(0, 16), "8faa6af3c2df5ea8");
+  assert.equal(createHash("sha256").update(migrations.slice(0, 12).join("\n--\n")).digest("hex").slice(0, 16), "f07b554d517924ad");
 });
 
 test("A chosen theme is part of the personal data, and goes with the account", async () => {

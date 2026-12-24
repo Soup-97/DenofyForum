@@ -33,6 +33,13 @@ jobs:
       # Outside the project, which has no dependencies and should stay that way.
       - run: npm install --prefix "$RUNNER_TEMP/ts" typescript@6.0.3 @types/node@22
       - run: node "$RUNNER_TEMP/ts/node_modules/typescript/lib/tsc.js" -p . --typeRoots "$RUNNER_TEMP/ts/node_modules/@types" --types node
+  deno:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm install --prefix "$RUNNER_TEMP/deno" deno@2.9.10
+      - run: '"$RUNNER_TEMP/deno/node_modules/.bin/deno" task test'
   docker:
     runs-on: ubuntu-latest
     timeout-minutes: 10

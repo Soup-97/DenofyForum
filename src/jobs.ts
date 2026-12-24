@@ -9,12 +9,14 @@ import { pushDue } from "./push.ts";
 import { queueWeekly } from "./mails.ts";
 import { runJobs } from "./hooks.ts";
 import * as webhooks from "./webhooks.ts";
+import * as stats from "./stats.ts";
 import * as team from "./team.ts";
 import * as links from "./links.ts";
 import { expireErrors, logError } from "./errors.ts";
 import { MIN } from "./util.ts";
 
 export function startJobs() {
+  let counted = 0;
   const round = async () => {
     try { cleanUp(); expireErrors(); drafts.cleanUp(); files.cleanUp(); links.cleanUp(); team.cleanUp(); webhooks.cleanUp(); community.cleanUp(); } catch (e) { logError("Cleaning up", e); }
     try { community.promote(); community.awardBadges(); } catch (e) { logError("Groups and badges", e); }
@@ -22,6 +24,7 @@ export function startJobs() {
     try { await dailyBackup(); } catch (e) { logError("Daily backup", e); }
   };
   const soon = async () => {
+    try { if (Date.now() - counted > MIN) { counted = Date.now(); stats.flush(); } } catch (e) { logError("Statistics", e); }
     try { drafts.publishDue(); } catch (e) { logError("Scheduled topics", e); }
     try { community.remindDue(); } catch (e) { logError("Reminders", e); }
     try { await pushDue(); } catch (e) { logError("Push messages", e); }

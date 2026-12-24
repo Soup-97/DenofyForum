@@ -74,10 +74,11 @@ const pages: [string, string][] = [
   ["Search, rare word", `/search?q=${word(30_000)}`], ["Search, common word", `/search?q=${word(0)}`], ["Search, two common words", `/search?q=${word(0)}+${word(1)}`], ["Search, common word, newest", `/search?q=${word(0)}&sort=new`],
   ["Search, all filters", `/search?q=${word(0)}&author=${author}&label=1&state=solved&from=2020-01-01`], ["Search, author only", `/search?author=${author}`],
 ];
+const forAdmins: [string, string][] = [["Statistics, 30 days", "/admin/stats"], ["Statistics, 12 months", "/admin/stats?range=365"]];
 const cookies = [["guest", ""], ["member", `sid=${startSession(2)}`], ["administrator", `sid=${startSession(1)}`]];
 console.log(`\n${db.value("SELECT COUNT(*) FROM posts").toLocaleString("en")} posts, ${db.value("SELECT COUNT(*) FROM topics").toLocaleString("en")} topics, ${db.value("SELECT COUNT(*) FROM users").toLocaleString("en")} members, database ${(statSync(process.env.FORUM_DB).size / 1e9).toFixed(1)} GB, longest topic ${long.reply_count.toLocaleString("en")} replies`);
 console.log(`Node ${process.version}, ${cpus()[0].model}\n\n| Page | Who | First | Median | Slowest of the rest |\n| --- | --- | ---: | ---: | ---: |`);
-for (const [who, cookie] of cookies) for (const [name, path] of pages) {
+for (const [who, cookie] of cookies) for (const [name, path] of who === "administrator" ? [...pages, ...forAdmins] : pages) {
   const times: number[] = []; let status = 0;
   for (let i = 0; i < 7; i++) { const s = performance.now(), r = await fetch(base + path, { headers: cookie ? { cookie } : {} }); await r.text(); times.push(performance.now() - s); status = r.status; if (times.reduce((a, b) => a + b) > 1500) break; }
   const rest = times.slice(1).sort((a, b) => a - b), ms = (n: number | undefined) => n === undefined ? "" : `${n < 10 ? n.toFixed(1) : Math.round(n)} ms`;

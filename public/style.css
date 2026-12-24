@@ -294,3 +294,10 @@ p > a:only-child { display: inline-block; padding-block: 2px; }
 @media (max-width: 480px) { .foot nav { grid-template-columns: repeat(2, minmax(0, 1fr)); } .base .speak { margin: 0; } }
 .last a { min-height: 24px; } .news h2 a { display: inline-block; min-height: 26px; } .base a { display: inline-block; min-height: 24px; line-height: 24px; }
 @media (min-width: 961px) { .top .brand { flex-shrink: 0; max-width: 256px; } }
+
+/* Statistics */
+.figures, .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); gap: 14px; margin: 0; } .charts { grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); }
+.figures > div { padding: 16px 18px; } .figures dt { color: var(--soft); font-size: .9rem; } .figures dd { margin: 4px 0 0; font-size: 1.7rem; font-weight: 620; letter-spacing: -.03em; line-height: 1.25; } .figures dd.hint { font-size: .85rem; font-weight: 400; letter-spacing: 0; }
+.chart { margin: 0; padding: 16px 18px 12px; } .chart h3 { color: var(--soft); font-size: .9rem; font-weight: 500; } .chart figcaption p { margin: 2px 0 12px; min-height: 2.2rem; } .chart b { font-size: 1.5rem; font-weight: 620; letter-spacing: -.03em; } .chart [data-readout] { margin-left: 6px; color: var(--soft); font-size: .85rem; }
+.chart svg { display: block; width: 100%; height: 110px; border-bottom: 1px solid var(--line); fill: var(--accent); } .chart .hit { fill: transparent; } .chart g:hover .hit { fill: color-mix(in srgb, var(--ink) 7%, transparent); } .axis { display: flex; justify-content: space-between; margin: 6px 0 0; color: var(--soft); font-size: .78rem; }
+.numbers { margin-top: 16px; } .numbers summary { width: max-content; max-width: 100%; padding: 4px 0; cursor: pointer; font-weight: 550; } .numbers .panel { margin-top: 10px; }

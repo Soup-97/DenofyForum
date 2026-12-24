@@ -7,6 +7,7 @@ import { watchLoad } from "./guard.ts";
 import { logError } from "./errors.ts";
 import { queueDigests } from "./mails.ts";
 import { closeAll } from "./live.ts";
+import { flush } from "./stats.ts";
 import { needsSetup } from "./auth.ts";
 
 server.listen(config.port, config.host, () => {
@@ -22,7 +23,7 @@ process.on("uncaughtException", (e) => { logError("Crash", e); process.exit(1); 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, () => {
     closeAll();
-    server.close(() => { db.close(); process.exit(0); });
+    server.close(() => { flush(); db.close(); process.exit(0); });
     server.closeIdleConnections();
     setTimeout(() => process.exit(0), 3000).unref();
   });

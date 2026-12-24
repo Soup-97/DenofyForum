@@ -1,6 +1,9 @@
 {
   "tasks": {
-    "start": "deno run --allow-net --allow-read --allow-write --allow-env src/main.ts",
-    "seed": "deno run --allow-read --allow-write --allow-env src/seed.ts"
+    "start": "deno run --allow-net --allow-read --allow-write --allow-env --allow-sys=hostname src/main.ts",
+    "denofy": "deno run --allow-net --allow-read --allow-write --allow-env --allow-sys=hostname src/cli.ts",
+    "seed": "deno run --allow-read --allow-write --allow-env --allow-sys=hostname src/seed.ts",
+    "backup": "deno run --allow-read --allow-write --allow-env --allow-sys=hostname src/make-backup.ts",
+    "test": "deno run --allow-read --allow-env --allow-run tools/test-deno.ts"
   }
 }

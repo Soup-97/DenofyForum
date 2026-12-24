@@ -526,3 +526,10 @@ if (window.PublicKeyCredential && navigator.credentials) {
     });
   }
 }
+
+/* Statistics: the number of the bar under the pointer or finger */
+for (const chart of $$("[data-chart]")) {
+  const out = chart.querySelector("[data-readout]"), usual = out.textContent;
+  chart.addEventListener("pointerover", (e) => { out.textContent = e.target.closest("[data-tip]")?.dataset.tip ?? usual; });
+  chart.addEventListener("pointerleave", () => { out.textContent = usual; });
+}
