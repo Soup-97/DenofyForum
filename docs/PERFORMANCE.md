@@ -22,6 +22,8 @@ Time on the server until the page is complete, median of up to seven calls. "Bef
 | Search, all filters | 316 ms | 325 ms | 316 ms | 1667 ms |
 | Search, author only | 27 ms | 29 ms | 29 ms | 58 ms |
 
+The statistics for administrators, measured later on a busier machine: 0.1 seconds for 30 days, 0.4 seconds for 12 months. The result for a long period is kept for ten minutes.
+
 ## What to know
 
 - **Artificial texts.** They are made of random syllables. In the measurement the "common word" is in nine of ten posts, which is worse than in real forums. Real texts are longer.

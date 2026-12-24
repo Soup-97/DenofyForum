@@ -118,7 +118,7 @@ These promises apply to every release and settle arguments about new features.
 - [x] Search filters: author, date, label, solved, sort order
 - [x] Statistics for administrators, without tracking people
 - [ ] Independent security review
-- [ ] Tested on Deno
+- [x] Tested on Deno, with every change
 - [ ] Trial run with a real community
 
 ## 1.0

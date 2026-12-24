@@ -251,7 +251,9 @@ test("First page: picture, news, own menu entries, colours of groups", async () 
 test("Safe mode starts without extensions, themes and own CSS", () => {
   const code = `const { loadExtensions, listExtensions, setEnabled } = await import(${JSON.stringify(API)}); const { saveSettings } = await import(${JSON.stringify(new URL("../src/settings.ts", import.meta.url).href)}); const { styleSheet } = await import(${JSON.stringify(new URL("../src/style.ts", import.meta.url).href)});
     saveSettings({ extensions: '["full"]', css: "x{}", theme: "night" }); await loadExtensions(); console.log(JSON.stringify([listExtensions().some((x) => x.running), styleSheet(), (await setEnabled("full", true)).slice(0, 13), await setEnabled("full", false), listExtensions().some((x) => x.enabled)]));`;
-  const out = execFileSync(process.execPath, ["--disable-warning=ExperimentalWarning", "--input-type=module", "-e", code], { env: { ...process.env, SAFE_MODE: "1", FORUM_DB: ":memory:" }, encoding: "utf8" });
+  const file = join(mkdtempSync(join(tmpdir(), "denofy-safe-")), "safe.mjs");
+  writeFileSync(file, code);
+  const out = execFileSync(process.execPath, ["--disable-warning=ExperimentalWarning", file], { env: { ...process.env, SAFE_MODE: "1", FORUM_DB: ":memory:" }, encoding: "utf8" });
   assert.equal(out.trim().split("\n").at(-1), '[false,"","The forum run","",false]');
   assert.ok(F);
 });

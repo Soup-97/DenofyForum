@@ -27,7 +27,7 @@ Want sample content first? Run `npm run seed` before the first start. The demo a
 | `npm run denofy` | Members, settings, import and more, see [docs/COMMAND-LINE.md](docs/COMMAND-LINE.md) |
 | `npm test` | Run the tests |
 
-The code only uses APIs that Deno provides too, and [deno.json](deno.json) contains matching tasks. It has not been tested on Deno yet.
+Denofy also runs on [Deno](https://deno.com) 2.9 or later: `deno task start`, and more in [deno.json](deno.json). All tests run on both. Node.js is what the forum is developed and measured with.
 
 ## Features
 
