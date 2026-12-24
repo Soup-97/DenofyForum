@@ -135,7 +135,7 @@ export const newsSection = (u: Row): Raw | false => mailEnabled && (L.offersNews
 post("/account/news", async (c) => {
   const u = c.need(), on = (await c.form()).has("news");
   L.setNews(u.id, on && (L.offersNews() || !!u.news_at));
-  return c.redirect("/account#news", on ? "You'll get news by email from now on." : "You won't get any more news by email.");
+  return c.redirect("/account/notifications#news", on ? "You'll get news by email from now on." : "You won't get any more news by email.");
 });
 const GONE = "This link has expired or was already used.";
 get("/unsubscribe/:token/news", (c) => {

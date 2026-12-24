@@ -12,6 +12,7 @@ import { guest } from "../seo.ts";
 import { saveSettings, settings } from "../settings.ts";
 import { fmt, MIN, url } from "../util.ts";
 import { avatar, chosenSymbol, editor, field, layout, ownLinks, problem, select, symbolPicker, topicRows, userLink, when } from "../views/layout.ts";
+import { seesOnlineSql } from "../who.ts";
 import { adminPage } from "./admin.ts";
 import { cards } from "./areas.ts";
 import { welcome } from "./community.ts";
@@ -32,7 +33,7 @@ function inside(c: Ctx, b: O.PageBlock): Raw {
     return html`<dl class="figures">${n.map(([k, v]) => html`<div class="panel"><dt>${k === "members" ? counted(v, "member", "members") : k === "topics" ? counted(v, "topic", "topics") : counted(v, "post", "posts")}</dt><dd>${fmt(v)}</dd></div>`)}</dl>`;
   }
   if (b.type === "online") {
-    const seen = db.all("SELECT id, username FROM users WHERE last_seen_at > ? AND deleted_at IS NULL ORDER BY last_seen_at DESC LIMIT 40", Date.now() - 10 * MIN);
+    const seen = db.all(`SELECT id, username FROM users u WHERE last_seen_at > ? AND deleted_at IS NULL AND ${seesOnlineSql(c.access)} ORDER BY last_seen_at DESC LIMIT 40`, Date.now() - 10 * MIN);
     return html`<p class="online panel">${seen.length ? seen.map((u, i) => html`${i > 0 && ", "}${userLink(u.id, u.username)}`) : tr("Nobody is logged in")}</p>`;
   }
   if (b.forum && !c.access.can("view", b.forum)) return html``;
@@ -46,7 +47,7 @@ function show(c: Ctx, p: Row, first: boolean): Raw {
   // An area this visitor can't see leaves no empty heading behind
   const parts = list.map((b) => ({ b, body: inside(c, b) })).filter((x) => x.body.s);
   return layout(c, { title: p.title, meta: open ? { canonical: first ? "/" : O.href(p), description: p.description || undefined } : undefined, body: html`
-    ${!p.live && html`<p class="note">This page isn't published yet. Only administrators see it.</p>`}${c.access.isAdmin && html`<p class="edit"><a class="btn quiet small" href="/admin/pages/own/${p.id}">Edit page</a></p>`}
+    ${!p.live && html`<p class="note">This page isn't published yet. Only administrators see it.</p>`}${c.access.areas.has("looks") && html`<p class="edit"><a class="btn quiet small" href="/admin/pages/own/${p.id}">Edit page</a></p>`}
     ${banner ? html`<h1 class="sr">${p.title}</h1>` : html`<div class="head"><div><h1>${p.title}</h1>${p.description && html`<p>${p.description}</p>`}</div></div>`}${first && welcome(c)}
     <div class="blocks">${parts.map(({ b, body }) => html`<section class="w-${b.width}">${b.title && b.type !== "banner" && html`<h2>${b.title}</h2>`}${body}</section>`)}</div>` });
 }

@@ -103,14 +103,14 @@ const one = (c: Ctx, id: number) => F.topicList(c.access, `t.id = ${Math.trunc(i
 /* ---------- Forum and member ---------- */
 
 call({ method: "GET", path: "", about: "Name and version of this forum", gives: "name, tagline, api_version, url", fn: () => ({ name: settings().name, tagline: settings().tagline, api_version: API_VERSION, url: config.siteUrl }) });
-call({ method: "GET", path: "/me", scope: "read", about: "The member this key belongs to", gives: "A member, with email and what the key may do", fn: (c) => ({ ...memberJson(c.user!), email: c.user!.email, scopes: [...c.access.scopes!], unread: { notifications: F.unreadNotices(c.access), messages: c.access.allows("messages") ? F.unreadConversations(member(c)) : null } }) });
+call({ method: "GET", path: "/me", scope: "read", about: "The member this key belongs to", gives: "A member, with email and what the key may do", fn: (c) => ({ ...memberJson(c.user!, c.access), email: c.user!.email, scopes: [...c.access.scopes!], unread: { notifications: F.unreadNotices(c.access), messages: c.access.allows("messages") ? F.unreadConversations(member(c)) : null } }) });
 call({ method: "GET", path: "/forums", about: "All categories and forums you can see", gives: "forums", fn: (c) => {
   const seen = new Set(c.access.forums());
   return { forums: [...c.access.nodes.values()].filter((n) => seen.has(n.id) || (n.type === "category" && [...seen].some((id) => c.access.nodes.get(id)!.parent_id === n.id))).map((n) => forumJson(n, c.access)) };
 } });
 call({ method: "GET", path: "/forums/:id", about: "One forum", gives: "A forum", fn: (c) => { if (!c.access.can("view", c.id)) throw notFound("This forum doesn't exist, or you're not allowed to see it."); return forumJson(c.access.nodes.get(c.id)!, c.access); } });
 call({ method: "GET", path: "/labels", about: "All labels", gives: "labels", fn: () => ({ labels: F.labels().map((l) => ({ id: l.id, name: l.name })) }) });
-call({ method: "GET", path: "/members/:id", about: "One member", gives: "A member", fn: (c) => { const u = db.get("SELECT * FROM users WHERE id = ? AND deleted_at IS NULL", c.id); if (!u) throw notFound("This member doesn't exist."); return memberJson(u); } });
+call({ method: "GET", path: "/members/:id", about: "One member", gives: "A member", fn: (c) => { const u = db.get("SELECT * FROM users WHERE id = ? AND deleted_at IS NULL", c.id); if (!u) throw notFound("This member doesn't exist."); return memberJson(u, c.access); } });
 
 /* ---------- Topics ---------- */
 
@@ -147,7 +147,7 @@ call({ method: "POST", path: "/topics", scope: "write", about: "Start a topic. N
     const u = c.needConfirmed(), forum = f.int("forum");
     if (!c.access.can("topic", forum)) throw forbidden("You can't start topics in this forum.");
     const questions = P.questionsOf(c.access.nodes.get(forum)), answers = answersFrom(f, questions);
-    const v = { title: f.str("title"), body: f.text("text"), labels: f.list("labels", "number") as number[], answers, question: "", options: [], summary: f.text("summary"), values: valuesFrom(f, forum) }, body = P.withAnswers(questions, answers, v.body);
+    const v = { forum, title: f.str("title"), body: f.text("text"), labels: f.list("labels", "number") as number[], answers, question: "", options: [], summary: f.text("summary"), values: valuesFrom(f, forum) }, body = P.withAnswers(questions, answers, v.body);
     const error = P.topicProblem(c.access, v, body, questions);
     if (error) throw new HttpError(422, error);
     P.throttle(c.access);
@@ -222,8 +222,9 @@ call({ method: "DELETE", path: "/posts/:id", scope: "write", about: "Delete a po
     M.removePost(p, t, u.id, reason);
   } });
 const reacted = (c: Ctx, type: string) => {
-  const u = c.needConfirmed(), { p } = postOr404(c), old = db.value("SELECT type FROM reactions WHERE post_id = ? AND user_id = ?", p.id, u.id) ?? "";
+  const u = c.needConfirmed(), { p, t } = postOr404(c), old = db.value("SELECT type FROM reactions WHERE post_id = ? AND user_id = ?", p.id, u.id) ?? "";
   if (p.user_id === u.id || p.deleted_at) throw forbidden("You can't react to this post.");
+  if (type && !c.access.fine("react", t.forum_id)) throw forbidden("You can't react in this forum.");
   if (type && !Object.hasOwn(F.REACTIONS, type)) throw new HttpError(422, `Unknown reaction. Possible are ${Object.keys(F.REACTIONS).join(", ")}.`);
   if (old !== type) F.react(p, u.id, type || old);
   return postRow(c, p.id);
@@ -243,7 +244,7 @@ for (const [method, on] of [["PUT", true], ["DELETE", false]] as const) {
   call({ method, path: "/posts/:id/vote", scope: "write", about: on ? "Vote for an answer, in forums with “answer_votes”" : "Take the vote back", gives: "The post",
     fn: (c) => {
       const u = c.needConfirmed(), { p, t } = postOr404(c);
-      if (!P.mayVote(c.access, p, t)) throw forbidden("You can't vote for this post.");
+      if (!P.mayVoteFor(c.access, p, t)) throw forbidden("You can't vote for this post.");
       F.votePost(u.id, p.id, on);
       return postRow(c, p.id);
     } });
@@ -255,7 +256,7 @@ call({ method: "GET", path: "/search", about: "Search in titles and texts", quer
 /* ---------- Personal ---------- */
 
 call({ method: "GET", path: "/notifications", scope: "read", about: "Your notifications, newest first", gives: "notifications", fn: (c) => ({ notifications: F.notices(c.access).map((n) => ({ id: n.id, type: n.type, by: { id: n.actor_id, name: n.username }, topic: n.title, post_id: n.post_id, created_at: iso(n.created_at), read: !!n.read_at, url: absolute(`/notification/${n.id}`) })) }) });
-call({ method: "POST", path: "/notifications/read", scope: "write", about: "Mark all notifications as read", gives: "", fn: (c) => { db.run("UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL", Date.now(), member(c)); } });
+call({ method: "POST", path: "/notifications/read", scope: "write", about: "Mark all notifications as read", gives: "", fn: (c) => { db.run("UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL AND hidden = 0", Date.now(), member(c)); } });
 const conversation = (c: Ctx): Row => {
   const x = db.get("SELECT c.* FROM conversations c JOIN conversation_members m ON m.conversation_id = c.id WHERE c.id = ? AND m.user_id = ?", c.id, member(c));
   if (!x) throw notFound("This conversation doesn't exist, or you're not part of it.");

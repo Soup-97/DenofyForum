@@ -14,7 +14,9 @@ export function exportUser(u: Row) {
   const dated = (rows: Row[]) => rows.map((r) => ({ ...r, created_at: iso(r.created_at) }));
   return {
     exported_at: iso(Date.now()),
-    account: { id: u.id, name: u.username, email: u.email, email_confirmed_at: iso(u.email_verified_at), email_notifications: { mentions: !!u.mail_mentions, replies: !!u.mail_replies, messages: !!u.mail_messages, topics: !!u.mail_topics, weekly: !!u.mail_weekly }, invited_by: u.invited_by, title: u.title, location: u.location, bio: u.bio, language: u.language, theme: u.skin, registered_at: iso(u.created_at), last_seen_at: iso(u.last_seen_at), agreed_to_rules_at: iso(u.rules_at) },
+    account: { id: u.id, name: u.username, email: u.email, email_confirmed_at: iso(u.email_verified_at), email_notifications: { mentions: !!u.mail_mentions, replies: !!u.mail_replies, messages: !!u.mail_messages, topics: !!u.mail_topics, weekly: !!u.mail_weekly, solutions: !!u.mail_solutions, reactions: !!u.mail_reactions, reminders: !!u.mail_reminders, badges: !!u.mail_badges, groups: !!u.mail_groups },
+      not_shown_on_the_site: u.here_off.split(" ").filter(Boolean), no_browser_messages: u.push_off.split(" ").filter(Boolean), who_sees_profile: u.see_profile, who_sees_online: u.see_online, who_may_write: u.may_write, invited_by: u.invited_by, title: u.title, location: u.location, bio: u.bio, language: u.language, theme: u.skin, registered_at: iso(u.created_at), last_seen_at: iso(u.last_seen_at), agreed_to_rules_at: iso(u.rules_at) },
+    earlier_names: db.all("SELECT name, changed_at, by_id FROM old_names WHERE user_id = ? ORDER BY id", u.id).map((o) => ({ name: o.name, until: iso(o.changed_at), changed_by: o.by_id ? "administrators" : "me" })),
     posts: dated(titled(db.all("SELECT p.id, t.title topic, p.body, p.created_at, t.forum_id, t.user_id author_id FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.user_id = ? ORDER BY p.id", u.id))),
     entries: db.all("SELECT id, title, summary FROM topics t WHERE user_id = ? AND (summary <> '' OR EXISTS (SELECT 1 FROM data_values v WHERE v.topic_id = t.id)) ORDER BY id", u.id).map((t) => ({ title: t.title, summary: t.summary, fields: db.all("SELECT f.title name, v.value FROM data_values v JOIN data_fields f ON f.id = v.field_id WHERE v.topic_id = ? ORDER BY f.position, f.id", t.id) })),
     messages: dated(db.all("SELECT c.title subject, m.html, m.created_at FROM messages m JOIN conversations c ON c.id = m.conversation_id WHERE m.user_id = ? ORDER BY m.id", u.id)),
@@ -43,7 +45,7 @@ export function exportUser(u: Row) {
     api_keys: dated(db.all("SELECT name, scopes, created_at FROM api_keys WHERE user_id = ?", u.id)),
     logins_with_other_accounts: dated(db.all("SELECT s.name service, i.subject, i.created_at FROM identities i JOIN login_services s ON s.id = i.service_id WHERE i.user_id = ?", u.id)),
     sites_with_access: dated(db.all("SELECT c.name, g.scope, g.created_at FROM client_grants g JOIN clients c ON c.id = g.client_id WHERE g.user_id = ?", u.id)),
-    devices: db.all("SELECT device, created_at, used_at FROM sessions WHERE user_id = ?", u.id).map((s) => ({ device: s.device, logged_in_at: iso(s.created_at), last_used_at: iso(s.used_at) })),
+    devices: db.all("SELECT device, created_at, used_at, admin_at FROM sessions WHERE user_id = ?", u.id).map((s) => ({ device: s.device, logged_in_at: iso(s.created_at), last_used_at: iso(s.used_at), ...(s.admin_at ? { administration_used_at: iso(s.admin_at) } : {}) })),
     blocked_members: db.all("SELECT u.id, u.username name FROM blocks b JOIN users u ON u.id = b.blocked_id WHERE b.user_id = ?", u.id),
     decisions: dated(db.all("SELECT kind, reason, post_id, topic_id, points, ends_at, created_at, objection, answer, withdrawn_at FROM decisions WHERE user_id = ?", u.id)).map((d: Row) => ({ ...d, ends_at: iso(d.ends_at), withdrawn_at: iso(d.withdrawn_at) })),
     team_notes: dated(db.all("SELECT text, created_at FROM member_notes WHERE user_id = ?", u.id)),
@@ -52,26 +54,28 @@ export function exportUser(u: Row) {
   };
 }
 
+/** The last full administrator who can log in. Limited ones don't count. */
 export const isLastAdmin = (u: Row) =>
   !!db.get("SELECT 1 FROM groups WHERE id = ? AND is_admin = 1", u.group_id) &&
-  !db.get("SELECT 1 FROM users u JOIN groups g ON g.id = u.group_id WHERE g.is_admin = 1 AND u.deleted_at IS NULL AND u.id <> ?", u.id);
+  !db.get("SELECT 1 FROM users u JOIN groups g ON g.id = u.group_id WHERE g.is_admin = 1 AND u.deleted_at IS NULL AND (u.banned_at IS NULL OR u.banned_until < ?) AND u.id <> ?", Date.now(), u.id);
 
 /** Removes everything personal. Posts stay without a name, or are emptied on request. */
 export async function deleteUser(u: Row, withPosts: boolean) {
   const hash = await hashPassword(randomBytes(32).toString("hex"));
   const name = `Deleted member ${u.id}`; // contains spaces, so nobody can register it
   db.tx(() => {
+    const names = [u.username, ...db.all("SELECT name FROM old_names WHERE user_id = ?", u.id).map((o) => o.name)];
     db.run(
       `UPDATE users SET username = ?, username_key = ?, email = ?, pass_hash = ?, group_id = 2, title = '', location = '', bio = '', skin = '',
-         avatar_at = NULL, cover_at = NULL, invited_by = NULL, mail_weekly = 0, news_at = NULL, email_verified_at = NULL, mail_token = NULL, totp_secret = NULL, totp_at = NULL, ban_id = NULL, ban_reason = '', trust_fixed = NULL, held = 0, last_seen_at = 0, deleted_at = ? WHERE id = ?`, name, name.toLowerCase(), `deleted-${u.id}`, hash, Date.now(), u.id);
-    for (const table of ["avatars", "sessions", "password_resets", "follows", "topic_reads", "notifications", "email_tokens", "mail_queue", "recovery_codes", "login_challenges", "known_devices", "blocks", "decisions", "drafts", "scheduled", "member_notes", "announcements_seen", "user_groups", "group_requests", "covers", "profile_values", "user_badges", "watches", "bookmarks", "alerts", "push_devices", "invites", "api_keys", "passkeys", "identities", "client_codes", "client_tokens", "client_grants", "topic_stops", "mailing_people"]) db.run(`DELETE FROM ${table} WHERE user_id = ?`, u.id);
+         avatar_at = NULL, cover_at = NULL, invited_by = NULL, mail_weekly = 0, news_at = NULL, email_verified_at = NULL, mail_token = NULL, totp_secret = NULL, totp_at = NULL, ban_id = NULL, ban_reason = '', trust_fixed = NULL, held = 0, here_off = '', push_off = 'decision', see_profile = 'all', see_online = 'all', may_write = 'members', last_seen_at = 0, deleted_at = ? WHERE id = ?`, name, name.toLowerCase(), `deleted-${u.id}`, hash, Date.now(), u.id);
+    for (const table of ["avatars", "sessions", "password_resets", "follows", "topic_reads", "notifications", "email_tokens", "mail_queue", "recovery_codes", "login_challenges", "known_devices", "blocks", "decisions", "drafts", "scheduled", "member_notes", "announcements_seen", "user_groups", "group_requests", "covers", "profile_values", "user_badges", "watches", "bookmarks", "alerts", "push_devices", "invites", "api_keys", "passkeys", "identities", "client_codes", "client_tokens", "client_grants", "old_names", "topic_stops", "mailing_people"]) db.run(`DELETE FROM ${table} WHERE user_id = ?`, u.id);
     forgetVotes(u.id);
     // Open reports of illegal content still have to be looked at, but no longer say who sent them.
     db.run("DELETE FROM cases WHERE user_id = ? AND kind = 'contact'", u.id);
     db.run("UPDATE cases SET user_id = NULL, name = '', email = '' WHERE user_id = ?", u.id);
     db.run("DELETE FROM blocks WHERE blocked_id = ?", u.id);
     db.run("DELETE FROM watches WHERE kind = 'member' AND ref = ?", u.id);
-    db.run("DELETE FROM alerts WHERE link = ?1 OR substr(text, 1, length(?2)) = ?2", `/member/${u.id}`, `${u.username} `);
+    for (const n of names) db.run("DELETE FROM alerts WHERE link = ?1 OR substr(text, 1, length(?2)) = ?2", `/member/${u.id}`, `${n} `);
     db.run("UPDATE mod_log SET target = ?, link = ? WHERE link LIKE ?", name, `/member/${u.id}`, `/member/${u.id}-%`);
     files.removeUnusedOf(u.id);
     db.run("DELETE FROM old_ids WHERE kind IN ('member', 'name') AND new_id = ?", u.id);

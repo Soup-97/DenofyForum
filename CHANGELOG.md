@@ -12,7 +12,18 @@ The first two numbers name the version. The last one is for repairs. Until 1.0 i
 - **Blogs:** members write under their own name, decide about comments below their entries, and have a page with everything they wrote
 - **Databases:** entries with fields of your own, as a table or cards, to sort, search and narrow down
 - **Own pages** put together from blocks: text, banner, latest topics or articles, links, forums, numbers. One of them can be the first page of the site
-- All of it uses the groups, permissions, reactions, search, moderation, feeds, API and data export of the forum. Nothing appears until you create it
+- All of these use the groups, permissions, reactions, search, moderation, feeds, API and data export of the forum. Nothing appears until you create it
+
+- **The editor shows the finished text.** Typing `**bold**` or `- list` formats at once. Posts are still stored as Markdown, and the plain field is one click away
+- **Suggestions while typing** `@name` and `:emoji:`
+- **Members:** a card with the most important facts when pointing at a name, choices for every kind of notification (here, by email, on the device), and privacy settings for the profile, being online and private messages. Everybody's choices about emails stay as they were
+- **Names** can be changed by administrators, and by members if you allow it under **Admin → General**. Old names stay reserved
+- **Filters** for the topics of a forum: last post, author, unanswered or solved, order
+- **The theme “Modern” looks fresher:** white cards on a soft background, a banner in colour, and coloured covers for articles without a picture
+- **Menu at the top or at the left**, whatever the theme has: **Admin → Style**. What doesn't fit at the top is under “More”
+- **Administration:** a menu sorted by topic, a search across all settings, and first steps after setting up
+- **Limited administrators** who only look after some areas, for example the design but not the members
+- **Finer permissions** for own posts, files, polls, votes, reactions and private messages, per group and per forum. Copy the permissions of a forum to others, and see why somebody may do something or not
 - **Private topics:** a forum where members see only their own topics, for support and applications
 - **Votes for answers**, with the best on top, and more kinds of questions when starting a topic: numbers, choices, boxes to tick
 - **Moderation:** prepared texts for warnings, and stopping one member from replying in one topic
@@ -22,7 +33,10 @@ The first two numbers name the version. The last one is for repairs. Until 1.0 i
 
 **Please check**
 
+- The administration asks for your password again, and after an hour without activity
 - Extensions that show something on the first page (`home.top` and so on) appear at `/forums` as soon as an own page is the first page
+- Extensions that change the text field of the editor by script: send the event `filled` to it afterwards, so that the finished text follows
+- Extensions that use `alert()` can give the kind of news as the fourth parameter, for example `"badge"`. Without it, the news counts as “everything else”
 - Extensions with their own CSS for topics: articles have the class `article`, not `post`
 - If you turn on pictures through your server: extensions that load pictures from other sites in their own scripts can use `/picture?url=…`
 - With an https address, browsers now use only HTTPS for your domain. See [docs/INSTALL.md](docs/INSTALL.md) if something else runs there without it

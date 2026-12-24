@@ -3,11 +3,13 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
-import { checkPassword, createUser, nameKey, setPassword } from "./auth.ts";
+import { checkName, checkPassword, createUser, nameKey, setPassword } from "./auth.ts";
 import { backup } from "./backup.ts";
 import { config, VERSION } from "./config.ts";
 import { db, type Row } from "./db.ts";
 import { render, logAction, searchable } from "./forum.ts";
+import { rename } from "./names.ts";
+import { isLastAdmin } from "./privacy.ts";
 import { settings, saveSettings } from "./settings.ts";
 import { disable } from "./twofactor.ts";
 import { DAY, fmt, fullDate } from "./util.ts";
@@ -68,6 +70,11 @@ const commands: Record<string, Command> = {
     if (g) db.run("UPDATE users SET group_id = ? WHERE id = ?", g.id, id);
     note("Member created", name, `/member/${id}`); out(`Created ${name}${g ? ` in the group ${g.name}` : ""}.`);
   } },
+  "member:rename": { usage: "member:rename <name> <new name>", text: "Give a member another name", run([name, to = ""]) {
+    const u = member(name), error = checkName(to, u.id) || (to === u.username ? "That is already the name." : "");
+    if (error) throw new Wrong(error);
+    rename(u, to, db.value("SELECT u.id FROM users u JOIN groups g ON g.id = u.group_id WHERE g.is_admin = 1 AND u.deleted_at IS NULL ORDER BY u.id LIMIT 1") ?? u.id); out(`${u.username} is now called ${to}.`);
+  } },
   "member:password": { usage: "member:password <name>", text: "Set a new password. Logs out all devices", async run([name]) {
     const u = member(name), p = await secret(`New password for ${u.username}`), error = checkPassword(p);
     if (error) throw new Wrong(error);
@@ -76,8 +83,8 @@ const commands: Record<string, Command> = {
     note("Password set", u.username, `/member/${u.id}`); out(`${u.username} has a new password.`);
   } },
   "member:group": { usage: "member:group <name> <group>", text: "Move a member to another main group", run([name, to]) {
-    const u = member(name), g = group(to), admins = db.value("SELECT COUNT(*) FROM users u JOIN groups g ON g.id = u.group_id WHERE g.is_admin = 1 AND u.deleted_at IS NULL");
-    if (!g.is_admin && admins < 2 && db.value("SELECT is_admin FROM groups WHERE id = ?", u.group_id)) throw new Wrong(`${u.username} is the only administrator. Make somebody else one first.`);
+    const u = member(name), g = group(to);
+    if (!g.is_admin && isLastAdmin(u)) throw new Wrong(`${u.username} is the only administrator. Make somebody else one first.`);
     db.run("UPDATE users SET group_id = ? WHERE id = ?", g.id, u.id);
     note("Group changed", `${u.username}: ${g.name}`, `/member/${u.id}`); out(`${u.username} is now in the group ${g.name}.`);
   } },

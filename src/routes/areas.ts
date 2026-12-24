@@ -5,10 +5,12 @@ import { html, raw, type Raw } from "../html.ts";
 import { db, type Row } from "../db.ts";
 import * as A from "../areas.ts";
 import { logAction, render } from "../forum.ts";
+import { symbol } from "../icons.ts";
 import { pictureOf, plain, shorten } from "../seo.ts";
 import { fmt, plural, shortDate, url } from "../util.ts";
 import { avatar, field, goneTag, icon, labelTags, problem, select, tally, userLink, when } from "../views/layout.ts";
-import { adminPage } from "./admin.ts";
+import { seesProfile } from "../who.ts";
+import { adminPage, forumOf } from "./admin.ts";
 
 /** At 220 words a minute. */
 export const readingTime = (markup: string) => { const n = Math.max(1, Math.round(plain(markup).split(" ").length / 220)); return tr`${plural(n, "minute", "minutes")} to read`; };
@@ -36,9 +38,10 @@ const tags = (t: Row) => html`${t.pinned ? html`<span class="tag">${icon("pin")}
 /** Articles, blog entries, or entries of a database with their picture. */
 export function cards(list: Row[], area?: Row, first = false): Raw {
   const fields = area?.kind === "data" ? A.fieldsOf(area.id).filter((f) => f.listed) : [], values = fields.length ? A.valuesOf(list.map((t) => t.id)) : new Map<number, A.Values>();
-  return html`<ul class="cards${first ? " lead" : ""}">${list.map((t) => {
-    const markup: string = db.value("SELECT html FROM posts WHERE id = ?", t.first_post_id) ?? "", picture = pictureOf(markup), v = values.get(t.id) ?? {};
-    return html`<li class="panel${t.new_count > 0 ? " fresh" : ""}${t.deleted_at ? " gone" : ""}">${picture && html`<div class="pic"><img src="${picture}" alt="" loading="lazy"></div>`}
+  const shown = list.map((t) => { const markup: string = db.value("SELECT html FROM posts WHERE id = ?", t.first_post_id) ?? ""; return { t, markup, picture: pictureOf(markup) }; }), some = shown.some((x) => x.picture);
+  return html`<ul class="cards${first ? " lead" : ""}">${shown.map(({ t, markup, picture }) => {
+    const v = values.get(t.id) ?? {};
+    return html`<li class="panel${t.new_count > 0 ? " fresh" : ""}${t.deleted_at ? " gone" : ""}">${picture && html`<div class="pic"><img src="${picture}" alt="" loading="lazy"></div>`}${!picture && some && html`<div class="pic none c${t.id % 5}" aria-hidden="true">${symbol(area?.icon || "book")}</div>`}
       <div class="text">${tags(t).s ? html`<p class="tags">${tags(t)}</p>` : ""}<h3><a href="${link(t)}">${t.title}</a>${t.new_count > 0 && html`<span class="new">new</span>`}</h3>
         ${fields.length ? html`<dl class="short">${fields.filter((f) => v[f.id]).map((f) => html`<div><dt>${f.title}</dt><dd>${showValue(f, v[f.id])}</dd></div>`)}</dl>` : html`<p class="start">${t.summary || shorten(plain(markup).replace(/ (?=[.,;:!?)])/g, ""), 180)}</p>`}
         ${byline(t, html` ${fields.length || area?.kind === "data" ? "" : html`<span>· ${readingTime(markup)}</span> `}${t.reply_count > 0 && html`<span>· ${comments(t)}</span>`}`)}</div></li>`; })}</ul>`;
@@ -68,9 +71,9 @@ export function filterForm(c: Ctx, n: Row, fields: A.DataField[], f: A.Filter): 
 /** Above the entries of a blog area: who writes here, or whose blog this is. */
 export function blogHead(c: Ctx, n: Row, by: number): Raw {
   if (by) {
-    const u = db.get("SELECT id, username, avatar_at, bio FROM users WHERE id = ? AND deleted_at IS NULL", by);
+    const u = db.get("SELECT id, username, avatar_at, bio, see_profile FROM users WHERE id = ? AND deleted_at IS NULL", by);
     if (!u) throw notFound("This member doesn't exist.");
-    return html`<section class="panel blog">${avatar(u as any, "l")}<div><h2>${tr`Blog of ${u.username}`}</h2>${u.bio && html`<p>${shorten(plain(render(u.bio).html), 200)}</p>`}<p class="row"><a href="${url("member", u.id, u.username)}">Profile</a><a href="${url("forum", n.id, n.title)}">All blogs</a></p></div></section>`;
+    return html`<section class="panel blog">${avatar(u as any, "l")}<div><h2>${tr`Blog of ${u.username}`}</h2>${u.bio && seesProfile(c.access, u) && html`<p>${shorten(plain(render(u.bio).html), 200)}</p>`}<p class="row"><a href="${url("member", u.id, u.username)}">Profile</a><a href="${url("forum", n.id, n.title)}">All blogs</a></p></div></section>`;
   }
   const list = c.access.ownOnly(n.id) ? [] : A.writers(n.id); // private: nobody learns who else writes
   return list.length ? html`<nav class="writers" aria-label="${tr("Blogs")}">${list.map((u) => html`<a href="?by=${u.id}">${avatar(u as any, "s")}<span>${u.username}<small>${plural(u.n, "entry", "entries")}</small></span></a>`)}</nav>` : html``;
@@ -105,7 +108,7 @@ export function readExtras(n: Row | undefined, f: Form): Extras & { error: strin
 
 /* ---------- Admin: fields of a database ---------- */
 
-const areaOr404 = (c: Ctx): Row => { c.needAdmin(); const n = c.access.nodes.get(c.id); if (n?.kind !== "data") throw notFound(); return n; };
+const areaOr404 = (c: Ctx): Row => { c.needAdmin(); const n = forumOf(c, c.id); if (n?.kind !== "data") throw notFound(); return n; };
 function fieldsPage(c: Ctx, n: Row, error = "", v: Record<string, unknown> = {}): Raw {
   const list = A.fieldsOf(n.id);
   const form = (f: Partial<A.DataField>) => { const id = f.id ?? 0, at = (k: string) => `${k}-${id}`; return html`<form method="post" action="/admin/forums/${n.id}/fields" class="panel form">${id > 0 && html`<input type="hidden" name="id" value="${id}">`}

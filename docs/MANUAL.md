@@ -17,12 +17,17 @@ For everyone who uses, looks after or runs a forum with Denofy. The names in **b
 - **Follow** a topic, forum, label or member to hear about new things. Forums, labels and members can also be left out: their topics then disappear from your lists.
 - **Bookmark** below a post keeps it for you, with a reminder if you like.
 - The search understands “exact phrases” in quotes and a minus in front of words you don't want. **Filters** limit it to a forum, an author, a label, a time or solved topics.
+- **Filter and order** above the topics of a forum narrows them down by the last post, the author and whether they are answered or solved, and sorts them. The address of the page contains the choice, so you can share or bookmark it.
+- Point at a name or a picture to see the most important facts about a member. With the keyboard, stay on a name for a moment: Tab leads into the card, Escape closes it. On a phone, a tap opens the profile.
 
 ### Writing
 
 - **New topic** starts a topic. Some forums ask questions or give hints first, and similar topics appear while you type the title.
 - In a forum with a lock, topics are private: only you and the team see yours.
-- Texts are written in Markdown: `**bold**`, `*italic*`, `> quote`, `- list`, `` `code` ``. The buttons above the text do it for you, and **Preview** shows the result.
+- While you write, you see the finished text. Use the buttons above it, or type Markdown: `**bold**`, `*italic*`, `> quote`, `- list`, `# heading` and `` `code` `` turn into the finished form at once. Ctrl+Z gives you the signs back.
+- **Markdown** above the text shows it with all signs, for everyone who prefers that. Your browser remembers the choice. **Preview** then shows the result.
+- Click a picture to describe it for people who can't see it. Click a table for more rows and columns, or a link to change its address.
+- Type `@` and the start of a name, or `:` and two letters for an emoji, and choose with the arrow keys and Enter.
 - Mention somebody with `@name`. Select text in a post to quote only that part.
 - Images and files can be dragged, pasted or chosen. Place, time and camera are removed from photos.
 - What you type is kept as a draft, also for your other devices, for 90 days.
@@ -44,8 +49,10 @@ Nobody has to apply for these. They follow from what you do:
 Under **Settings**:
 
 - picture, cover, profile, text size, light or dark, language, and a theme if the forum offers a choice
-- which emails you get, among them an optional weekly letter, and messages from the browser
+- **Notifications:** for every kind of news, whether you hear about it here, by email or as a message on your device. There is also an optional weekly letter
 - news from the forum by email, if it offers them. You only get them if you tick the box, and one click in the email ends them
+- **Privacy:** who sees the details on your profile, who sees when you are online, and who may write private messages to you. The team always sees everything, and the page says what else can't be hidden
+- **Name:** change it, if the administrators allow that. Your old name stays reserved for you, mentions of it still lead to you, and your profile shows it for a while
 - **Security:** two-factor login, passkeys, and all devices on which you are logged in
 - **API keys** for your own programs, see [CONNECTING.md](CONNECTING.md)
 - **Download data** gives you everything the forum has stored about you. **Delete account** removes your name, address and profile at once. Your posts stay without your name, or you have their text removed too.
@@ -89,7 +96,7 @@ Choose what happened, and a prepared text, points and days are filled in. You ca
 
 ### The first hour
 
-1. Install the forum as described in [INSTALL.md](INSTALL.md). The first account you create is the administrator. The setup code for it appears where the server was started.
+1. Install the forum as described in [INSTALL.md](INSTALL.md). The first account you create is the administrator. The setup code for it appears where the server was started. **First steps** then asks for the name, tries whether emails arrive, creates your first forums from suggestions and asks who may join. You can skip every step and find the guide in the menu later.
 2. **Admin → System** checks the server and names what is missing, such as the address of the forum or email.
 3. **Forums:** create a few categories and forums. Few forums with life in them are better than many empty ones.
 4. **Pages:** write rules, privacy policy and imprint. The texts to start with aren't legal advice.
@@ -97,6 +104,12 @@ Choose what happened, and a prepared text, points and days are filled in. You ca
 6. **General:** decide who can sign up, and set a question that people in your field can answer and programs can't.
 7. Turn on two-factor login for yourself, then make it required for the team.
 8. Copy the backups to another machine, see [BACKUPS.md](BACKUPS.md). Try restoring one once.
+
+### Finding your way
+
+The menu on the left is sorted by topic, on a phone it unfolds at the top. **Find a setting** searches the names and explanations of all settings and takes you to the field itself.
+
+The administration asks for your password again, and for the second factor if you use one. It stays open while you work in it and closes after an hour without activity. If that happens while you fill in a form, nothing is lost. Whoever logs in without a password, through another service for example, logs in again instead, and has to fill in such a form once more.
 
 ### Forums and permissions
 
@@ -109,6 +122,10 @@ Every forum has a table of groups with four rights: read, start topics, reply, m
 - **Questions** for new topics can be a text, a number, a choice, several choices or a box to tick, each required or not. **Change the questions** opens a page of its own for them.
 - **Members can vote for answers** puts the best answers first. Accepted solutions stay on top.
 - **Private topics** suits support and applications: members see only their own topics, guests none. Whoever may moderate the forum sees all, and administrators do. Search, lists, counts, feeds, notifications and the API follow the same rule. If you turn it off, all topics become visible to everyone who can read the forum.
+- **Copy permissions** takes the table of one forum over to others, and shows first what will change.
+- **Explain a permission** says whether a member may do something in a forum, and why: which group, which forum, a ban, a missing confirmation.
+
+Finer permissions decide who can edit and delete their own posts and for how long, attach files, create polls, vote, react and start private messages. Without a setting, all members can do that, as before. Set them for a group under **Groups → Permissions**, and differently for one forum on the page of the forum. A setting for the forum counts more than the one for the group. Moderators can always change posts in their forums.
 
 ### Articles, blogs and databases
 
@@ -139,6 +156,16 @@ A new group starts with the rights of members, a new team group with those of mo
 
 Limits for files and the colour of names are set in the list of groups.
 
+### Limited administrators
+
+Somebody can look after the design without seeing the members. Create a group, open its **Permissions** and tick the areas: general, looks and pages, forums, members, moderation. Then make it the main group of that person.
+
+- They see only their areas, and nothing else opens, not even with the address.
+- They can't give anyone more than they have themselves, and can't change full administrators, their own group or groups that can do more than they can. Forums they can't read don't appear.
+- Logins, webhooks, extensions and system stay with full administrators, because they lead to everything else.
+- Required two-factor login counts for them, too. API keys never administer.
+- One full administrator always remains.
+
 ### Keeping order
 
 | Page | What it is for |
@@ -154,6 +181,8 @@ If spam comes in waves: turn on the question at sign-up, review the links of new
 ### Members
 
 **Members** finds people by name or email, changes the main group and creates links for new passwords. **Profile fields**, **Labels** and **Badges** shape profiles and topics.
+
+**Change** next to a name gives a member another one. The page also lists earlier names. They stay reserved until you choose **Forget**. Under **General** you decide whether members may change their name themselves (off at first), how long they wait between two changes, and how long profiles show the old name. Every change is in the log.
 
 If somebody lost their second factor, or you locked yourself out, use the [command line](COMMAND-LINE.md): `member:reset-2fa`, `member:password`.
 

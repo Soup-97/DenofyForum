@@ -60,6 +60,9 @@ test("Who may vote", async () => {
   assert.equal((await b.Cleo.post(`/post/${a[0]}/vote`, { on: "1" })).status, 403); db.run("UPDATE topics SET locked = 0 WHERE id = ?", q);
   db.run("UPDATE permissions SET reply = 0 WHERE node_id = ? AND group_id = 2", help);
   assert.equal((await b.Cleo.post(`/post/${a[0]}/vote`, { on: "1" })).status, 403); db.run("UPDATE permissions SET reply = 1 WHERE node_id = ? AND group_id = 2", help);
+  db.run("INSERT INTO fine_rights (group_id, node_id, name, value) VALUES (2, ?, 'vote', 0)", help);
+  assert.equal((await b.Cleo.post(`/post/${a[0]}/vote`, { on: "1" })).status, 403, "the finer right counts here, too");
+  assert.equal((await call("PUT", `/posts/${a[0]}/vote`)).status, 403); db.run("DELETE FROM fine_rights");
   assert.equal(votes(a[0]), 0);
 });
 

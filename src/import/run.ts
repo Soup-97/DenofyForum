@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync, statSync } from "node:
 import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
 import { Access } from "../access.ts";
-import { nameKey } from "../auth.ts";
+import { isFree, nameKey } from "../auth.ts";
 import { db, type Row } from "../db.ts";
 import * as files from "../files.ts";
 import { render } from "../forum.ts";
@@ -31,7 +31,7 @@ function freeName(wanted: string): string {
   if (base.length < 3) base = `${base || "member"}_${base ? "x" : ""}`.padEnd(3, "x");
   for (let n = 1; ; n++) {
     const name = n === 1 ? base : `${base.slice(0, 23 - String(n).length)}_${n}`;
-    if (!db.get("SELECT 1 FROM users WHERE username_key = ?", nameKey(name))) return name;
+    if (isFree(name)) return name;
   }
 }
 

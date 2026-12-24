@@ -13,6 +13,7 @@ import { tellTopic, tellUser } from "./live.ts";
 import { copyStops } from "./stops.ts";
 import { checkText } from "./rules.ts";
 import { FORUMS_ONLY, saveExtras, storedText, type Values } from "./areas.ts";
+import { place, pushed, wants } from "./notices.ts";
 import { settings } from "./settings.ts";
 import { REGULAR, trustOf } from "./trust.ts";
 
@@ -24,8 +25,10 @@ export const REACTIONS: Record<string, { label: string; icon: string }> = {
   hmm: { label: "Hmm", icon: "🤔" },
 };
 
+/** Finds members by an earlier name, too. */
 export const lookupUser = (name: string) =>
-  db.get("SELECT id, username FROM users WHERE username_key = ? AND deleted_at IS NULL", nameKey(name)) as { id: number; username: string } | undefined;
+  (db.get("SELECT id, username FROM users WHERE username_key = ? AND deleted_at IS NULL", nameKey(name))
+    ?? db.get("SELECT u.id, u.username FROM old_names o JOIN users u ON u.id = o.user_id WHERE o.name_key = ? AND u.deleted_at IS NULL LIMIT 1", nameKey(name))) as { id: number; username: string } | undefined;
 export const render = (body: string) => renderMarkdown(body, lookupUser, { card: cardOf, own: ownTitle, file: (key) => {
   const f = files.byKey(key);
   return f && { name: f.name, size: files.size(f.size), image: files.isImage(f), width: f.width, height: f.height };
@@ -78,8 +81,10 @@ export const blockedBy = (userId: number): Set<number> => new Set(db.all(
 type NoticeType = "topic" | "mention" | "reply" | "reaction" | "solution";
 function notify(userId: number, actorId: number, type: NoticeType, postId: number) {
   if (userId === actorId || blockedBy(userId).has(actorId)) return;
-  db.run("INSERT INTO notifications (user_id, actor_id, type, post_id, created_at) VALUES (?, ?, ?, ?, ?)", userId, actorId, type, postId, Date.now());
-  tellUser(userId);
+  const to = place(userId, type);
+  if (!to) return;
+  db.run("INSERT INTO notifications (user_id, actor_id, type, post_id, created_at, hidden) VALUES (?, ?, ?, ?, ?, ?)", userId, actorId, type, postId, Date.now(), to.hidden);
+  tellUser(userId, to.push);
 }
 function canSee(userId: number, topicId: number): boolean {
   const user = db.get("SELECT * FROM users WHERE id = ?", userId), topic = db.get("SELECT * FROM topics WHERE id = ?", topicId);
@@ -113,12 +118,23 @@ function announce(topic: Row, postId: number, authorId: number, r: { mentions: n
 const noticeWhere = (a: Access) =>
   `n.user_id = ${Number(a.user!.id)} AND p.deleted_at IS NULL AND t.deleted_at IS NULL AND ${a.topics}`;
 const NOTICE_FROM = "FROM notifications n JOIN posts p ON p.id = n.post_id JOIN topics t ON t.id = p.topic_id JOIN users u ON u.id = n.actor_id";
-export const unreadNotices = (a: Access): number => db.value(`SELECT COUNT(*) ${NOTICE_FROM} WHERE ${noticeWhere(a)} AND n.read_at IS NULL`) +
+export const unreadNotices = (a: Access): number => db.value(`SELECT COUNT(*) ${NOTICE_FROM} WHERE ${noticeWhere(a)} AND n.read_at IS NULL AND n.hidden = 0`) +
   db.value("SELECT COUNT(*) FROM decisions WHERE user_id = ? AND read_at IS NULL", a.user!.id) +
   db.value("SELECT COUNT(*) FROM reports WHERE user_id = ? AND outcome <> '' AND seen_at IS NULL", a.user!.id) +
-  db.value("SELECT COUNT(*) FROM alerts WHERE user_id = ? AND read_at IS NULL", a.user!.id);
+  db.value("SELECT COUNT(*) FROM alerts WHERE user_id = ? AND read_at IS NULL AND hidden = 0", a.user!.id);
+/** What is new and may come as a message from the browser, newest first. What isn't shown on the site counts for a day. */
+export function newsToPush(a: Access, now = Date.now()): Row[] {
+  const u = a.user!, fresh = (x: string) => `${x}.read_at IS NULL AND (${x}.hidden = 0 OR ${x}.created_at > ${now - 86400_000})`;
+  return [
+    ...db.all(`SELECT 'notice' source, n.id, n.type, t.title, u.username, n.created_at ${NOTICE_FROM} WHERE ${noticeWhere(a)} AND ${fresh("n")} AND ${pushed(u, "n.type")}`),
+    ...db.all(`SELECT 'alert' source, x.id, x.text title, x.created_at FROM alerts x WHERE x.user_id = ? AND ${fresh("x")} AND ${pushed(u, "x.kind")}`, u.id),
+    ...(wants(u, "push", "decision") ? db.all("SELECT 'decision' source, * FROM decisions WHERE user_id = ? AND read_at IS NULL", u.id) : []),
+    ...(wants(u, "push", "message") ? db.all(`SELECT 'message' source, c.id, c.title, x.created_at, w.username FROM conversation_members m JOIN conversations c ON c.id = m.conversation_id JOIN messages x ON x.id = c.last_message_id JOIN users w ON w.id = x.user_id
+      WHERE m.user_id = ? AND x.id > m.last_read_id AND x.user_id <> m.user_id`, u.id) : []),
+  ].sort((x, y) => y.created_at - x.created_at);
+}
 export const notices = (a: Access, limit = 60) =>
-  db.all(`SELECT n.*, t.title, u.username, u.avatar_at ${NOTICE_FROM} WHERE ${noticeWhere(a)} ORDER BY n.id DESC LIMIT ?`, limit);
+  db.all(`SELECT n.*, t.title, u.username, u.avatar_at ${NOTICE_FROM} WHERE ${noticeWhere(a)} AND n.hidden = 0 ORDER BY n.id DESC LIMIT ?`, limit);
 
 export const unreadNoticesToMail = (a: Access, from: number, until: number) =>
   db.all(`SELECT n.type, n.post_id, t.title, u.username ${NOTICE_FROM} WHERE ${noticeWhere(a)} AND n.read_at IS NULL AND n.mailed_at IS NULL AND n.created_at BETWEEN ? AND ? ORDER BY n.id`, from, until);
@@ -520,7 +536,7 @@ export function addMessage(conversationId: number, userId: number, body: string)
   return db.tx(() => {
     const r = render(filterText(body));
     const { id } = db.run("INSERT INTO messages (conversation_id, user_id, html, created_at) VALUES (?, ?, ?, ?)", conversationId, userId, r.html, Date.now());
-    for (const m of db.all("SELECT user_id FROM conversation_members WHERE conversation_id = ? AND user_id <> ?", conversationId, userId)) tellUser(m.user_id);
+    for (const m of db.all("SELECT user_id FROM conversation_members WHERE conversation_id = ? AND user_id <> ?", conversationId, userId)) tellUser(m.user_id, place(m.user_id, "message")?.push);
     files.bind("message_id", id, r.files, userId);
     db.run("UPDATE conversations SET last_message_id = ? WHERE id = ?", id, conversationId);
     db.run("UPDATE conversation_members SET last_read_id = ? WHERE conversation_id = ? AND user_id = ?", id, conversationId, userId);

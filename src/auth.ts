@@ -13,7 +13,7 @@ export function sessionUser(token: string): Row | null {
   if (!token) return null;
   const now = Date.now();
   const u = db.get(
-    "SELECT u.*, s.created_at session_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?", sha256(token), now);
+    "SELECT u.*, s.created_at session_at, s.admin_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?", sha256(token), now);
   if (!u || isBanned(u)) return null;
   if (now - u.last_seen_at > MIN) {
     if (u.last_seen_at < midnight(now)) count("active", now);
@@ -21,6 +21,18 @@ export function sessionUser(token: string): Row | null {
     db.run("UPDATE sessions SET used_at = ? WHERE token_hash = ?", now, sha256(token));
   }
   return u;
+}
+const ADMIN_FOR = HOUR, FRESH = 15 * MIN;
+export const confirmAdmin = (token: string) => db.run("UPDATE sessions SET admin_at = ? WHERE token_hash = ?", Date.now(), sha256(token));
+/**
+ * Whether this member proved lately that it is them, for the administration. Activity there keeps it alive.
+ * Who came through another service has no password to ask for, so a fresh login has to do.
+ */
+export function confirmed(u: Row, token: string): boolean {
+  const now = Date.now();
+  if (!(u.admin_at > now - ADMIN_FOR) && !(u.no_password && u.session_at > now - FRESH)) return false;
+  if (!(u.admin_at > now - MIN)) { confirmAdmin(token); u.admin_at = now; }
+  return true;
 }
 export const isBanned = (u: Row) => !!u.banned_at && (!u.banned_until || u.banned_until > Date.now());
 
@@ -68,7 +80,7 @@ export async function login(name: string, password: string, ip: string, device =
   if (failures.blocked(key) || ipFailures.blocked(from)) return { error: "Too many failed attempts. Wait 15 minutes, then try again." };
   failures.hit(key); // count before checking so parallel attempts can't slip through
   ipFailures.hit(from);
-  const user = db.get("SELECT * FROM users WHERE username_key = ? OR email = ?", nameKey(name), name.toLowerCase());
+  const user = byLogin(name);
   // Names that don't exist count, too. Otherwise the answer would tell which ones do.
   const account = user ? String(user.id) : nameKey(name);
   if (accountFailures.blocked(account) && !(user && knownDevice(user.id, device))) return { error: "Somebody tried many wrong passwords for this account. Log in from a browser you have used here before, reset your password, or wait an hour." };
@@ -97,11 +109,16 @@ export function checkEmail(email: string): string {
   if (db.get("SELECT 1 FROM users WHERE email = ?", email.toLowerCase())) return "There is already an account for this email address.";
   return "";
 }
-export function checkAccount(username: string, email: string): string {
+/** Names others had before are taken, too. `userId` is the member who wants this name instead of theirs. */
+export function checkName(username: string, userId = 0): string {
   if (!/^[\p{L}\p{N}][\p{L}\p{N}_-]{2,23}$/u.test(username)) return "The name needs 3 to 24 characters: letters, digits, _ and -.";
-  if (db.get("SELECT 1 FROM users WHERE username_key = ?", nameKey(username))) return "This name is already taken.";
-  return checkEmail(email);
+  return isFree(username, userId) ? "" : "This name is already taken.";
 }
+export const isFree = (username: string, userId = 0) => !db.get("SELECT 1 FROM users WHERE username_key = ?1 AND id <> ?2 UNION ALL SELECT 1 FROM old_names WHERE name_key = ?1 AND user_id <> ?2", nameKey(username), userId);
+export const checkAccount = (username: string, email: string) => checkName(username) || checkEmail(email);
+/** The account for what somebody typed at the login. Browsers may still have an earlier name saved. */
+export const byLogin = (name: string) => db.get("SELECT * FROM users WHERE username_key = ? OR email = ?", nameKey(name), name.toLowerCase())
+  ?? db.get("SELECT u.* FROM old_names o JOIN users u ON u.id = o.user_id WHERE o.name_key = ? AND u.deleted_at IS NULL LIMIT 1", nameKey(name));
 
 /** Shown where the server was started. Without it, whoever finds a new forum first could take it over. */
 export const setupCode = newToken().slice(0, 16);

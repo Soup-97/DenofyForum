@@ -215,6 +215,9 @@ test("Style editor: colours, fonts, own CSS, logo", async () => {
   const logo = /src="(\/asset\/logo\?v=\d+)"/.exec((await guest.get("/")).text)![1];
   assert.match((await guest.get(logo)).headers["content-security-policy"], /default-src 'none'.*sandbox/);
   assert.equal((await admin.post("/admin/style/logo/remove")).status, 303); assert.equal((await guest.get(logo)).status, 404);
+  const place = async () => /<body data-layout="(\w+)"/.exec((await guest.get("/")).text)?.[1], usual = await place(), other = usual === "side" ? "top" : "side";
+  await admin.post("/admin/style", { menu: other }); assert.equal(await place(), other, "the menu goes where the administrator wants it");
+  await admin.post("/admin/style", { menu: "nonsense" }); assert.equal(await place(), usual);
   await admin.post("/admin/style", {}); await admin.post("/admin/style/css", { css: "" });
 });
 

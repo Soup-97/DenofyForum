@@ -4,18 +4,21 @@ import { Access } from "./access.ts";
 import { isBanned } from "./auth.ts";
 import { db, type Row } from "./db.ts";
 import { tellUser } from "./live.ts";
+import { place } from "./notices.ts";
 import { languageOf, settings } from "./settings.ts";
 import { REGULAR, trustOf } from "./trust.ts";
 import { DAY, newToken } from "./util.ts";
+import { seesProfile } from "./who.ts";
 
-/** News that aren't about a post. */
-export function alert(userId: number, text: () => string, link: string, mail = true) {
-  const u = db.get("SELECT language FROM users WHERE id = ?", userId);
-  db.run("INSERT INTO alerts (user_id, text, link, created_at, mailed_at) VALUES (?, ?, ?, ?, ?)", userId, inLanguage(languageOf(u), text), link, Date.now(), mail ? null : Date.now());
-  tellUser(userId);
+/** News that aren't about a post. `kind` is one of those in notices.ts. */
+export function alert(userId: number, text: () => string, link: string, kind = "group") {
+  const u = db.get("SELECT language FROM users WHERE id = ?", userId), to = place(userId, kind);
+  if (!to) return;
+  db.run("INSERT INTO alerts (user_id, text, link, created_at, kind, hidden) VALUES (?, ?, ?, ?, ?, ?)", userId, inLanguage(languageOf(u), text), link, Date.now(), kind, to.hidden);
+  tellUser(userId, to.push);
 }
 
-export const cleanUp = (now = Date.now()) => db.run("DELETE FROM alerts WHERE read_at < ?", now - 90 * DAY);
+export const cleanUp = (now = Date.now()) => db.run("DELETE FROM alerts WHERE read_at < ?1 OR (hidden = 1 AND created_at < ?1)", now - 90 * DAY);
 
 /* ---------- Following and muting ---------- */
 
@@ -53,7 +56,7 @@ export function remindDue(now = Date.now()) {
   for (const b of db.all("SELECT b.*, t.title, t.forum_id, t.user_id author_id, p.deleted_at gone, t.deleted_at topic_gone FROM bookmarks b JOIN posts p ON p.id = b.post_id JOIN topics t ON t.id = p.topic_id WHERE b.remind_at <= ? LIMIT 200", now)) {
     db.run("UPDATE bookmarks SET remind_at = NULL WHERE user_id = ? AND post_id = ?", b.user_id, b.post_id);
     const u = db.get("SELECT * FROM users WHERE id = ?", b.user_id);
-    if (!b.gone && !b.topic_gone && u && new Access(u).sees({ forum_id: b.forum_id, user_id: b.author_id })) alert(b.user_id, () => tr`Reminder: ${b.title}${b.note ? ` (${b.note})` : ""}`, `/post/${b.post_id}`);
+    if (!b.gone && !b.topic_gone && u && new Access(u).sees({ forum_id: b.forum_id, user_id: b.author_id })) alert(b.user_id, () => tr`Reminder: ${b.title}${b.note ? ` (${b.note})` : ""}`, `/post/${b.post_id}`, "reminder");
   }
 }
 
@@ -63,7 +66,7 @@ export const groupsOf = (userId: number) => db.all("SELECT g.*, x.auto FROM user
 export function joinGroup(userId: number, groupId: number, auto = false) {
   db.tx(() => {
     // Team groups are given by administrators only, as a member's main group.
-    if (!db.get("SELECT 1 FROM groups WHERE id = ? AND builtin = 0 AND is_staff = 0", groupId)) return;
+    if (!db.get("SELECT 1 FROM groups WHERE id = ? AND builtin = 0 AND is_staff = 0 AND areas = ''", groupId)) return;
     db.run("INSERT OR IGNORE INTO user_groups VALUES (?, ?, ?, ?)", userId, groupId, auto ? 1 : 0, Date.now());
     db.run("DELETE FROM group_requests WHERE user_id = ? AND group_id = ?", userId, groupId);
   });
@@ -72,7 +75,7 @@ export const leaveGroup = (userId: number, groupId: number) => db.run("DELETE FR
 const REACTIONS = "(SELECT COUNT(DISTINCT r.user_id) FROM reactions r JOIN posts p ON p.id = r.post_id WHERE p.user_id = u.id AND p.deleted_at IS NULL)";
 /** Members enter automatic groups when they fulfil the rules, and leave when they no longer do. */
 export function promote(now = Date.now()) {
-  for (const g of db.all("SELECT * FROM groups WHERE joining = 'auto' AND is_staff = 0 AND builtin = 0")) {
+  for (const g of db.all("SELECT * FROM groups WHERE joining = 'auto' AND is_staff = 0 AND areas = '' AND builtin = 0")) {
     const fits = `u.deleted_at IS NULL AND u.banned_at IS NULL AND u.post_count >= ${g.need_posts} AND u.created_at <= ${now - g.need_days * DAY} AND (${g.need_reactions} = 0 OR ${REACTIONS} >= ${g.need_reactions})`;
     for (const u of db.all(`SELECT u.id FROM users u WHERE ${fits} AND NOT EXISTS (SELECT 1 FROM user_groups x WHERE x.user_id = u.id AND x.group_id = ?) LIMIT 1000`, g.id)) {
       joinGroup(u.id, g.id, true);
@@ -97,7 +100,7 @@ export const RULES: Record<string, { label: string; count: string }> = {
 };
 export function giveBadge(userId: number, b: Row, reason = ""): boolean {
   if (!db.run("INSERT OR IGNORE INTO user_badges VALUES (?, ?, ?, ?)", userId, b.id, reason, Date.now()).changes) return false;
-  alert(userId, () => tr`You received the badge “${tr(b.title)}”${reason ? `: ${reason}` : ""}`, `/member/${userId}`, false);
+  alert(userId, () => tr`You received the badge “${tr(b.title)}”${reason ? `: ${reason}` : ""}`, `/member/${userId}`, "badge");
   return true;
 }
 /** Only looks at people who were here lately, so it stays quick in large forums. */
@@ -115,7 +118,7 @@ export const rankFor = (list: Row[], posts: number): string => list.filter((r) =
 
 export const fields = () => db.all("SELECT * FROM profile_fields ORDER BY position, id");
 /** Field values this person may see. */
-export const valuesFor = (a: Access, userId: number, inPosts = false) => db.all(
+export const valuesFor = (a: Access, userId: number, inPosts = false) => !seesProfile(a, db.get("SELECT id, see_profile FROM users WHERE id = ?", userId)!) ? [] : db.all(
   `SELECT f.*, v.value FROM profile_values v JOIN profile_fields f ON f.id = v.field_id
    WHERE v.user_id = ? AND (f.audience = 'all' OR (f.audience = 'members' AND ? = 1) OR ? = 1)${inPosts ? " AND f.in_posts = 1" : ""} ORDER BY f.position, f.id`, userId, a.user ? 1 : 0, a.isStaff || a.user?.id === userId ? 1 : 0);
 /** Checks one entered value. Returns an error message or an empty string. */

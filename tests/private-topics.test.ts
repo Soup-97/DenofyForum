@@ -11,6 +11,7 @@ const F = await import("../src/forum.ts");
 const M = await import("../src/moderation.ts");
 const files = await import("../src/files.ts");
 const { Access } = await import("../src/access.ts");
+const { explain } = await import("../src/explain.ts");
 const { signups } = await import("../src/auth.ts");
 const { saveSettings } = await import("../src/settings.ts");
 const { exportUser } = await import("../src/privacy.ts");
@@ -112,6 +113,11 @@ test("The topic itself: who may open it, and that others can't even tell that it
     assert.equal((await all[n].get(`/post/${reply}`)).status, MAY[n] ? 303 : 404, `${n} post`);
   }
   assert.match((await all.Anna.get(`/topic/${secret}`)).text, /Private<\/span>/);
+});
+
+test("The explanation of a permission says it", async () => {
+  const said = (n: Name) => JSON.stringify(explain(n === "guest" ? null : db.get("SELECT * FROM users WHERE username = ?", n)!, help, "view"));
+  assert.match(said("Ben"), /they see only their own/); assert.match(said("Mod"), /because they moderate/);
 });
 
 test("Writing doors are closed, too", async () => {

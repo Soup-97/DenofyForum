@@ -257,6 +257,9 @@
      "answer_votes": "boolean",
      "may_start_topics": "boolean",
      "may_reply": "boolean",
+     "may_attach_files": "boolean",
+     "may_create_polls": "boolean",
+     "may_react": "boolean",
      "questions": {
       "[]": {
        "text": "string",
@@ -284,6 +287,9 @@
    "answer_votes": "boolean",
    "may_start_topics": "boolean",
    "may_reply": "boolean",
+   "may_attach_files": "boolean",
+   "may_create_polls": "boolean",
+   "may_react": "boolean",
    "questions": {
     "[]": {
      "text": "string",
@@ -521,6 +527,7 @@
  },
  "extensions": {
   "api": {
+   "admin": "there",
    "alert": "there",
    "block": "there",
    "check": "there",
