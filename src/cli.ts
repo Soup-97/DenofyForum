@@ -4,12 +4,14 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
-import { checkPassword, createUser, nameKey, setPassword } from "./auth.ts";
+import { checkName, checkPassword, createUser, nameKey, needsSetup, setPassword } from "./auth.ts";
 import { backup } from "./backup.ts";
 import { VERSION } from "./config.ts";
 import { db, type Row } from "./db.ts";
 import { render, logAction, searchable } from "./forum.ts";
 import { newFolder } from "./own-folder.ts";
+import { rename } from "./names.ts";
+import { isLastAdmin } from "./privacy.ts";
 import { settings, saveSettings } from "./settings.ts";
 import { disable } from "./twofactor.ts";
 import { DAY, fmt, fullDate } from "./util.ts";
@@ -62,13 +64,19 @@ const commands: Record<string, Command> = {
     table(["Id", "Name", "Email", "Group", "Posts", "Last seen", ""], db.all(`SELECT u.*, g.name group_name FROM users u JOIN groups g ON g.id = u.group_id WHERE u.deleted_at IS NULL AND (instr(u.username_key, ?1) OR instr(u.email, ?1)) AND (?2 = '' OR g.name = ?2 COLLATE NOCASE) ORDER BY u.id LIMIT 200`, nameKey(q), String(o.group ?? ""))
       .map((u) => [u.id, u.username, u.email, u.group_name, u.post_count, fullDate(u.last_seen_at), u.banned_at ? "banned" : ""]));
   } },
-  "member:add": { usage: "member:add <name> <email> [--group name]", text: "Create an account. Asks for the password", options: { group: { type: "string" } }, async run([name, email], o) {
+  "member:add": { usage: "member:add <name> <email> [--group name]", text: "Create an account. Asks for the password. The first one administers the forum", options: { group: { type: "string" } }, async run([name, email], o) {
     if (!name || !email) throw new Wrong("Name and email address are needed.");
-    const g = o.group ? group(String(o.group)) : undefined, { id, error } = await createUser(name, email, await secret("Password"));
+    const first = needsSetup(), g = o.group && !first ? group(String(o.group)) : undefined, { id, error } = await createUser(name, email, await secret("Password"), first);
     if (!id) throw new Wrong(error!);
     db.run("UPDATE users SET email_verified_at = ? WHERE id = ?", Date.now(), id);
     if (g) db.run("UPDATE users SET group_id = ? WHERE id = ?", g.id, id);
+    if (first) { saveSettings({ guide: "open" }); return out(`Created ${name}, who administers the forum.`); }
     note("Member created", name, `/member/${id}`); out(`Created ${name}${g ? ` in the group ${g.name}` : ""}.`);
+  } },
+  "member:rename": { usage: "member:rename <name> <new name>", text: "Give a member another name", run([name, to = ""]) {
+    const u = member(name), error = checkName(to, u.id) || (to === u.username ? "That is already the name." : "");
+    if (error) throw new Wrong(error);
+    rename(u, to, db.value("SELECT u.id FROM users u JOIN groups g ON g.id = u.group_id WHERE g.is_admin = 1 AND u.deleted_at IS NULL ORDER BY u.id LIMIT 1") ?? u.id); out(`${u.username} is now called ${to}.`);
   } },
   "member:password": { usage: "member:password <name>", text: "Set a new password. Logs out all devices", async run([name]) {
     const u = member(name), p = await secret(`New password for ${u.username}`), error = checkPassword(p);
@@ -78,8 +86,8 @@ const commands: Record<string, Command> = {
     note("Password set", u.username, `/member/${u.id}`); out(`${u.username} has a new password.`);
   } },
   "member:group": { usage: "member:group <name> <group>", text: "Move a member to another main group", run([name, to]) {
-    const u = member(name), g = group(to), admins = db.value("SELECT COUNT(*) FROM users u JOIN groups g ON g.id = u.group_id WHERE g.is_admin = 1 AND u.deleted_at IS NULL");
-    if (!g.is_admin && admins < 2 && db.value("SELECT is_admin FROM groups WHERE id = ?", u.group_id)) throw new Wrong(`${u.username} is the only administrator. Make somebody else one first.`);
+    const u = member(name), g = group(to);
+    if (!g.is_admin && isLastAdmin(u)) throw new Wrong(`${u.username} is the only administrator. Make somebody else one first.`);
     db.run("UPDATE users SET group_id = ? WHERE id = ?", g.id, u.id);
     note("Group changed", `${u.username}: ${g.name}`, `/member/${u.id}`); out(`${u.username} is now in the group ${g.name}.`);
   } },

@@ -44,7 +44,8 @@ Usage: sudo sh install.sh [options]
   --dir FOLDER       With --docker: use this folder
   --from FOLDER      Install the source code in this folder instead of a release
   --release          Download a release, even if there is source code beside this script
-  --yes              Don't ask anything
+  --yes              Don't ask anything. The first account comes from the variables ADMIN_NAME, ADMIN_EMAIL and
+                     ADMIN_PASSWORD. Without them, create it on the page /setup right afterwards
   --help
 
 For packages and tests: --prefix FOLDER puts everything below that folder, --user NAME uses an existing user.
@@ -83,6 +84,35 @@ ask_mail() {
   ask "Sender address" "forum@$domain"; mail_from=$answer
   scheme=smtp; [ "$mail_port" != 465 ] || scheme=smtps
   if [ -n "$mail_user" ]; then smtp="$scheme://$(encode "$mail_user"):$(encode "$secret")@$host:$mail_port"; else smtp="$scheme://$host:$mail_port"; fi
+}
+
+# The first account administers the forum, and whoever comes first gets it. So it is made before the forum can be reached.
+# Uses the function "forum", which runs a command of the forum.
+no_account() { case $(umask 077; forum members 2>/dev/null) in "Nothing found."*) return 0 ;; *) return 1 ;; esac; }
+make_account() { # Returns 1 if nobody was there to answer
+  name=${ADMIN_NAME:-}; email=${ADMIN_EMAIL:-}; secret=${ADMIN_PASSWORD:-}
+  if [ "$yes" = 1 ]; then
+    [ -n "$name$email$secret" ] || return 1
+    printf %s "$secret" | (umask 077; forum member:add "$name" "$email") || { say "The account from ADMIN_NAME, ADMIN_EMAIL and ADMIN_PASSWORD can't be created, see above."; return 1; }
+    return 0
+  fi
+  say "With this account you log in and administer the forum." >&3
+  while :; do
+    ask "Your name in the forum" "$name"; name=$answer
+    ask "Your email address" "$email"; email=$answer
+    ask_secret "Password, at least 10 characters (nothing appears while you type)"; secret=$answer
+    ask_secret "The same password again"
+    if [ "$answer" != "$secret" ]; then say "These are two different passwords." >&3; continue; fi
+    ! printf %s "$secret" | (umask 077; forum member:add "$name" "$email") || return 0
+  done
+}
+how_to_begin() { # how_to_begin <address>
+  if no_account; then
+    say "The forum has no account yet. Create the first one now, because whoever is first administers the forum:"
+    say ""
+    say "  $1/setup"
+  else say "The forum runs at $1"; fi
+  say ""
 }
 
 check_domain() {
@@ -432,6 +462,7 @@ $([ -z "$installed" ] || echo "  - replace version $installed. A backup comes fi
 $([ -z "$by_hand" ] || echo "  - move the forum that was installed by hand from $app to $app-by-hand. It stays there until you delete it")
   - $(if id "$user" >/dev/null 2>&1; then echo "use the user $user"; else echo "create the user $user, who can't log in"; fi)
   - $([ "$keep_env" = 1 ] && echo "keep the settings in $envfile and the data in $data" || echo "write the settings to $envfile, only for root to read, and keep the data in $data")
+  - ask for your account, if the forum has none
   - start the services denofy and denofy-update, and add the command $command
 $([ "$caddy" = 0 ] || { have caddy && echo "  - add $domain to the settings of Caddy, which is installed already" || echo "  - install Caddy from the packages of this system, for $domain"; })
 ~
@@ -507,6 +538,7 @@ JSON
     rm -rf "$app/releases/.new-local"
     copy_program "$source" "$app/releases/.new-local"
   fi
+  forum() { "$command" "$@"; }
   write_units
   ln -sfn "$app/current/server/denofy" "$command"
   [ -z "$prefix" ] && have restorecon && restorecon -R "$app" "$units" >/dev/null 2>&1 || true
@@ -529,6 +561,7 @@ JSON
     mv "$app/releases/.new-local" "$app/releases/$version"
     ln -sfn "../../node/$node_name" "$app/releases/$version/node"
     ln -sfn "releases/$version" "$app/current"
+    if no_account; then step "Your account"; make_account || true; fi
     systemctl enable denofy denofy-update.service denofy-update.path >/dev/null 2>&1
     systemctl restart denofy
   fi
@@ -537,12 +570,7 @@ JSON
   [ "$caddy" = 0 ] || install_caddy
 
   step "Done"
-  if link=$("$command" setup-link 2>/dev/null); then
-    say "Create the first account here. It administers the forum. The code keeps others from being faster than you:"
-    say ""
-    say "  $link"
-  else say "The forum runs at $url"; fi
-  say ""
+  how_to_begin "$url"
   if [ "$caddy" = 0 ] && [ "${url#https}" != "$url" ]; then
     say "A web server with HTTPS still has to pass requests for $domain on to http://127.0.0.1:$port."
     say "docs/INSTALL.md has the settings for Caddy and nginx."
@@ -581,6 +609,7 @@ This will happen:
   - $(if [ "$download" = 1 ]; then echo "put the newest release in $dir"; else echo "use the source code in $source"; fi)
   - $([ -f "$dir/.env" ] && echo "keep the settings in $dir/.env" || echo "write the settings to $dir/.env")
 $([ "$present" = 0 ] || echo "  - make a backup, if the forum is running")
+  - ask for your account, if the forum has none
   - build the image and start the forum and Caddy, which needs the ports 80 and 443
 PLAN
   [ "$yes" = 1 ] || agree "Go ahead?" yes || die "Nothing was changed."
@@ -616,22 +645,19 @@ PLAN
   fi
   step "Building and starting. The first time, this takes a few minutes"
   cd "$dir"
-  docker compose up -d --build
+  forum() { docker compose exec -T forum node --disable-warning=ExperimentalWarning src/cli.ts "$@"; }
+  docker compose up -d --build forum # still without Caddy, so nobody can reach it
   i=0
   until docker compose exec -T forum node -e "fetch('http://127.0.0.1:8000/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))" 2>/dev/null; do
     i=$((i + 1))
     [ "$i" -lt 60 ] || { docker compose logs --tail 20 forum; die "The forum doesn't answer. The lines above say why. How to go back to the version before is in docs/BACKUPS.md."; }
     sleep 2
   done
+  if no_account; then step "Your account"; make_account || true; fi
+  docker compose up -d
   step "Done"
   address="https://$(sed -n "s/^DOMAIN=['\"]*\([^'\"]*\)['\"]*\$/\1/p" .env)"
-  code=$(docker compose logs --no-log-prefix forum 2>/dev/null | sed -n 's/^Denofy is running.*/-/p; s/.*\/setup?code=\([A-Za-z0-9_-]*\).*/\1/p' | tail -n 1)
-  if [ -n "$code" ] && [ "$code" != - ]; then
-    say "Create the first account here. It administers the forum. The code keeps others from being faster than you:"
-    say ""
-    say "  $address/setup?code=$code"
-  else say "The forum runs at $address"; fi
-  say ""
+  how_to_begin "$address"
   say "Your own extensions and themes belong in $dir/own. Remove everything: sh uninstall.sh"
 }
 

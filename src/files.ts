@@ -38,7 +38,7 @@ export const usedBy = (userId: number): number => db.value("SELECT COALESCE(SUM(
 
 /** Stores a file. Returns an error message or the new file. `unlimited` ignores the size limits, for imports. */
 export function store(a: Access, rawName: string, data: Buffer, unlimited = false): string | Row {
-  if (!a.fileMb && !unlimited) return "Your group can't upload files.";
+  if (!unlimited && !(a.fileMb && a.fineSomewhere("attach"))) return "Your group can't upload files.";
   if (!data.length) return "The file is empty.";
   const name = basename(rawName.normalize("NFC").replaceAll("\\", "/")).replace(/[\p{Cc}\u202A-\u202E\u2066-\u2069]/gu, "").trim().slice(-120) || "file";
   let ext = /\.([a-z0-9]{1,8})$/i.exec(name)?.[1].toLowerCase() ?? "";
@@ -70,16 +70,16 @@ export async function read(f: Row): Promise<Buffer | null> {
 }
 
 /** Pages for certain groups, and those that aren't published, are only for administrators besides them. */
-export const maySeePage = (a: Access, p?: Row) => !!p && (!!a.group.is_admin || (!!p.live && (!p.groups || a.groups.some((g) => p.groups.split(",").includes(String(g.id))))));
+export const maySeePage = (a: Access, p?: Row) => !!p && (!!a.group.is_admin || a.areas.has("looks") || (!!p.live && (!p.groups || a.groups.some((g) => p.groups.split(",").includes(String(g.id))))));
 export function mayOpen(a: Access, f: Row): boolean {
   const mine = a.user?.id === f.user_id;
   const uses = db.all(
-    `SELECT u.message_id, u.page_id, p.deleted_at, p.pending, t.deleted_at topic_deleted, t.pending topic_pending, t.forum_id FROM file_uses u
+    `SELECT u.message_id, u.page_id, p.deleted_at, p.pending, t.deleted_at topic_deleted, t.pending topic_pending, t.forum_id, t.user_id FROM file_uses u
      LEFT JOIN posts p ON p.id = u.post_id LEFT JOIN topics t ON t.id = p.topic_id WHERE u.file_id = ?`, f.id);
   if (!uses.length) return mine;
   return uses.some((u) => u.page_id ? maySeePage(a, db.get("SELECT * FROM own_pages WHERE id = ?", u.page_id)) : u.message_id
     ? !!a.user && !!db.get("SELECT 1 FROM messages m JOIN conversation_members c ON c.conversation_id = m.conversation_id WHERE m.id = ? AND c.user_id = ?", u.message_id, a.user.id)
-    : a.can("view", u.forum_id) && ((!u.deleted_at && !u.topic_deleted) || (mine && (u.pending || u.topic_pending)) || a.can("moderate", u.forum_id)));
+    : a.sees(u) && ((!u.deleted_at && !u.topic_deleted) || (mine && (u.pending || u.topic_pending)) || a.can("moderate", u.forum_id)));
 }
 
 /** Remembers which files a post or message contains. Only files the writer can open count, so guessing or passing on addresses opens nothing. */

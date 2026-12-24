@@ -1,12 +1,12 @@
 {
   "denofy": 1,
   "name": "Modern",
-  "description": "Clear and airy, with all forums at the side.",
+  "description": "White cards on a soft background, with all forums at the side.",
   "author": "Denofy",
   "version": "1.0.0",
   "layout": "side",
   "header": "plain",
   "corners": 12,
-  "light": { "bg": "#ffffff", "panel": "#ffffff", "sunk": "#f6f7f9", "ink": "#14161c", "soft": "#5b6170", "line": "#e6e8ed", "accent": "#2a4bdb", "wash": "#edf1ff", "btn": "#2a4bdb", "btnink": "#ffffff", "mark": "#ffd84d", "tally": "#2a4bdb", "bad": "#b3202c", "badwash": "#fdecee", "bar": "#14161c" },
-  "dark": { "bg": "#0f1115", "panel": "#15181e", "sunk": "#0b0d10", "ink": "#eceef3", "soft": "#9ca2b1", "line": "#262a33", "accent": "#9db2ff", "wash": "#1c2442", "btn": "#4363ee", "btnink": "#ffffff", "mark": "#ffd84d", "tally": "#9db2ff", "bad": "#ff9aa2", "badwash": "#3a1b20", "bar": "#15181e" }
+  "light": { "bg": "#f3f4f9", "panel": "#ffffff", "sunk": "#f6f7fb", "ink": "#14161c", "soft": "#5b6170", "line": "#e2e5ee", "accent": "#2a4bdb", "wash": "#edf1ff", "btn": "#2a4bdb", "btnink": "#ffffff", "mark": "#ffd84d", "tally": "#2a4bdb", "bad": "#b3202c", "badwash": "#fdecee", "bar": "#14161c" },
+  "dark": { "bg": "#0c0e13", "panel": "#161a22", "sunk": "#10131a", "ink": "#eceef3", "soft": "#9ca2b1", "line": "#282d3a", "accent": "#9db2ff", "wash": "#1c2442", "btn": "#4363ee", "btnink": "#ffffff", "mark": "#ffd84d", "tally": "#9db2ff", "bad": "#ff9aa2", "badwash": "#3a1b20", "bar": "#15181e" }
 }

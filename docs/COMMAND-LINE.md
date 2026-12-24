@@ -6,7 +6,8 @@ Run `npm run denofy` without a command for the list. If you used the [installer]
 | --- | --- |
 | `status`, `check` | Numbers about the forum; look for damage in the database |
 | `members [search] [--group name]` | List members |
-| `member:add <name> <email> [--group name]` | Create an account |
+| `member:add <name> <email> [--group name]` | Create an account. The first one administers the forum |
+| `member:rename <name> <new name>` | Give a member another name. The old one stays reserved |
 | `member:password <name>` | Set a new password |
 | `member:group <name> <group>` | Change the main group |
 | `member:logout <name>` | Log out everywhere and delete API keys |
@@ -31,4 +32,4 @@ npm run denofy -- member:password Mara
 
 Passwords are asked for, never given in the command, because the history of your shell would keep them. In scripts, send them through standard input.
 
-With the installer, there are also `sudo denofy restore [file]`, `setup-link` for the address of the first account, `log`, `start`, `stop` and `restart`.
+With the installer, there are also `sudo denofy restore [file]`, `log`, `start`, `stop` and `restart`.

@@ -6,13 +6,15 @@ import { config } from "./config.ts";
 import { Raw } from "./html.ts";
 import type { Row } from "./db.ts";
 import { Access } from "./access.ts";
-import { sessionUser } from "./auth.ts";
+import { areasAt } from "./admin-menu.ts";
+import { confirmed, sessionUser } from "./auth.ts";
 import { keyUser } from "./keys.ts";
 import { logError } from "./errors.ts";
 import { guard } from "./guard.ts";
 import { newPlace } from "./old-links.ts";
 import { network } from "./util.ts";
 import { fromBrowser, inLanguage, languages, tr } from "./i18n.ts";
+import { imageSources, throughUs } from "./pictures.ts";
 import { settings } from "./settings.ts";
 import { errorPage } from "./views/layout.ts";
 
@@ -25,6 +27,10 @@ export class Redirect extends Error {
   readonly to: string;
   constructor(to: string) { super("redirect"); this.to = to; }
 }
+/** The administration asks for the password first. What was sent waits meanwhile, see routes/confirm.ts. */
+export class Unconfirmed extends Error {}
+const asking: { page?: (c: Ctx) => Promise<Res> } = {};
+export const onUnconfirmed = (page: (c: Ctx) => Promise<Res>) => { asking.page = page; };
 export const notFound = (what = "This page doesn't exist.") => new HttpError(404, what);
 export const forbidden = (why = "You don't have permission to do that.") => new HttpError(403, why);
 
@@ -45,7 +51,12 @@ export class Ctx {
   /** Requests to the API identify themselves with a key and never with cookies, so other sites can't misuse a login. */
   readonly api: boolean;
   readonly badKey: boolean = false;
+  /** Only the content of an administration page is wanted, without anything around it: for the search in there. */
+  bare = false;
+  /** Set by pages whose editor belongs to a forum where this member can't attach files. */
+  noFiles = false;
   private outCookies: string[] = [];
+  private sent?: Buffer;
   private readonly inCookies: Map<string, string>;
 
   constructor(req: IncomingMessage) {
@@ -111,14 +122,25 @@ export class Ctx {
     if (!this.access.isStaff) throw forbidden();
     return u;
   }
-  needAdmin(): Row {
+  /** May administer the page at this address, or the given areas, without having been asked for the password. */
+  needArea(areas: readonly string[] = areasAt(this.path)): Row {
     const u = this.need();
     if (this.access.paused) throw new Redirect("/account/security");
-    if (!this.access.isAdmin) throw forbidden();
+    if (!this.access.mayAdmin(areas)) throw forbidden(this.access.areas.size ? "You administer other areas of this forum. Ask a full administrator." : undefined);
+    return u;
+  }
+  /**
+   * For everything in the administration. The address decides which area it is, see admin-menu.ts.
+   * Also asks for the password if that wasn't done lately.
+   */
+  needAdmin(areas?: readonly string[]): Row {
+    const u = this.needArea(areas);
+    if (!confirmed(u, this.cookie("sid"))) throw new Unconfirmed();
     return u;
   }
 
   async raw(limit: number): Promise<Buffer> {
+    if (this.sent) return this.sent;
     const chunks: Buffer[] = [];
     let size = 0;
     for await (const c of this.req) {
@@ -126,12 +148,12 @@ export class Ctx {
       if (size > limit) throw new HttpError(413, "That is too large.");
       chunks.push(c as Buffer);
     }
-    return Buffer.concat(chunks);
+    return this.sent = Buffer.concat(chunks);
   }
   async form(): Promise<Form> { return new Form((await this.raw(400_000)).toString("utf8")); }
 
   html(body: Raw, status = 200): Res {
-    return { status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "private, no-store" }, body: "<!doctype html>" + body.s };
+    return { status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "private, no-store" }, body: "<!doctype html>" + throughUs(body.s) };
   }
   json(data: unknown, status = 200): Res {
     return { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" }, body: JSON.stringify(data) };
@@ -243,6 +265,15 @@ async function dispatch(c: Ctx): Promise<Res> {
   throw pathExists ? new HttpError(405, "This address can't be called that way.") : notFound();
 }
 
+/** What a page of this site shows to the same person, without its frame. */
+export async function inside(c: Ctx, address: string): Promise<string> {
+  const url = new URL(address, "http://local"), own = (value: unknown) => ({ value, writable: true }), r = routes.find((x) => x.method === "GET" && x.re.test(url.pathname));
+  if (!r) return "";
+  const m = r.re.exec(url.pathname)!, x: Ctx = Object.create(c, { url: own(url), bare: own(true), flash: own(""), route: own(r.pattern), params: own(Object.fromEntries(r.keys.map((k, i) => [k, m[i + 1]]))) });
+  const out = await r.fn(x);
+  return out.status === 200 && typeof out.body === "string" ? out.body : "";
+}
+
 async function handle(req: IncomingMessage, res: ServerResponse) {
   let c: Ctx | undefined;
   let out: Res;
@@ -251,6 +282,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     out = await inLanguage(now.language, () => dispatch(now));
   } catch (e) {
     if (e instanceof Redirect && c) out = c.redirect(e.to);
+    else if (e instanceof Unconfirmed && c && asking.page) { const now = c; out = await inLanguage(now.language, () => asking.page!(now)); }
     else {
       const status = e instanceof HttpError ? e.status : 500;
       const text = e instanceof HttpError ? e.message : "Something went wrong. Try again in a moment.", message = c ? inLanguage(c.language, () => tr(text)) : text;
@@ -261,7 +293,8 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     }
   }
   if (c && !c.api && req.method === "GET" && out.status === 200 && !c.path.startsWith("/admin") && String(out.headers["Content-Type"]).startsWith("text/html")) countView(!!c.user, String(req.headers["user-agent"] ?? ""));
-  const headers: Record<string, string | string[]> = { ...SECURITY, ...(HTTPS ? { "Strict-Transport-Security": "max-age=15552000" } : {}), ...out.headers };
+  const page = String(out.headers["Content-Type"]).startsWith("text/html") ? { "Content-Security-Policy": SECURITY["Content-Security-Policy"].replace("'self' https: data: blob:", imageSources()) } : {};
+  const headers: Record<string, string | string[]> = { ...SECURITY, ...page, ...(HTTPS ? { "Strict-Transport-Security": "max-age=15552000" } : {}), ...out.headers };
   if (c?.api) headers["Access-Control-Allow-Origin"] = "*";
   if (c?.api && out.status === 401) headers["WWW-Authenticate"] = "Bearer";
   const cookies = c?.cookies ?? [];

@@ -25,6 +25,33 @@ export const guarded = (allowed: (ip: string) => boolean): LookupFunction => (ho
     if ((options as { all?: boolean }).all) (done as any)(null, list); else done(null, list[0].address, list[0].family);
   });
 
+export interface Fetched { status: number; type: string; body: Buffer; url: string; etag: string; modified: string }
+export interface FetchRules { allowed?: (ip: string) => boolean; ports?: string[] }
+/** Any address, also from strangers: every step of a redirect is checked again, and size and time are limited. */
+export async function fetchFile(address: string, o: FetchRules & { max: number; time?: number; headers?: Record<string, string> }): Promise<Fetched> {
+  const allowed = o.allowed ?? publicAddress, signal = AbortSignal.timeout(o.time ?? 10_000);
+  for (let hops = 0, at = address; hops < 5; hops++) {
+    const u = new URL(at), host = u.hostname.replace(/^\[|\]$/g, "");
+    if (!/^https?:$/.test(u.protocol) || u.username || u.password || !(o.ports ?? ["", "80", "443"]).includes(u.port) || (isIP(host) && !allowed(host))) throw new Error("Address not allowed");
+    const r = await new Promise<Fetched & { to?: string }>((ok, fail) => {
+      const req = (u.protocol === "https:" ? https : http)(u, { lookup: guarded(allowed), agent: false, signal, headers: { "User-Agent": "Mozilla/5.0 (compatible; Denofy/1.0)", "Accept-Encoding": "identity", ...o.headers } }, (res) => {
+        const { statusCode: status = 0, headers: h } = res, chunks: Buffer[] = [];
+        const done = (body: Buffer, to?: string) => ok({ status, type: h["content-type"] ?? "", body, url: u.href, etag: h.etag ?? "", modified: h["last-modified"] ?? "", to });
+        const stop = (e: Error) => { fail(e); req.destroy(); };
+        if ([301, 302, 303, 307, 308].includes(status) && h.location) { done(Buffer.alloc(0), h.location); req.destroy(); return; }
+        if (Number(h["content-length"]) > o.max) return stop(new Error("The answer is too large"));
+        if (h["content-encoding"] && h["content-encoding"] !== "identity") return stop(new Error("The answer is compressed in a way that wasn't asked for"));
+        let size = 0;
+        res.on("data", (d: Buffer) => { size += d.length; if (size > o.max) stop(new Error("The answer is too large")); else chunks.push(d); });
+        res.on("end", () => done(Buffer.concat(chunks))).on("error", fail);
+      });
+      req.on("error", fail).end();
+    });
+    if (!r.to) return r;
+    at = new URL(r.to, u).href;
+  }
+  throw new Error("Too many redirects");
+}
 
 export interface Reply { status: number; body: string }
 interface Request { method?: string; headers?: Record<string, string>; body?: string; max?: number; minutes?: number }

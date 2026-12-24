@@ -72,7 +72,7 @@ export function guard(c: Ctx): Res | undefined {
   if (!c.user) {
     const agent = String(c.req.headers["user-agent"] ?? "").toLowerCase();
     if (agent && refused(s).some((a) => agent.includes(a))) return notice(403, "Not allowed", "This forum doesn't allow automated reading by this program. See /robots.txt.", 0);
-    if (!/^\/(avatar|file|oauth)\//.test(c.path) && tooFast(c)) return notice(429, "Too many pages", "You're opening pages very fast. Wait a minute and try again. Members who are logged in don't have this limit.", 60);
+    if (!/^\/(avatar|file|picture|oauth)\//.test(c.path) && tooFast(c)) return notice(429, "Too many pages", "You're opening pages very fast. Wait a minute and try again. Members who are logged in don't have this limit.", 60);
     if (isBlocked(c.ip) && !DURING_MAINTENANCE.has(c.path) && !/^\/(contact|report|objection\/|case\/|static\/|reset\/|forgot)/.test(c.path)) return notice(403, "Not allowed", "This forum isn't available from your connection. Members can log in at /login. If you think this is a mistake, write to us at /contact.", 0);
     if (state.overloaded && !DURING_MAINTENANCE.has(c.path)) return notice(503, "Very busy right now", "Please try again in a minute.", 60);
   }

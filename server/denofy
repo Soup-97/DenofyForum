@@ -14,7 +14,6 @@ Usage: denofy <command>
 
   update               Install the newest version
   restore [file]       Stop the forum, restore a backup, start it again. Without a file: list them
-  setup-link           The address for creating the first account
   log                  What the forum says, the newest last
   start, stop, restart
 
@@ -43,12 +42,6 @@ case $1 in
     run src/restore.ts "$1" || code=$?
     systemctl start "$service"
     exit "$code" ;;
-  setup-link)
-    # Every start makes a new code, so the last one counts. No code: the forum has an account already.
-    code=$(journalctl -u "$service" -o cat --no-pager -n 2000 2>/dev/null | sed -n 's/^Denofy is running.*/-/p; s/.*\/setup?code=\([A-Za-z0-9_-]*\).*/\1/p' | tail -n 1)
-    [ -n "$code" ] && [ "$code" != - ] || { echo "The forum has an account already, or it isn't running." >&2; exit 1; }
-    url=$(sed -n 's/^BASE_URL="*\([^"]*\)"*$/\1/p' "$(sed -n 's/.*"env": *"\([^"]*\)".*/\1/p' "$app/install.json")")
-    echo "$url/setup?code=$code" ;;
   log)
     exec journalctl -u "$service" -n 200 -f ;;
   start | stop | restart)

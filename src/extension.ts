@@ -18,6 +18,8 @@ import { saveSettings, settings } from "./settings.ts";
 import { folderOf, foldersIn, linkSource } from "./own-folder.ts";
 import { addTheme } from "./themes.ts";
 import { layout } from "./views/layout.ts";
+import { adminPage } from "./views/admin.ts";
+import { addAdminPage } from "./admin-menu.ts";
 
 export { html, raw } from "./html.ts";
 export { tr } from "./i18n.ts";
@@ -47,10 +49,12 @@ export interface Api {
   /** Your own pages. POST requests are protected against CSRF; checking permissions is up to you (c.need(), c.needAdmin()). */
   get: typeof get;
   post: typeof post;
-  /** Render content inside the forum layout. */
+  /** Render content inside the forum layout. Below /admin/, the menu of the administration stands beside it. */
   page: (c: Ctx, title: string, body: Raw) => ReturnType<Ctx["html"]>;
   /** Entry in the main menu. */
   nav: (href: string, label: string) => Undo;
+  /** Entry in the menu of the administration, for your own pages below /admin/. Only full administrators see it. */
+  admin: (href: string, label: string) => Undo;
   /** Questions for administrators under Admin, Extensions. Read the answers with option(). */
   settings: (list: Setting[]) => void;
   option: (name: string) => string;
@@ -100,7 +104,7 @@ function apiFor(id: string, r: Running): Api {
   };
   const api: Api = {
     on: keep(on) as typeof on, filterText: keep(addFilter), check: keep(addCheck), block: keep(addBlock) as Api["block"], get: keep(get), post: keep(post), db,
-    page: (c, title, body) => c.html(layout(c, { title, body })),
+    page: (c, title, body) => c.html(c.path.startsWith("/admin/") ? adminPage(c, title, body, false) : layout(c, { title, body })), admin: keep(addAdminPage),
     nav: keep((href, label) => put(navLinks, { href, label })),
     settings: (list) => { r.settings = list; },
     option: (name) => { const v = stored(id, name); return v ?? r.settings.find((x) => x.name === name)?.value ?? ""; },

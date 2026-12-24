@@ -4,7 +4,6 @@ import { createHash } from "node:crypto";
 import { get, notFound, type Ctx, type Res } from "../http.ts";
 import { esc } from "../html.ts";
 import { db, type Row } from "../db.ts";
-import { idList } from "../access.ts";
 import { AI_AGENTS } from "../agents.ts";
 import { all as allPages, front, href as pageHref } from "../own-pages.ts";
 import { maySeePage } from "../files.ts";
@@ -45,15 +44,15 @@ ${p.summary ? `<summary>${xml(p.summary)}</summary>` : ""}<content type="html">$
 }
 
 get("/feed", (c) => feed(c, tr`New topics in ${settings().name}`, "/",
-  db.all(`${POSTS} AND p.id = t.first_post_id AND t.forum_id IN ${idList(guest().forums())}${NEWEST}`), (p) => p.title));
+  db.all(`${POSTS} AND p.id = t.first_post_id AND ${guest().topics}${NEWEST}`), (p) => p.title));
 get("/forum/:id/feed", (c) => {
   const a = guest(), n = a.nodes.get(c.id);
-  if (!n || !a.can("view", c.id)) throw notFound("There is no public feed for this forum.");
+  if (!n || !a.seesAll(c.id)) throw notFound("There is no public feed for this forum.");
   return feed(c, tr`${n.title}: new topics in ${settings().name}`, url("forum", n.id, n.title), db.all(`${POSTS} AND p.id = t.first_post_id AND t.forum_id = ?${NEWEST}`, n.id), (p) => p.title);
 });
 get("/topic/:id/feed", (c) => {
   const t = db.get("SELECT * FROM topics WHERE id = ? AND deleted_at IS NULL", c.id);
-  if (!t || !guest().can("view", t.forum_id)) throw notFound("There is no public feed for this topic.");
+  if (!t || !guest().sees(t)) throw notFound("There is no public feed for this topic.");
   return feed(c, `${t.title} – ${settings().name}`, url("topic", t.id, t.title), db.all(`${POSTS} AND t.id = ?${NEWEST}`, t.id), (p) => `${p.username} in ${p.title}`);
 });
 
@@ -69,7 +68,7 @@ get("/robots.txt", (c) => {
 });
 
 const PER_FILE = 20_000;
-const topicsIn = () => `FROM topics WHERE deleted_at IS NULL AND forum_id IN ${idList(guest().forums())}`;
+const topicsIn = () => `FROM topics t WHERE t.deleted_at IS NULL AND ${guest().topics}`;
 const XML = "application/xml; charset=utf-8", NS = 'xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"';
 const entry = (path: string, changed?: number) => `<url><loc>${xml(absolute(path))}</loc>${changed ? `<lastmod>${iso(changed)}</lastmod>` : ""}</url>`;
 const listed = () => { if (settings().indexing !== "1") throw notFound(); };
@@ -83,7 +82,7 @@ get("/sitemap/:id", (c) => {
   listed();
   const a = guest();
   const rows = c.id === 0
-    ? [entry("/"), ...a.forums().map((id) => a.nodes.get(id)!).map((n) => entry(url("forum", n.id, n.title))), ...["rules", "privacy", "imprint"].filter((p) => published().has(p)).map((p) => entry(`/${p}`)), entry("/contact"),
+    ? [entry("/"), ...a.forums().filter((id) => a.seesAll(id)).map((id) => a.nodes.get(id)!).map((n) => entry(url("forum", n.id, n.title))), ...["rules", "privacy", "imprint"].filter((p) => published().has(p)).map((p) => entry(`/${p}`)), entry("/contact"),
       ...(front(a) ? [entry("/forums")] : []), ...allPages().filter((p) => p.live && p.id !== front(a)?.id && maySeePage(a, p)).map((p) => entry(pageHref(p), p.updated_at))]
     : db.all(`SELECT id, title, last_post_at ${topicsIn()} ORDER BY id LIMIT ? OFFSET ?`, PER_FILE, (c.id - 1) * PER_FILE).map((t) => entry(url("topic", t.id, t.title), t.last_post_at));
   if (!rows.length) throw notFound();

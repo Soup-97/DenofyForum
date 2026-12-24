@@ -74,6 +74,7 @@
     "pinned": "boolean",
     "locked": "boolean",
     "forum": "integer",
+    "reveal": "boolean",
     "summary": "string",
     "fields": "object"
    }
@@ -99,6 +100,7 @@
    "scope": "",
    "query": {
     "after": "integer",
+    "order": "string",
     "page": "integer",
     "per_page": "integer"
    },
@@ -148,6 +150,16 @@
    "body": {}
   },
   "DELETE /posts/:id/solution": {
+   "scope": "write",
+   "query": {},
+   "body": {}
+  },
+  "PUT /posts/:id/vote": {
+   "scope": "write",
+   "query": {},
+   "body": {}
+  },
+  "DELETE /posts/:id/vote": {
    "scope": "write",
    "query": {},
    "body": {}
@@ -241,12 +253,21 @@
      "description": "string",
      "topics": "number",
      "posts": "number",
+     "private_topics": "boolean",
+     "answer_votes": "boolean",
      "may_start_topics": "boolean",
      "may_reply": "boolean",
+     "may_attach_files": "boolean",
+     "may_create_polls": "boolean",
+     "may_react": "boolean",
      "questions": {
       "[]": {
        "text": "string",
-       "required": "boolean"
+       "required": "boolean",
+       "type": "string",
+       "options": "empty list",
+       "min": "nothing",
+       "max": "nothing"
       }
      },
      "url": "string"
@@ -262,12 +283,21 @@
    "description": "string",
    "topics": "number",
    "posts": "number",
+   "private_topics": "boolean",
+   "answer_votes": "boolean",
    "may_start_topics": "boolean",
    "may_reply": "boolean",
+   "may_attach_files": "boolean",
+   "may_create_polls": "boolean",
+   "may_react": "boolean",
    "questions": {
     "[]": {
      "text": "string",
-     "required": "boolean"
+     "required": "boolean",
+     "type": "string",
+     "options": "empty list",
+     "min": "nothing",
+     "max": "nothing"
     }
    },
    "url": "string"
@@ -383,6 +413,8 @@
      "edited_at": "nothing",
      "reactions": {},
      "my_reaction": "nothing",
+     "votes": "number",
+     "my_vote": "boolean",
      "state": "string",
      "url": "string"
     }
@@ -405,6 +437,8 @@
     "like": "number"
    },
    "my_reaction": "string",
+   "votes": "number",
+   "my_vote": "boolean",
    "state": "string",
    "url": "string"
   },
@@ -493,6 +527,7 @@
  },
  "extensions": {
   "api": {
+   "admin": "there",
    "alert": "there",
    "block": "there",
    "check": "there",

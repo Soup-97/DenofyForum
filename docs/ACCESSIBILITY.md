@@ -36,6 +36,7 @@ By design: everything works without JavaScript, passwords and login codes can be
 - With people who depend on assistive technology
 - With an established testing tool such as axe
 - Voice control, increased text spacing, Windows contrast themes
-- Content: members write their own posts. Pictures need a description, which the editor can't enforce
+- The editor that shows the finished text works with the keyboard alone, and Tab leaves it except in tables and lists. We haven't tried it with a screen reader. **Markdown** above it switches to an ordinary text field
+- Content: members write their own posts. Pictures need a description, which the editor asks for but can't enforce
 
 If something doesn't work for you, please open an issue. Tell us the page, your browser and the tools you use.

@@ -10,8 +10,10 @@ import { cardOf, ownTitle, queueLinks } from "./links.ts";
 import { renderMarkdown, withoutSpoilers } from "./markdown.ts";
 import { notMuted, watchers, watching } from "./community.ts";
 import { tellTopic, tellUser } from "./live.ts";
+import { copyStops } from "./stops.ts";
 import { checkText } from "./rules.ts";
 import { FORUMS_ONLY, saveExtras, storedText, type Values } from "./areas.ts";
+import { place, pushed, wants } from "./notices.ts";
 import { settings } from "./settings.ts";
 import { REGULAR, trustOf } from "./trust.ts";
 
@@ -23,8 +25,10 @@ export const REACTIONS: Record<string, { label: string; icon: string }> = {
   hmm: { label: "Hmm", icon: "🤔" },
 };
 
+/** Finds members by an earlier name, too. */
 export const lookupUser = (name: string) =>
-  db.get("SELECT id, username FROM users WHERE username_key = ? AND deleted_at IS NULL", nameKey(name)) as { id: number; username: string } | undefined;
+  (db.get("SELECT id, username FROM users WHERE username_key = ? AND deleted_at IS NULL", nameKey(name))
+    ?? db.get("SELECT u.id, u.username FROM old_names o JOIN users u ON u.id = o.user_id WHERE o.name_key = ? AND u.deleted_at IS NULL LIMIT 1", nameKey(name))) as { id: number; username: string } | undefined;
 export const render = (body: string) => renderMarkdown(body, lookupUser, { card: cardOf, own: ownTitle, file: (key) => {
   const f = files.byKey(key);
   return f && { name: f.name, size: files.size(f.size), image: files.isImage(f), width: f.width, height: f.height };
@@ -77,12 +81,14 @@ export const blockedBy = (userId: number): Set<number> => new Set(db.all(
 type NoticeType = "topic" | "mention" | "reply" | "reaction" | "solution";
 function notify(userId: number, actorId: number, type: NoticeType, postId: number) {
   if (userId === actorId || blockedBy(userId).has(actorId)) return;
-  db.run("INSERT INTO notifications (user_id, actor_id, type, post_id, created_at) VALUES (?, ?, ?, ?, ?)", userId, actorId, type, postId, Date.now());
-  tellUser(userId);
+  const to = place(userId, type);
+  if (!to) return;
+  db.run("INSERT INTO notifications (user_id, actor_id, type, post_id, created_at, hidden) VALUES (?, ?, ?, ?, ?, ?)", userId, actorId, type, postId, Date.now(), to.hidden);
+  tellUser(userId, to.push);
 }
-function canSee(userId: number, forumId: number): boolean {
-  const user = db.get("SELECT * FROM users WHERE id = ?", userId);
-  return !!user && new Access(user).can("view", forumId);
+function canSee(userId: number, topicId: number): boolean {
+  const user = db.get("SELECT * FROM users WHERE id = ?", userId), topic = db.get("SELECT * FROM topics WHERE id = ?", topicId);
+  return !!user && !!topic && new Access(user).sees(topic);
 }
 function announce(topic: Row, postId: number, authorId: number, r: { mentions: number[]; links: string[] }) {
   const { mentions } = r;
@@ -91,7 +97,7 @@ function announce(topic: Row, postId: number, authorId: number, r: { mentions: n
   emit(db.value("SELECT first_post_id FROM topics WHERE id = ?", topic.id) === postId ? "topic.published" : "post.published", { topicId: topic.id, postId });
   const told = new Set([authorId]);
   for (const id of mentions.slice(0, 20)) {
-    if (told.has(id) || !canSee(id, topic.forum_id)) continue;
+    if (told.has(id) || !canSee(id, topic.id)) continue;
     told.add(id);
     notify(id, authorId, "mention", postId);
   }
@@ -101,23 +107,34 @@ function announce(topic: Row, postId: number, authorId: number, r: { mentions: n
        SELECT 1 FROM notifications n JOIN posts p ON p.id = n.post_id
        WHERE n.user_id = f.user_id AND n.type = 'reply' AND n.read_at IS NULL AND p.topic_id = f.topic_id)`, topic.id);
   for (const { user_id } of followers) {
-    if (!told.has(user_id) && canSee(user_id, topic.forum_id) && watching(user_id, "member", authorId) >= 0) notify(user_id, authorId, "reply", postId);
+    if (!told.has(user_id) && canSee(user_id, topic.id) && watching(user_id, "member", authorId) >= 0) notify(user_id, authorId, "reply", postId);
   }
   if (db.value("SELECT first_post_id FROM topics WHERE id = ?", topic.id) !== postId) return;
   for (const id of watchers(topic.id)) {
-    if (!told.has(id) && canSee(id, topic.forum_id)) notify(id, authorId, "topic", postId);
+    if (!told.has(id) && canSee(id, topic.id)) notify(id, authorId, "topic", postId);
   }
 }
 /** Only notifications about posts the member may (still) see. */
 const noticeWhere = (a: Access) =>
-  `n.user_id = ${Number(a.user!.id)} AND p.deleted_at IS NULL AND t.deleted_at IS NULL AND t.forum_id IN ${idList(a.forums())}`;
+  `n.user_id = ${Number(a.user!.id)} AND p.deleted_at IS NULL AND t.deleted_at IS NULL AND ${a.topics}`;
 const NOTICE_FROM = "FROM notifications n JOIN posts p ON p.id = n.post_id JOIN topics t ON t.id = p.topic_id JOIN users u ON u.id = n.actor_id";
-export const unreadNotices = (a: Access): number => db.value(`SELECT COUNT(*) ${NOTICE_FROM} WHERE ${noticeWhere(a)} AND n.read_at IS NULL`) +
+export const unreadNotices = (a: Access): number => db.value(`SELECT COUNT(*) ${NOTICE_FROM} WHERE ${noticeWhere(a)} AND n.read_at IS NULL AND n.hidden = 0`) +
   db.value("SELECT COUNT(*) FROM decisions WHERE user_id = ? AND read_at IS NULL", a.user!.id) +
   db.value("SELECT COUNT(*) FROM reports WHERE user_id = ? AND outcome <> '' AND seen_at IS NULL", a.user!.id) +
-  db.value("SELECT COUNT(*) FROM alerts WHERE user_id = ? AND read_at IS NULL", a.user!.id);
+  db.value("SELECT COUNT(*) FROM alerts WHERE user_id = ? AND read_at IS NULL AND hidden = 0", a.user!.id);
+/** What is new and may come as a message from the browser, newest first. What isn't shown on the site counts for a day. */
+export function newsToPush(a: Access, now = Date.now()): Row[] {
+  const u = a.user!, fresh = (x: string) => `${x}.read_at IS NULL AND (${x}.hidden = 0 OR ${x}.created_at > ${now - 86400_000})`;
+  return [
+    ...db.all(`SELECT 'notice' source, n.id, n.type, t.title, u.username, n.created_at ${NOTICE_FROM} WHERE ${noticeWhere(a)} AND ${fresh("n")} AND ${pushed(u, "n.type")}`),
+    ...db.all(`SELECT 'alert' source, x.id, x.text title, x.created_at FROM alerts x WHERE x.user_id = ? AND ${fresh("x")} AND ${pushed(u, "x.kind")}`, u.id),
+    ...(wants(u, "push", "decision") ? db.all("SELECT 'decision' source, * FROM decisions WHERE user_id = ? AND read_at IS NULL", u.id) : []),
+    ...(wants(u, "push", "message") ? db.all(`SELECT 'message' source, c.id, c.title, x.created_at, w.username FROM conversation_members m JOIN conversations c ON c.id = m.conversation_id JOIN messages x ON x.id = c.last_message_id JOIN users w ON w.id = x.user_id
+      WHERE m.user_id = ? AND x.id > m.last_read_id AND x.user_id <> m.user_id`, u.id) : []),
+  ].sort((x, y) => y.created_at - x.created_at);
+}
 export const notices = (a: Access, limit = 60) =>
-  db.all(`SELECT n.*, t.title, u.username, u.avatar_at ${NOTICE_FROM} WHERE ${noticeWhere(a)} ORDER BY n.id DESC LIMIT ?`, limit);
+  db.all(`SELECT n.*, t.title, u.username, u.avatar_at ${NOTICE_FROM} WHERE ${noticeWhere(a)} AND n.hidden = 0 ORDER BY n.id DESC LIMIT ?`, limit);
 
 export const unreadNoticesToMail = (a: Access, from: number, until: number) =>
   db.all(`SELECT n.type, n.post_id, t.title, u.username ${NOTICE_FROM} WHERE ${noticeWhere(a)} AND n.read_at IS NULL AND n.mailed_at IS NULL AND n.created_at BETWEEN ? AND ? ORDER BY n.id`, from, until);
@@ -265,6 +282,11 @@ export function hide(post: Row, topic: Row) {
 
 /* ---------- Splitting and merging ---------- */
 
+const isPrivate = (forumId: number) => !!db.value("SELECT private_topics FROM nodes WHERE id = ?", forumId);
+/** Whether others than the author and the team could read a private topic at its new place. `to` is a forum or a topic. */
+export const reveals = (from: Row, to: Row) => isPrivate(from.forum_id) && !(isPrivate(to.forum_id) && (to.user_id === undefined || to.user_id === from.user_id));
+export const REVEALS = "This topic is private. At the new place, others can read it. Tick the box if you really want that.";
+
 /** Posts are always shown in the order they were written, so the oldest one is the first of its topic. */
 function refreshFirst(id: number) {
   const t = db.get("SELECT * FROM topics WHERE id = ?", id)!;
@@ -272,7 +294,8 @@ function refreshFirst(id: number) {
   if (!p || p.id === t.first_post_id) return;
   if (t.first_post_id) db.run("UPDATE posts_fts SET title = '' WHERE rowid = ?", t.first_post_id);
   db.run("UPDATE posts_fts SET title = ? WHERE rowid = ?", t.title, p.id);
-  db.run("UPDATE topics SET first_post_id = ?, user_id = ?, created_at = ? WHERE id = ?", p.id, p.user_id, p.created_at, id);
+  // A private topic stays with its author, or they would lose sight of it
+  db.run("UPDATE topics SET first_post_id = ?, user_id = ?, created_at = ? WHERE id = ?", p.id, isPrivate(t.forum_id) ? t.user_id : p.user_id, p.created_at, id);
 }
 
 /** Moves posts to another topic, or to a new one with this title. The first post always stays. */
@@ -284,9 +307,10 @@ export function movePosts(from: Row, ids: number[], to: Row | { title: string; f
     if ("forumId" in to) {
       const p = chosen[0];
       forumId = to.forumId;
-      target = db.run("INSERT INTO topics (forum_id, user_id, title, created_at, last_post_at, last_user_id) VALUES (?, ?, ?, ?, ?, ?)", forumId, p.user_id, to.title, p.created_at, p.created_at, p.user_id).id;
+      target = db.run("INSERT INTO topics (forum_id, user_id, title, created_at, last_post_at, last_user_id) VALUES (?, ?, ?, ?, ?, ?)", forumId, isPrivate(from.forum_id) && isPrivate(forumId) ? from.user_id : p.user_id, to.title, p.created_at, p.created_at, p.user_id).id;
       // Whoever followed or read the old topic does the same with the new one.
       db.run("INSERT INTO follows (user_id, topic_id) SELECT user_id, ? FROM follows WHERE topic_id = ?", target, from.id);
+      copyStops(from.id, target);
       db.run("INSERT INTO topic_reads (user_id, topic_id, last_post_id) SELECT user_id, ?, last_post_id FROM topic_reads WHERE topic_id = ?", target, from.id);
     } else { target = to.id; forumId = to.forum_id; }
     const list = idList(chosen.map((p) => p.id));
@@ -304,6 +328,7 @@ export function mergeTopics(from: Row, to: Row) {
     db.run("UPDATE posts SET topic_id = ? WHERE topic_id = ?", to.id, from.id);
     db.run("UPDATE posts_fts SET title = '' WHERE rowid = ?", from.first_post_id);
     db.run("INSERT OR IGNORE INTO follows (user_id, topic_id) SELECT user_id, ? FROM follows WHERE topic_id = ?", to.id, from.id);
+    copyStops(from.id, to.id);
     // Who had read further in one than in the other should rather see a post twice than miss one.
     db.run("UPDATE topic_reads SET last_post_id = MIN(last_post_id, (SELECT r.last_post_id FROM topic_reads r WHERE r.topic_id = ?1 AND r.user_id = topic_reads.user_id)) WHERE topic_id = ?2 AND user_id IN (SELECT user_id FROM topic_reads WHERE topic_id = ?1)", from.id, to.id);
     for (const t of ["follows", "topic_reads"]) db.run(`DELETE FROM ${t} WHERE topic_id = ?`, from.id);
@@ -321,6 +346,7 @@ export function mergeTopics(from: Row, to: Row) {
     db.run("UPDATE topics SET merged_into = ?, deleted_at = ?, pending = 0, pinned = 0, first_post_id = NULL, solution_id = NULL, reply_count = 0, view_count = 0 WHERE id = ?", to.id, Date.now(), from.id);
     db.run("UPDATE topics SET view_count = view_count + ? WHERE id = ?", from.view_count, to.id);
     refreshFirst(to.id); refreshTopic(to.id); refreshForum(from.forum_id); refreshForum(to.forum_id);
+    if (isPrivate(to.forum_id) && !isPrivate(from.forum_id)) forgetTitles([from.id]);
   });
 }
 
@@ -329,7 +355,16 @@ export function moveTopic(topic: Row, forumId: number) {
     db.run("UPDATE topics SET forum_id = ? WHERE id = ?", forumId, topic.id);
     setExtras(topic.id, { summary: topic.summary }); // fields of the old place are no longer shown, so the search forgets them, too
     refreshForum(topic.forum_id); refreshForum(forumId);
+    if (isPrivate(forumId) && !isPrivate(topic.forum_id)) forgetTitles([topic.id]);
   });
+}
+/** Links to public topics show their title in other posts. When topics become private, only the address stays. */
+export function forgetTitles(topicIds: number[]) {
+  const known = new Set(topicIds), post = (id: string) => db.value("SELECT topic_id FROM posts WHERE id = ?", Number(id));
+  const about = topicIds.length === 1 ? `"topic ${Math.trunc(topicIds[0])}" OR "post"` : '"topic" OR "post"';
+  for (const p of db.all("SELECT p.id, p.body FROM posts_fts f JOIN posts p ON p.id = f.rowid WHERE posts_fts MATCH ? AND p.body LIKE ?", `body : (${about})`, `%${config.siteUrl}/%`)) {
+    if ([...String(p.body).matchAll(/\/(topic|post)\/(\d{1,15})/g)].some((m) => known.has(m[1] === "topic" ? Number(m[2]) : post(m[2])))) renderAgain(p.id);
+  }
 }
 
 export function react(post: Row, userId: number, type: string) {
@@ -352,6 +387,13 @@ export function setSolution(topic: Row, post: Row, byId: number) {
 
 export function follow(userId: number, topicId: number, on: boolean) {
   db.run(on ? "INSERT OR IGNORE INTO follows (user_id, topic_id) VALUES (?, ?)" : "DELETE FROM follows WHERE user_id = ? AND topic_id = ?", userId, topicId);
+}
+/** The same for pages that aren't in the order of time: read up to the first post that was not on the page. */
+export function markSeen(user: Row, topicId: number, ids: number[]) {
+  const read = Math.max(user.read_all_id, db.value("SELECT last_post_id FROM topic_reads WHERE user_id = ? AND topic_id = ?", user.id, topicId) ?? 0);
+  const next = db.value(`SELECT MIN(id) FROM posts WHERE topic_id = ? AND id > ? AND deleted_at IS NULL AND id NOT IN ${idList(ids)}`, topicId, read);
+  markRead(user.id, topicId, next ? next - 1 : db.value("SELECT last_post_id FROM topics WHERE id = ?", topicId));
+  db.run(`UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL AND post_id IN ${idList(ids)}`, Date.now(), user.id);
 }
 export function markRead(userId: number, topicId: number, postId: number) {
   db.run(
@@ -380,8 +422,7 @@ export function topicList(a: Access, where: string, order: string, limit: number
      LEFT JOIN topic_reads r ON r.topic_id = t.id AND r.user_id = ${uid}
      WHERE ${where} ORDER BY ${order} LIMIT ? OFFSET ?`, ...values, limit, offset);
 }
-// The plus keeps SQLite from collecting all topics of all forums first: walking through the newest ones is much faster
-export const visibleTopics = (a: Access) => `t.deleted_at IS NULL AND +t.forum_id IN ${idList(a.forums())}`;
+export const visibleTopics = (a: Access) => `t.deleted_at IS NULL AND ${a.topics}`;
 /** The same without what a member has muted. */
 export const wantedTopics = (a: Access) => visibleTopics(a) + notMuted(a.user?.id ?? 0);
 export const UNREAD = "t.last_post_id > (SELECT read_all_id FROM users WHERE id = :u) AND t.last_post_id > COALESCE((SELECT last_post_id FROM topic_reads WHERE user_id = :u AND topic_id = t.id), 0)";
@@ -447,7 +488,7 @@ export function search(a: Access, f: Find, limit: number, offset: number): { tot
   const none = { total: 0, more: false, hits: [] };
   const match = matchFor(f.q ?? "", f.within === "titles"), author = f.author?.trim() ? lookupUser(f.author.trim())?.id ?? 0 : undefined;
   if (author === 0 || (!match && author === undefined)) return none;
-  const where = ["p.deleted_at IS NULL", "t.deleted_at IS NULL", `+t.forum_id IN ${idList(f.forum ? withChildren(a, f.forum) : a.forums())}`], values: (string | number)[] = [];
+  const where = ["p.deleted_at IS NULL", "t.deleted_at IS NULL", a.topics, ...(f.forum ? [`+t.forum_id IN ${idList(withChildren(a, f.forum))}`] : [])], values: (string | number)[] = [];
   const add = (sql: string, ...v: (string | number)[]) => { where.push(sql); values.push(...v); };
   if (match) add("posts_fts MATCH ?", match);
   if (author) add("p.user_id = ?", author);
@@ -495,13 +536,15 @@ export function addMessage(conversationId: number, userId: number, body: string)
   return db.tx(() => {
     const r = render(filterText(body));
     const { id } = db.run("INSERT INTO messages (conversation_id, user_id, html, created_at) VALUES (?, ?, ?, ?)", conversationId, userId, r.html, Date.now());
-    for (const m of db.all("SELECT user_id FROM conversation_members WHERE conversation_id = ? AND user_id <> ?", conversationId, userId)) tellUser(m.user_id);
+    for (const m of db.all("SELECT user_id FROM conversation_members WHERE conversation_id = ? AND user_id <> ?", conversationId, userId)) tellUser(m.user_id, place(m.user_id, "message")?.push);
     files.bind("message_id", id, r.files, userId);
     db.run("UPDATE conversations SET last_message_id = ? WHERE id = ?", id, conversationId);
     db.run("UPDATE conversation_members SET last_read_id = ? WHERE conversation_id = ? AND user_id = ?", id, conversationId, userId);
     return id;
   });
 }
+/** A message to many members fills up nobody's list: the sender sees a copy as soon as somebody answers. Needs c and m. */
+export const LISTED = "(c.mailing_id IS NULL OR EXISTS (SELECT 1 FROM messages z WHERE z.conversation_id = c.id AND z.user_id <> m.user_id))";
 export const unreadConversations = (userId: number): number =>
   db.value("SELECT COUNT(*) FROM conversation_members m JOIN conversations c ON c.id = m.conversation_id WHERE m.user_id = ? AND c.last_message_id > m.last_read_id", userId);
 
@@ -557,6 +600,23 @@ export function voteTopic(userId: number, topicId: number, on: boolean) {
     countVotes(topicId);
   });
 }
+
+const countPostVotes = (where: string, id: number) => db.run(`UPDATE posts SET vote_count = (SELECT COUNT(*) FROM post_votes v WHERE v.post_id = posts.id) WHERE ${where}`, id);
+export function votePost(userId: number, postId: number, on: boolean) {
+  db.tx(() => {
+    if (on) db.run("INSERT OR IGNORE INTO post_votes VALUES (?, ?, ?)", postId, userId, Date.now());
+    else db.run("DELETE FROM post_votes WHERE post_id = ? AND user_id = ?", postId, userId);
+    countPostVotes("id = ?", postId);
+  });
+}
+/** For deleted accounts. */
+export function forgetVotes(userId: number) {
+  const posts = db.all("SELECT post_id id FROM post_votes WHERE user_id = ?", userId);
+  db.run("DELETE FROM post_votes WHERE user_id = ?", userId);
+  for (const p of posts) countPostVotes("id = ?", p.id);
+}
+/** The question, the marked solution, then the answers with the most votes. Needs the post `p` and the row of the topic. */
+export const bestOrder = (t: Row) => `(p.id = ${Number(t.first_post_id) || 0}) DESC, (p.id = ${Number(t.solution_id) || 0}) DESC, p.vote_count DESC, p.id`;
 
 /** What moved people lately. The formula is public: people who wrote, plus people who reacted. */
 export function highlights(a: Access, days: number, limit: number): Row[] {

@@ -140,6 +140,7 @@ test("Old backups: a week in full, then one per week, never the last one", () =>
 });
 
 test("Restoring: refuses while running, brings everything back, logs everyone out", async () => {
+  db.run("INSERT INTO mailings (by_id, way, kind, title, body, state, created_at) VALUES (1, 'message', 'news', 'Half sent', 'x', 'sending', 1)");
   const saved = await backup();
   await anna.post("/account", { title: "Changed afterwards" });
   const busy = run("restore.ts", [saved]);
@@ -161,6 +162,7 @@ test("Restoring: refuses while running, brings everything back, logs everyone ou
   const live = new DatabaseSync(file);
   assert.equal((live.prepare("SELECT title FROM users WHERE username = 'Anna'").get() as any).title, "");
   assert.equal((live.prepare("SELECT COUNT(*) n FROM sessions").get() as any).n, 0);
+  assert.equal((live.prepare("SELECT state FROM mailings").get() as any).state, "stopped", "an old list of recipients must not start again by itself");
   live.close();
   const before = files.list().find((f) => f.note === "before-restore")!;
   const old = new DatabaseSync(before.path, { readOnly: true });

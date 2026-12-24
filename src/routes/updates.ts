@@ -22,7 +22,7 @@ function now(): Raw {
   const p = progress(), waiting = requestedAt();
   const steps = Object.entries(STEPS).filter(([k]) => k !== "undoing" || p?.step === k), at = steps.findIndex(([k]) => k === p?.step);
   return html`<div class="note" role="status" data-updating><p><b>${p?.state === "running" && !waiting ? html`An update is running` : html`The update starts in a moment`}</b></p>
-    ${p?.state === "running" && !waiting && html`<ol class="steps">${steps.map(([k, t], i) => html`<li${k === p.step ? raw(' aria-current="step"') : i < at && raw(' class="done"')}>${tr(t)}</li>`)}</ol>`}
+    ${p?.state === "running" && !waiting && html`<ol class="stages">${steps.map(([k, t], i) => html`<li${k === p.step ? raw(' aria-current="step"') : i < at && raw(' class="done"')}>${tr(t)}</li>`)}</ol>`}
     <p>The forum will be gone for about a minute. This page loads again by itself. If it doesn't, open it again.</p><noscript><meta http-equiv="refresh" content="5"></noscript></div>`;
 }
 function result(): Raw | undefined {

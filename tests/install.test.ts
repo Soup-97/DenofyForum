@@ -28,7 +28,9 @@ const run = (cmd: string, args: string[], more = {}) => new Promise<{ code: numb
   p.stdout.on("data", (d) => (out += d)); p.stderr.on("data", (d) => (out += d));
   p.on("close", (code) => ok({ code: code ?? 1, out }));
 });
-const install = (...args: string[]) => run("sh", [join(folder, "install.sh"), "--prefix", P, "--user", spawnSync("id", ["-un", String(uid)], { encoding: "utf8" }).stdout.trim(), "--yes", ...args]);
+/** The installer creates the first account from these. */
+let account: Record<string, string> = {};
+const install = (...args: string[]) => run("sh", [join(folder, "install.sh"), "--prefix", P, "--user", spawnSync("id", ["-un", String(uid)], { encoding: "utf8" }).stdout.trim(), "--yes", ...args], account);
 const denofy = (...args: string[]) => run(join(P, "usr/local/bin/denofy"), args);
 /** What the path unit does once the request is there. */
 const service = () => { const [bin, ...rest] = /^ExecStart=(.*)$/m.exec(readFileSync(join(P, "etc/systemd/system/denofy-update.service"), "utf8"))![1].split(" "); return run(bin, rest); };
@@ -79,9 +81,11 @@ after(async () => {
 
 const admin = new Browser();
 test("install.sh sets up a forum from its source code", { skip }, async () => {
+  account = { ADMIN_NAME: "Boss", ADMIN_EMAIL: "boss@mail.example", ADMIN_PASSWORD: PW };
   const r = await install("--domain", "Forum.Example.org", "--port", String(port), "--no-caddy");
   assert.equal(r.code, 0, r.out);
-  assert.match(r.out, /https:\/\/forum\.example\.org\/setup\?code=[\w-]{16}/);
+  assert.match(r.out, /The forum runs at https:\/\/forum\.example\.org\n/); assert.ok(!r.out.includes(PW));
+  account = {};
   assert.equal(current(), VERSION);
   assert.equal(statSync(envFile).mode & 0o777, 0o600);
   assert.equal(statSync(data).mode & 0o777, 0o700);
@@ -93,9 +97,9 @@ test("install.sh sets up a forum from its source code", { skip }, async () => {
     const w = spawnSync("sh", ["-c", `for f in "${app}/current/src/main.ts" "${app}/own/extensions/x" "${shared}/status.json" "${app}/x"; do (echo x >> "$f") 2>/dev/null && echo "$f"; done; echo x > "${shared}/inbox/try" && rm "${shared}/inbox/try" && echo fine`], { uid, gid, encoding: "utf8" });
     assert.equal(w.stdout, "fine\n");
   }
-  const link = /setup\?code=([\w-]+)/.exec((await denofy("setup-link")).out)!;
-  assert.equal((await admin.post("/setup", { code: link[1], username: "Boss", email: "boss@mail.example", password: PW })).status, 303);
-  assert.equal((await denofy("setup-link")).code, 0, "the code stays in the log until the next start");
+  assert.equal((await new Browser().get("/setup")).status, 404, "nobody else can become the first administrator");
+  assert.equal(statSync(join(data, "forum.db")).mode & 0o077, 0);
+  assert.equal((await admin.post("/login", { name: "Boss", password: PW })).status, 303);
   assert.match((await denofy("members")).out, /Boss/);
 });
 test("Your own extensions run from a folder that updates leave alone", { skip }, async () => {

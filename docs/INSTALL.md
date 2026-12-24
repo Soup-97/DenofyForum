@@ -14,7 +14,7 @@ git clone https://github.com/Soup-97/DenofyForum
 sudo sh DenofyForum/install.sh
 ```
 
-It asks for the domain, for a mail server if you have one, and whether to set up the web server Caddy, which takes care of HTTPS. Then it shows what it is going to do and waits for your yes. At the end you get the address where you create the first account, which administers the forum.
+It asks for the domain, for a mail server if you have one, and whether to set up the web server Caddy, which takes care of HTTPS. Then it shows what it is going to do and waits for your yes. Before the forum starts, it asks for your name, email address and password and creates your account, which administers the forum. So nobody can be faster than you.
 
 What it sets up:
 
@@ -35,6 +35,8 @@ Run the installer again to repair something. It never overwrites the database, u
 ```bash
 sudo SMTP_URL='smtp://user:password@mail.example.org:587' sh install.sh --domain forum.example.org --caddy --mail-from forum@example.org --yes
 ```
+
+Your account comes from the variables `ADMIN_NAME`, `ADMIN_EMAIL` and `ADMIN_PASSWORD`. Without them, open `/setup` right after the installation, before somebody else does.
 
 `sh install.sh --help` lists all options, among them `--url` for a network at home without a domain.
 
@@ -64,7 +66,7 @@ You need Docker with the Compose plugin. In the folder with the source code:
 sh install.sh --docker
 ```
 
-This asks for the domain and the mail server, writes both to the file `.env`, starts everything, and shows the address for the first account. Run it again to update.
+This asks for the domain and the mail server, writes both to the file `.env`, asks for your account, and starts everything. Run it again to update.
 
 It does what you can also do yourself. Create `.env`:
 
@@ -77,14 +79,18 @@ MAIL_FROM=forum@example.org
 Leave out the two mail lines if you don't have a mail server yet. Special characters in the password must be URL-encoded, for example `%40` for `@`. If the password then contains a `$`, put the whole value in single quotes. Then:
 
 ```bash
-docker compose up -d --build
+docker compose up -d --build forum
 ```
 
 ```bash
-docker compose logs forum | grep setup
+docker compose exec forum node src/cli.ts member:add YOUR-NAME you@example.org
 ```
 
-The last command shows the setup code for the first account. It keeps others from taking over your new forum.
+```bash
+docker compose up -d
+```
+
+The second command asks for a password and creates the first account, which administers the forum. The third one starts Caddy, and only then can others reach the forum. This order matters: while there is no account, the page `/setup` gives the administration to whoever opens it first.
 
 Caddy gets the HTTPS certificate on its own. The database, uploads and backups are in the volume `forum`. Your own extensions, themes and languages belong in `own/extensions`, `own/themes` and `own/languages`. After adding one, run `docker compose restart forum`.
 
@@ -141,7 +147,7 @@ You need [Node.js](https://nodejs.org) 22.20 or later. These steps are for a Lin
 
 5. Put a web server with HTTPS in front of it. Denofy only listens on the same machine, port 8000.
 
-6. Open your forum and create the first account. It administers the forum. `sudo journalctl -u denofy | grep setup` shows the setup code that the page asks for. Every start makes a new one, so take the last.
+6. Open `/setup` on your forum and create the first account. It administers the forum. Do this right away: whoever opens the page first gets the administration.
 
 Extensions, themes and languages of your own go into the folder `own/` in `/opt/denofy`, so that updates don't mix them up with those of Denofy. The administration can't install updates this way, but shows the commands for it.
 

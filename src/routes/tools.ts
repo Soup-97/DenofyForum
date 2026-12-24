@@ -37,10 +37,12 @@ post("/mod/topics", async (c) => {
   };
   if (!Object.hasOwn(each, action)) throw new HttpError(422, "Choose what to do.");
   if (action === "move") mayModerate(c, to);
+  if (action === "move" && !f.has("reveal") && list.some((t) => F.reveals(t, { forum_id: to }))) throw new HttpError(422, F.REVEALS);
   if (action === "delete" && !reason) throw new HttpError(422, "Give a reason. The authors will read it.");
   if (action === "merge") {
     const [first, ...rest] = list.sort((a, b) => a.first_post_id - b.first_post_id);
     if (!rest.length || list.some((t) => t.deleted_at)) throw new HttpError(422, "Choose two or more topics that aren't removed.");
+    if (!f.has("reveal") && rest.some((t) => F.reveals(t, first))) throw new HttpError(422, F.REVEALS);
     db.tx(() => {
       for (const t of rest) { F.mergeTopics(t, db.get("SELECT * FROM topics WHERE id = ?", first.id)!); F.logAction(me.id, "Topics merged", `${t.title} into ${first.title}`, url("topic", first.id, first.title), first.forum_id); }
     });
@@ -51,18 +53,20 @@ post("/mod/topics", async (c) => {
 });
 
 /** The bar below a list of topics with checkboxes. */
-export function bulkBar(c: Ctx, back: string): Raw {
+const revealed = (isPrivate: boolean) => isPrivate && html`<label class="check"><input type="checkbox" name="reveal"> When moving or merging: others may read private topics at the new place</label>`;
+export function bulkBar(c: Ctx, back: string, isPrivate = false): Raw {
   const labels = F.labels();
   return html`<input type="hidden" name="back" value="${back}"><section class="panel form bulk"><h2>With the chosen topics</h2><div class="inline">
     ${select(tr("Action"), "action", [["", tr("Choose…")], ["lock", tr("Lock")], ["unlock", tr("Unlock")], ["pin", tr("Pin")], ["unpin", tr("Unpin")], ["move", tr("Move to forum")], ...(labels.length ? [["label", tr("Add label")] as [string, string]] : []), ["merge", tr("Merge into the oldest")], ["delete", tr("Remove")]], "")}
     ${select(tr("Forum, for moving"), "forum", c.access.forums("moderate").map((id): [number, string] => [id, c.access.nodes.get(id)!.title]), "")}
     ${labels.length > 0 && select(tr("Label"), "label", [["", tr("Remove all labels")], ...labels.map((l): [number, string] => [l.id, l.name])], "")}</div>
     ${field({ label: tr("Reason, for removing"), name: "reason", hint: tr("The authors will read this and can object."), attrs: 'maxlength="1000"' })}
-    <div class="row"><button class="btn">Go</button><a class="btn quiet" href="${back}">Cancel</a></div></section>`;
+    ${revealed(isPrivate)}<div class="row"><button class="btn">Go</button><a class="btn quiet" href="${back}">Cancel</a></div></section>`;
 }
 
 /* ---------- Splitting and merging ---------- */
 
+const isPrivate = (c: Ctx, t: Row) => !!c.access.nodes.get(t.forum_id)?.private_topics;
 function modTopic(c: Ctx): Row {
   c.need();
   const t = topicOr404(c, c.id);
@@ -85,7 +89,7 @@ function splitPage(c: Ctx, t: Row, error = "", v: { title?: string; to?: string;
   return layout(c, { title: tr("Choose posts"), crumbs: [...crumbs(c, c.access.nodes.get(t.forum_id)), [url("topic", t.id, t.title), t.title]], body: html`<h1>Choose posts</h1>${problem(error)}
     ${list.length ? html`<form method="post" action="/topic/${t.id}/posts"><h2 class="sr">Posts</h2><ul class="panel hits">${list.map((p) => html`<li><label class="check"><input type="checkbox" name="post" value="${p.id}"${v.posts?.includes(p.id) && raw(" checked")}>
       <span><b>${p.username}</b>, ${when(p.created_at)}<br>${p.body.slice(0, 200)}${p.body.length > 200 && "…"}</span></label></li>`)}</ul>${pager(c, c.page, Math.ceil(total / PER_PAGE))}
-      <section class="panel form"><h2>Move to a new topic</h2>${field({ label: tr("Title"), name: "title", value: v.title, attrs: 'maxlength="120"' })}
+      ${isPrivate(c, t) && html`<section class="panel form">${revealed(true)}</section>`}<section class="panel form"><h2>Move to a new topic</h2>${field({ label: tr("Title"), name: "title", value: v.title, attrs: 'maxlength="120"' })}
         ${select(tr("Forum"), "forum", c.access.forums("moderate").map((id): [number, string] => [id, c.access.nodes.get(id)!.title]), v.forum ?? t.forum_id)}<button class="btn" name="action" value="new">Move to a new topic</button></section>
       <section class="panel form"><h2>Move to an existing topic</h2>${field({ label: tr("Address of the topic"), name: "to", value: v.to, hint: tr("Posts are sorted by the time they were written.") })}<button class="btn" name="action" value="existing">Move there</button></section>
       <section class="panel form"><h2>Remove</h2>${field({ label: tr("Reason"), name: "reason", hint: tr("The authors will read this and can object."), attrs: 'maxlength="1000"' })}<button class="btn danger" name="action" value="delete">Remove the posts</button></section></form>`
@@ -116,6 +120,7 @@ post("/topic/:id/posts", async (c) => {
     mayModerate(c, v.forum);
     to = { title: v.title, forumId: v.forum };
   }
+  if (!f.has("reveal") && F.reveals(t, "forumId" in to ? { forum_id: to.forumId } : to)) return fail(F.REVEALS);
   const id = F.movePosts(t, chosen.map((p) => p.id), to);
   const now = db.get("SELECT * FROM topics WHERE id = ?", id)!;
   F.logAction(me.id, "Posts moved", `${t.title} → ${now.title} (${chosen.length})`, url("topic", id, now.title), t.forum_id);
@@ -124,12 +129,13 @@ post("/topic/:id/posts", async (c) => {
 
 const mergePage = (c: Ctx, t: Row, error = "", to = "") => layout(c, { title: tr("Merge topics"), narrow: true, body: html`<h1>Merge topics</h1>${problem(error)}
   <p>All posts from <b>${t.title}</b> go into another topic, sorted by the time they were written. This address will lead there. Merging can't be undone, but you can choose posts and move them out again.</p>
-  <form method="post" class="panel form">${field({ label: tr("Address of the topic that stays"), name: "to", value: to, attrs: "required" })}<div class="row"><button class="btn">Merge</button><a class="btn quiet" href="${url("topic", t.id, t.title)}">Cancel</a></div></form>` });
+  <form method="post" class="panel form">${field({ label: tr("Address of the topic that stays"), name: "to", value: to, attrs: "required" })}${revealed(isPrivate(c, t))}<div class="row"><button class="btn">Merge</button><a class="btn quiet" href="${url("topic", t.id, t.title)}">Cancel</a></div></form>` });
 get("/topic/:id/merge", (c) => c.html(mergePage(c, modTopic(c))));
 post("/topic/:id/merge", async (c) => {
   const t = modTopic(c);
-  const text = (await c.form()).str("to", 400), to = findTopic(c, text, t.id);
+  const f = await c.form(), text = f.str("to", 400), to = findTopic(c, text, t.id);
   if (typeof to === "string") return c.html(mergePage(c, t, to, text), 422);
+  if (!f.has("reveal") && F.reveals(t, to)) return c.html(mergePage(c, t, F.REVEALS, text), 422);
   F.mergeTopics(t, to);
   F.logAction(c.user!.id, "Topics merged", `${t.title} into ${to.title}`, url("topic", to.id, to.title), to.forum_id);
   return c.redirect(url("topic", to.id, to.title), "Topics merged.");

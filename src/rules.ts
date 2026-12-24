@@ -70,10 +70,13 @@ export function checkText(text: string): "refuse" | "hold" | "" {
 export const REFUSED = "This text contains something the administration doesn't allow here. Change it and try again.";
 
 /** Returns an error message or an empty string. */
-export function checkSignup(name: string, email: string, ip: string): string {
+export function checkReserved(name: string): string {
   const n = compiled("name").find((c) => c.re!.test(plain(name)));
-  if (n) { hit(n); return "This name is reserved. Choose another one."; }
-  return checkMail(email) || (addressRule(ip) ? "Sign-up isn't possible from your connection. If you think this is a mistake, use the contact form." : "");
+  if (n) hit(n);
+  return n ? "This name is reserved. Choose another one." : "";
+}
+export function checkSignup(name: string, email: string, ip: string): string {
+  return checkReserved(name) || checkMail(email) || (addressRule(ip) ? "Sign-up isn't possible from your connection. If you think this is a mistake, use the contact form." : "");
 }
 export function checkMail(email: string): string {
   const host = plain(email).split("@")[1] ?? "";

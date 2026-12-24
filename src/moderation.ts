@@ -1,25 +1,32 @@
 /** Decisions about members and their posts. Every one has a reason, reaches the member and can be objected to. */
 import { inLanguage, tr } from "./i18n.ts";
-import { type Access, idList } from "./access.ts";
+import { Access, idList } from "./access.ts";
 import { waitingCount } from "./cases.ts";
 import { isBanned } from "./auth.ts";
 import { db, type Row } from "./db.ts";
 import { hide, logAction, setPostDeleted, setTopicDeleted } from "./forum.ts";
+import { tellUser } from "./live.ts";
 import { sendAnswer, sendDecision } from "./mails.ts";
+import { wants } from "./notices.ts";
 import { languageOf, settings } from "./settings.ts";
 import { REGULAR, trustOf } from "./trust.ts";
 import { DAY, longDate, newToken, plural, url } from "./util.ts";
 
-export type Kind = "warning" | "ban" | "post" | "topic";
+export type Kind = "warning" | "ban" | "post" | "topic" | "reply";
 interface NewDecision { userId: number; byId: number; kind: Kind; reason: string; postId?: number | null; topicId?: number | null; points?: number; endsAt?: number | null; parentId?: number | null }
 
 /** Members can object for this long. */
 export const OBJECTION_TIME = 183 * DAY;
 
+/** The title only as long as the member may see the topic. */
+function stoppedIn(d: Row): string {
+  const t = db.get("SELECT * FROM topics WHERE id = ?", d.topic_id), u = db.get("SELECT * FROM users WHERE id = ?", d.user_id), title = t && u && new Access(u).sees(t) ? t.title : "";
+  return title ? d.ends_at ? tr`You can't reply in “${title}” until ${longDate(d.ends_at)}` : tr`You can't reply in “${title}” any more` : tr("You can't reply in one topic any more");
+}
 export const what = (d: Row): string => ({
   warning: tr`You received a warning (${plural(d.points, "point", "points")})`,
   ban: d.ends_at ? tr`Your account is banned until ${longDate(d.ends_at)}` : tr("Your account is permanently banned"),
-  post: tr("Your post was removed"), topic: tr("Your topic was removed"),
+  post: tr("Your post was removed"), topic: tr("Your topic was removed"), reply: d.kind === "reply" ? stoppedIn(d) : "",
 })[d.kind as Kind];
 
 function decide(d: NewDecision): number {
@@ -32,6 +39,7 @@ function decide(d: NewDecision): number {
   const row = db.get("SELECT * FROM decisions WHERE id = ?", id)!;
   const u = db.get("SELECT * FROM users WHERE id = ?", d.userId)!;
   sendDecision(u, row, inLanguage(languageOf(u), () => what(row)));
+  tellUser(u.id, wants(u, "push", "decision"));
   return id;
 }
 const closeReports = (where: string, id: number, byId: number) =>
@@ -76,6 +84,27 @@ export function warn(u: Row, byId: number, type: Row, reason: string, postId: nu
     if (isBanned(now) && (now.banned_until ?? Infinity) >= until) return false; // the existing ban is longer
     ban(u, byId, rule.days, tr`Reached ${plural(total, "warning point", "warning points")}. This ban follows automatically from the forum's rules.`, id);
     return true;
+  });
+}
+
+/* ---------- Stops in one topic ---------- */
+
+export function stopReplies(u: Row, t: Row, byId: number, days: number, reason: string) {
+  db.tx(() => {
+    const endsAt = days ? Date.now() + days * DAY : null, old = db.value("SELECT decision_id FROM topic_stops WHERE topic_id = ? AND user_id = ?", t.id, u.id);
+    if (old) db.run("UPDATE decisions SET withdrawn_at = COALESCE(withdrawn_at, ?) WHERE id = ?", Date.now(), old); // the new one replaces it
+    const id = decide({ userId: u.id, byId, kind: "reply", reason, topicId: t.id, endsAt });
+    db.run("INSERT OR REPLACE INTO topic_stops VALUES (?, ?, ?, ?, ?, ?, ?)", t.id, u.id, byId, id, reason, endsAt, Date.now());
+    logAction(byId, "Replies stopped", tr`${u.username} in “${t.title}”: ${reason}`, url("topic", t.id, t.title), t.forum_id);
+  });
+}
+/** Also ends it where posts of the topic went. */
+export function allowReplies(s: Row, byId: number) {
+  db.tx(() => {
+    const t = db.get("SELECT * FROM topics WHERE id = ?", s.topic_id)!, name = db.value("SELECT username FROM users WHERE id = ?", s.user_id);
+    db.run("DELETE FROM topic_stops WHERE user_id = ? AND (topic_id = ? OR decision_id = ?)", s.user_id, s.topic_id, s.decision_id);
+    db.run("UPDATE decisions SET withdrawn_at = COALESCE(withdrawn_at, ?) WHERE id = ?", Date.now(), s.decision_id);
+    logAction(byId, "Replies allowed again", tr`${name} in “${t.title}”`, url("topic", t.id, t.title), t.forum_id);
   });
 }
 
@@ -158,9 +187,10 @@ export function object(d: Row, text: string) {
 
 /** Team members never see or decide objections to do with themselves. */
 const objectionWhere = (a: Access) => `d.objected_at IS NOT NULL AND d.answered_at IS NULL AND d.user_id <> ${Number(a.user!.id)} AND (${a.isStaff ? "d.kind IN ('warning', 'ban') OR" : ""}
-  (d.kind IN ('post', 'topic') AND (SELECT t.forum_id FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.id = d.post_id) IN ${idList(a.forums("moderate"))}))`;
+  (d.kind IN ('post', 'topic') AND (SELECT t.forum_id FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.id = d.post_id) IN ${idList(a.forums("moderate"))}) OR
+  (d.kind = 'reply' AND (SELECT t.forum_id FROM topics t WHERE t.id = d.topic_id) IN ${idList(a.forums("moderate"))}))`;
 export const objections = (a: Access) => db.all(
-  `SELECT d.*, u.username, b.username by_name, (SELECT body FROM posts WHERE id = d.post_id) body FROM decisions d JOIN users u ON u.id = d.user_id JOIN users b ON b.id = d.by_id WHERE ${objectionWhere(a)} ORDER BY d.objected_at LIMIT 50`);
+  `SELECT d.*, u.username, b.username by_name, (SELECT p.body FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.id = d.post_id AND ${a.topics}) body FROM decisions d JOIN users u ON u.id = d.user_id JOIN users b ON b.id = d.by_id WHERE ${objectionWhere(a)} ORDER BY d.objected_at LIMIT 50`);
 export const objectionFor = (a: Access, id: number) => db.get(`SELECT d.* FROM decisions d WHERE d.id = ? AND ${objectionWhere(a)}`, id);
 
 export function answer(d: Row, byId: number, withdraw: boolean, text: string) {
@@ -171,6 +201,7 @@ export function answer(d: Row, byId: number, withdraw: boolean, text: string) {
     if (withdraw) {
       if (d.kind === "ban" && u.ban_id === d.id) unban(u, byId);
       if (d.kind === "warning" && u.ban_id && db.get("SELECT 1 FROM decisions WHERE id = ? AND parent_id = ?", u.ban_id, d.id)) unban(u, byId);
+      if (d.kind === "reply") db.run("DELETE FROM topic_stops WHERE decision_id = ?", d.id);
       const post = d.post_id && db.get("SELECT * FROM posts WHERE id = ?", d.post_id);
       const topic = post && db.get("SELECT * FROM topics WHERE id = ?", post.topic_id);
       if (d.kind === "post" && post?.deleted_at) setPostDeleted(post, topic, byId, false);
@@ -178,6 +209,7 @@ export function answer(d: Row, byId: number, withdraw: boolean, text: string) {
     }
     logAction(byId, withdraw ? "Objection accepted" : "Objection rejected", u.username, profile(u));
     sendAnswer(u, d, withdraw, text);
+    tellUser(u.id, wants(u, "push", "decision"));
   });
 }
 

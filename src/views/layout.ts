@@ -1,5 +1,5 @@
 import { SYMBOLS, icon, isSymbol, site, symbol } from "../icons.ts";
-import { asset, barColor, styleLink } from "../style.ts";
+import { asset, barColor, layoutOf, styleLink } from "../style.ts";
 import { DEFAULT_THEME, hasTheme, theme } from "../themes.ts";
 import { counted, language, languages, tr } from "../i18n.ts";
 import { mayInvite } from "../community.ts";
@@ -21,8 +21,8 @@ export { icon } from "../icons.ts";
 export const when = (t: number) => html`<time datetime="${new Date(t).toISOString()}" title="${fullDate(t)}">${ago(t)}</time>`;
 
 export function avatar(u: { id: number; username: string; avatar_at?: number | null }, size = "m"): Raw {
-  if (u.avatar_at) return html`<img class="av av-${size}" src="/avatar/${u.id}?v=${u.avatar_at}" alt="" loading="lazy">`;
-  return html`<span class="av av-${size} av-c${u.id % 6}" aria-hidden="true">${[...u.username].slice(0, 2).join("").toUpperCase()}</span>`;
+  if (u.avatar_at) return html`<img class="av av-${size}" data-m="${u.id}" src="/avatar/${u.id}?v=${u.avatar_at}" alt="" loading="lazy">`;
+  return html`<span class="av av-${size} av-c${u.id % 6}" data-m="${u.id}" aria-hidden="true">${[...u.username].slice(0, 2).join("").toUpperCase()}</span>`;
 }
 /** The symbol of a forum. */
 export const forumSign = (n: Row) => html`<span class="sign-f" aria-hidden="true">${symbol(n.icon || "chat")}</span>`;
@@ -57,7 +57,7 @@ export function pager(c: Ctx, page: number, pages: number, label = "Pages"): Raw
 export const feedLink = (href: string, label: string) => html`<p class="feed"><a href="${href}">${icon("feed")}${label}</a></p>`;
 
 export type Crumb = [href: string, label: string];
-interface Page { title: string; body: Raw; crumbs?: Crumb[]; narrow?: boolean; topic?: { id: number; last: number };
+interface Page { title: string; body: Raw; crumbs?: Crumb[]; narrow?: boolean; side?: Raw; topic?: { id: number; last: number };
   /** Pages that search engines may list. Everything without it is marked as not for them. */
   meta?: Meta }
 
@@ -66,7 +66,7 @@ export const forumsAt = (c: Ctx): string => front(c.access) ? "/forums" : "/";
 /** The theme for this visitor: one an administrator is trying out, their own choice, or that of the forum. */
 export function themeOf(c: Ctx): string {
   if (config.safeMode) return DEFAULT_THEME;
-  const s = settings(), trying = c.access.isAdmin ? c.cookie("try") : "", own = s.themeChoice === "1" ? c.user?.skin : "";
+  const s = settings(), trying = c.access.areas.has("looks") ? c.cookie("try") : "", own = s.themeChoice === "1" ? c.user?.skin : "";
   return [trying, own, s.theme].find((x) => x && hasTheme(x)) ?? DEFAULT_THEME;
 }
 
@@ -109,7 +109,7 @@ function foot(c: Ctx, s: Record<string, string>, pages: Set<string>): Raw {
 export function layout(c: Ctx, p: Page): Raw {
   const s = settings();
   const u = c.user;
-  const skin = themeOf(c), t = theme(skin), trying = c.access.isAdmin && !!c.cookie("try") && c.cookie("try") === skin;
+  const skin = themeOf(c), t = theme(skin), at = layoutOf(t), trying = c.access.areas.has("looks") && !!c.cookie("try") && c.cookie("try") === skin;
   const n = u ? unreadNotices(c.access) : 0;
   const m = u ? unreadConversations(u.id) : 0;
   const cases = u && c.access.moderatesAny ? openCases(c.access) + lonely(c.access).length : 0;
@@ -125,8 +125,11 @@ export function layout(c: Ctx, p: Page): Raw {
     ...navLinks.map((l) => ({ href: l.href, label: tr(l.label), icon: "dot", on: c.path === l.href || c.path.startsWith(l.href + "/") })),
     ...ownLinks(s.menuLinks).map((x) => ({ ...x, on: c.path === x.href })),
     ...(u && c.access.moderatesAny ? [{ href: "/mod", label: cases ? tr`Moderation (${cases})` : tr("Moderation"), icon: "shield", on: c.path.startsWith("/mod") }] : []),
-    ...(c.access.isAdmin ? [{ href: "/admin", label: tr("Admin"), icon: "gear", on: c.path.startsWith("/admin") }] : []),
+    ...(c.access.areas.size ? [{ href: "/admin", label: tr("Admin"), icon: "gear", on: c.path.startsWith("/admin") }] : []),
   ];
+  // What doesn't fit at the top goes to "More": about 8 pixels for a letter, 26 around a word
+  let room = 560, fits = items.findIndex((x) => (room -= x.label.length * 8 + 26) < 0);
+  if (fits < 0) fits = items.length;
   const quick = [items[0], items.find((x) => x.href === (first ? "/forums" : "/new"))!];
   const link = (x: Item, withIcon = false) => html`<a href="${x.href}"${x.on && raw(' aria-current="page"')}>${withIcon && itemSign(x)}${x.label}</a>`;
   return html`<html lang="${language()}" data-accent="${s.accent}" data-theme="${u?.theme ?? "auto"}" data-size="${u?.font_size ?? "m"}">
@@ -139,12 +142,12 @@ export function layout(c: Ctx, p: Page): Raw {
   <link rel="stylesheet" href="/static/style.css">${look && html`<link rel="stylesheet" href="${look}" data-look-css>`}${styles.map((x) => html`<link rel="stylesheet" href="${x}">`)}
   ${language() !== "en" && html`<script src="/words/${language()}.js" defer></script>`}<script src="/static/app.js" defer></script>${scripts.map((x) => html`<script src="${x}" defer></script>`)}
 </head>
-<body data-layout="${t.layout}"${u && html` data-user="${u.id}"`}${u && c.access.fileMb > 0 && !c.access.mustConfirm && html` data-upload="${c.access.fileMb}"`}${p.topic && html` data-topic="${p.topic.id}" data-last="${p.topic.last}"`}>
+<body data-layout="${at}"${u && html` data-user="${u.id}"`}${u && c.access.fileMb > 0 && !c.access.mustConfirm && !c.noFiles && c.access.fineSomewhere("attach") && html` data-upload="${c.access.fileMb}"`}${p.topic && html` data-topic="${p.topic.id}" data-last="${p.topic.last}"`}>
   <a class="skip" href="#content">Skip to content</a>
   <header class="top"><div class="wrap">
     <a class="brand" href="/">${logo ? html`<img src="${logo}" alt="${s.name}">` : s.name}</a>
     <nav class="main" aria-label="Main menu">
-      ${items.map((x) => link(x))}
+      <div class="strip">${items.slice(0, fits).map((x) => link(x))}</div>${fits < items.length && html`<details class="menu rest"><summary${items.slice(fits).some((x) => x.on) && raw(' class="on"')}>More</summary><div>${items.slice(fits).map((x) => link(x))}</div></details>`}
     </nav>
     <form class="find" action="/search" role="search"><label class="sr" for="q">Search</label>${icon("search")}
       <input id="q" name="q" type="search" placeholder="Search" value="${c.path === "/search" ? c.q("q") : ""}"></form>
@@ -157,7 +160,7 @@ export function layout(c: Ctx, p: Page): Raw {
         <form method="post" action="/logout"><button class="plain">Log out</button></form></div></details>`
     : html`<a href="/login">Log in</a>${s.registration === "1" && html`<a class="btn light" href="/register">Sign up</a>`}`}</div>
   </div></header>
-  <div class="frame">${t.layout === "side" && sidebar(c, items, p.crumbs)}<main id="content" class="wrap${p.narrow ? " narrow" : ""}">
+  <div class="frame">${at === "side" && (p.side ?? sidebar(c, items, p.crumbs))}<main id="content" class="wrap${p.narrow ? " narrow" : ""}">
     ${trying && html`<form method="post" action="/admin/themes/${skin}" class="note confirm"><span>You're trying out the theme <b>${tr(t.name)}</b>. Nobody else sees it.</span><button class="btn small" name="do" value="use">Use it for the forum</button><button class="btn quiet small" name="do" value="stop">Stop trying</button></form>`}
     ${config.safeMode && c.access.isAdmin && html`<p class="note bad">The forum runs in safe mode, without extensions, themes and own CSS. Restart it without SAFE_MODE to leave.</p>`}
     ${p.crumbs && html`<nav class="crumbs" aria-label="Breadcrumb"><a href="${forumsAt(c)}">Forums</a>${p.crumbs.map(([h, l]) => html`<a href="${h}">${l}</a>`)}</nav>`}
@@ -200,12 +203,12 @@ export const select = (label: string, name: string, options: [string | number, s
     html`<option value="${v}"${String(v) === String(value) && raw(" selected")}>${l}</option>`)}</select></div>`;
 
 /** Text editor. `draft` is the key under which the browser keeps the draft. */
-export const editor = (value = "", draft = "", label = "Text", name = "body", mentions = true) => html`<div class="editor" data-editor>
+export const editor = (value = "", draft = "", label = "Text", name = "body", mentions = true) => html`<div class="editor" data-editor="${mentions ? "mentions" : ""}">
   <div class="tools" hidden>
-    ${[["bold", tr("Bold")], ["italic", tr("Italic")], ["link", tr("Link")], ["quote", tr("Quote")], ["code", tr("Code")], ["list", tr("List")], ["table", tr("Table")], ["spoiler", tr("Spoiler")]]
+    ${[["bold", tr("Bold")], ["italic", tr("Italic")], ["strike", tr("Strike through")], ["heading", tr("Heading")], ["link", tr("Link")], ["quote", tr("Quote")], ["code", tr("Code")], ["list", tr("List")], ["numbers", tr("Numbered list")], ["table", tr("Table")], ["spoiler", tr("Spoiler")]]
       .map(([k, t]) => html`<button type="button" data-md="${k}" title="${t}" aria-label="${t}">${icon(k)}</button>`)}
     <button type="button" data-emoji aria-expanded="false" title="Emoji" aria-label="Emoji">${icon("smile")}</button><button type="button" data-file title="Add images or files" aria-label="Add images or files" hidden>${icon("file")}</button>
-    <button type="button" class="end" data-preview aria-pressed="false">Preview</button></div>
+    <button type="button" class="end" data-preview aria-pressed="false">Preview</button><button type="button" class="end" data-rich hidden></button></div>
   <label class="sr" for="f-${name}">${tr(label)}</label>
   <textarea id="f-${name}" name="${name}" rows="8" required${draft && html` data-draft="${draft}"`}>${"\n"}${value}</textarea>
   <div class="preview prose" hidden></div>

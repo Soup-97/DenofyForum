@@ -9,6 +9,7 @@ import { forumJson, iso, memberJson, postJson, topicJson } from "../json.ts";
 import { SCOPES } from "../keys.ts";
 import * as M from "../moderation.ts";
 import * as P from "../posting.ts";
+import { MAX_ANSWER, sentFor, type Question } from "../questions.ts";
 import { absolute } from "../seo.ts";
 import { settings } from "../settings.ts";
 import { Limiter, MIN } from "../util.ts";
@@ -24,6 +25,7 @@ class Input {
   private readonly data: Record<string, unknown>;
   constructor(data: Record<string, unknown>) { this.data = data; }
   has(k: string) { return this.data[k] !== undefined; }
+  any(k: string): unknown { return this.data[k]; }
   private is<T>(k: string, type: string, what: string, empty: T): T {
     const v = this.data[k];
     if (v === undefined || v === null) return empty;
@@ -101,14 +103,14 @@ const one = (c: Ctx, id: number) => F.topicList(c.access, `t.id = ${Math.trunc(i
 /* ---------- Forum and member ---------- */
 
 call({ method: "GET", path: "", about: "Name and version of this forum", gives: "name, tagline, api_version, url", fn: () => ({ name: settings().name, tagline: settings().tagline, api_version: API_VERSION, url: config.siteUrl }) });
-call({ method: "GET", path: "/me", scope: "read", about: "The member this key belongs to", gives: "A member, with email and what the key may do", fn: (c) => ({ ...memberJson(c.user!), email: c.user!.email, scopes: [...c.access.scopes!], unread: { notifications: F.unreadNotices(c.access), messages: c.access.allows("messages") ? F.unreadConversations(member(c)) : null } }) });
+call({ method: "GET", path: "/me", scope: "read", about: "The member this key belongs to", gives: "A member, with email and what the key may do", fn: (c) => ({ ...memberJson(c.user!, c.access), email: c.user!.email, scopes: [...c.access.scopes!], unread: { notifications: F.unreadNotices(c.access), messages: c.access.allows("messages") ? F.unreadConversations(member(c)) : null } }) });
 call({ method: "GET", path: "/forums", about: "All categories and forums you can see", gives: "forums", fn: (c) => {
   const seen = new Set(c.access.forums());
   return { forums: [...c.access.nodes.values()].filter((n) => seen.has(n.id) || (n.type === "category" && [...seen].some((id) => c.access.nodes.get(id)!.parent_id === n.id))).map((n) => forumJson(n, c.access)) };
 } });
 call({ method: "GET", path: "/forums/:id", about: "One forum", gives: "A forum", fn: (c) => { if (!c.access.can("view", c.id)) throw notFound("This forum doesn't exist, or you're not allowed to see it."); return forumJson(c.access.nodes.get(c.id)!, c.access); } });
 call({ method: "GET", path: "/labels", about: "All labels", gives: "labels", fn: () => ({ labels: F.labels().map((l) => ({ id: l.id, name: l.name })) }) });
-call({ method: "GET", path: "/members/:id", about: "One member", gives: "A member", fn: (c) => { const u = db.get("SELECT * FROM users WHERE id = ? AND deleted_at IS NULL", c.id); if (!u) throw notFound("This member doesn't exist."); return memberJson(u); } });
+call({ method: "GET", path: "/members/:id", about: "One member", gives: "A member", fn: (c) => { const u = db.get("SELECT * FROM users WHERE id = ? AND deleted_at IS NULL", c.id); if (!u) throw notFound("This member doesn't exist."); return memberJson(u, c.access); } });
 
 /* ---------- Topics ---------- */
 
@@ -133,13 +135,19 @@ function valuesFrom(f: Input, forum: number, before: Values = {}): Values {
   if (r.error) throw new HttpError(422, r.error);
   return r.values;
 }
-const NEW_TOPIC: Fields = { forum: ["integer", "Where to start it", true], title: ["string", "3 to 120 characters", true], text: ["string", "The first post, as Markdown", true], labels: ["array", "Up to three label numbers"], answers: ["array", "Answers to the questions of the forum, in their order"], ...EXTRAS };
+/** One text per question. Numbers, true and false may come as such, several answers as a list. */
+function answersFrom(f: Input, questions: Question[]): string[] {
+  const sent = f.any("answers") ?? [], simple = (x: unknown) => ["string", "number", "boolean"].includes(typeof x);
+  if (!Array.isArray(sent) || sent.length > 50 || sent.some((x) => x !== null && !simple(x) && !(Array.isArray(x) && x.length <= 50 && x.every(simple)))) throw new HttpError(422, "“answers” must be a list with one answer per question.");
+  return questions.map((q, i) => sentFor(q, [sent[i] ?? ""].flat().map((x) => lines(String(x)))).slice(0, MAX_ANSWER(q)));
+}
+const NEW_TOPIC: Fields = { forum: ["integer", "Where to start it", true], title: ["string", "3 to 120 characters", true], text: ["string", "The first post, as Markdown", true], labels: ["array", "Up to three label numbers"], answers: ["array", "Answers to the questions of the forum, in their order. A list for “several”, true for “check”"], ...EXTRAS };
 call({ method: "POST", path: "/topics", scope: "write", about: "Start a topic. New members' topics may have to wait for a moderator: then “state” is “waiting”", body: NEW_TOPIC, gives: "The new topic",
   fn: (c, f) => {
     const u = c.needConfirmed(), forum = f.int("forum");
     if (!c.access.can("topic", forum)) throw forbidden("You can't start topics in this forum.");
-    const questions = P.questionsOf(c.access.nodes.get(forum)), answers = f.list("answers", "string").map((s) => lines(s).slice(0, 2000));
-    const v = { title: f.str("title"), body: f.text("text"), labels: f.list("labels", "number") as number[], answers, question: "", options: [], summary: f.text("summary"), values: valuesFrom(f, forum) }, body = P.withAnswers(questions, answers, v.body);
+    const questions = P.questionsOf(c.access.nodes.get(forum)), answers = answersFrom(f, questions);
+    const v = { forum, title: f.str("title"), body: f.text("text"), labels: f.list("labels", "number") as number[], answers, question: "", options: [], summary: f.text("summary"), values: valuesFrom(f, forum) }, body = P.withAnswers(questions, answers, v.body);
     const error = P.topicProblem(c.access, v, body, questions);
     if (error) throw new HttpError(422, error);
     P.throttle(c.access);
@@ -147,12 +155,13 @@ call({ method: "POST", path: "/topics", scope: "write", about: "Start a topic. N
     return topicJson(one(c, id));
   } });
 call({ method: "PATCH", path: "/topics/:id", scope: "write", about: "Change a topic. Pinning, locking and moving are for moderators", gives: "The topic",
-  body: { title: ["string", "New title"], labels: ["array", "New label numbers"], pinned: ["boolean", "Keep it at the top"], locked: ["boolean", "No more replies"], forum: ["integer", "Move it to this forum"], ...EXTRAS },
+  body: { title: ["string", "New title"], labels: ["array", "New label numbers"], pinned: ["boolean", "Keep it at the top"], locked: ["boolean", "No more replies"], forum: ["integer", "Move it to this forum"], reveal: ["boolean", "Needed when a private topic moves to where others can read it"], ...EXTRAS },
   fn: (c, f) => {
     const u = c.needConfirmed(), t = topicOr404(c, c.id), first = db.get("SELECT * FROM posts WHERE id = ?", t.first_post_id)!;
     const mod = c.access.can("moderate", t.forum_id), log = (what: string) => F.logAction(u.id, `Topic ${what}`, t.title, `/topic/${t.id}`, t.forum_id);
     if (["pinned", "locked", "forum"].some((k) => f.has(k)) && !mod) throw forbidden("Only moderators can pin, lock and move.");
     if (f.has("forum") && !c.access.can("moderate", f.int("forum"))) throw forbidden("You can't move topics to that forum.");
+    if (f.has("forum") && !f.bool("reveal") && F.reveals(t, { forum_id: f.int("forum") })) throw new HttpError(422, "This topic is private, and others could read it there. Send “reveal” if that is intended.");
     const title = f.has("title") ? f.str("title") : undefined, labels = f.list("labels", "number") as number[], pinned = f.bool("pinned"), locked = f.bool("locked");
     const extras = { summary: f.has("summary") ? f.text("summary") : undefined, values: f.has("fields") ? valuesFrom(f, t.forum_id, valuesOf([t.id]).get(t.id)) : undefined };
     if (title !== undefined || f.has("labels") || extras.summary !== undefined || extras.values) {
@@ -183,12 +192,12 @@ for (const [method, on] of [["PUT", true], ["DELETE", false]] as const) {
 /* ---------- Posts ---------- */
 
 const postRow = (c: Ctx, id: number) => postJson(db.get("SELECT * FROM posts WHERE id = ?", id)!, c.user?.id);
-call({ method: "GET", path: "/topics/:id/posts", about: "The posts of a topic, oldest first", query: { after: ["integer", "Only posts with a higher number. Good for asking what is new"], ...PAGING }, gives: "posts, page, more",
-  fn: (c) => { const t = topicOr404(c, c.id); return paged(c, "posts", (n, o) => db.all("SELECT p.*, u.username FROM posts p JOIN users u ON u.id = p.user_id WHERE p.topic_id = ? AND p.deleted_at IS NULL AND p.id > ? ORDER BY p.id LIMIT ? OFFSET ?", t.id, Number(c.q("after")) || 0, n, o), (p) => postJson(p, c.user?.id)); } });
+call({ method: "GET", path: "/topics/:id/posts", about: "The posts of a topic, oldest first", query: { after: ["integer", "Only posts with a higher number. Good for asking what is new"], order: ["string", "“votes” for the best answers first"], ...PAGING }, gives: "posts, page, more",
+  fn: (c) => { const t = topicOr404(c, c.id); return paged(c, "posts", (n, o) => db.all("SELECT p.*, u.username FROM posts p JOIN users u ON u.id = p.user_id WHERE p.topic_id = ? AND p.deleted_at IS NULL AND p.id > ? ORDER BY " + (c.q("order") === "votes" ? F.bestOrder(t) : "p.id") + " LIMIT ? OFFSET ?", t.id, Number(c.q("after")) || 0, n, o), (p) => postJson(p, c.user?.id)); } });
 call({ method: "POST", path: "/topics/:id/posts", scope: "write", about: "Reply to a topic", body: { text: ["string", "Markdown", true] }, gives: "The new post",
   fn: (c, f) => {
     const u = c.needConfirmed(), t = topicOr404(c, c.id), body = f.text("text");
-    if (!P.mayReply(c.access, t)) throw forbidden(t.locked || t.comments_off ? "This topic is locked." : undefined);
+    if (!P.mayReply(c.access, t)) throw forbidden(P.whyNoReply(c.access, t));
     const error = P.replyProblem(c.access, t, body);
     if (error) throw new HttpError(422, error);
     P.throttle(c.access);
@@ -213,8 +222,9 @@ call({ method: "DELETE", path: "/posts/:id", scope: "write", about: "Delete a po
     M.removePost(p, t, u.id, reason);
   } });
 const reacted = (c: Ctx, type: string) => {
-  const u = c.needConfirmed(), { p } = postOr404(c), old = db.value("SELECT type FROM reactions WHERE post_id = ? AND user_id = ?", p.id, u.id) ?? "";
+  const u = c.needConfirmed(), { p, t } = postOr404(c), old = db.value("SELECT type FROM reactions WHERE post_id = ? AND user_id = ?", p.id, u.id) ?? "";
   if (p.user_id === u.id || p.deleted_at) throw forbidden("You can't react to this post.");
+  if (type && !c.access.fine("react", t.forum_id)) throw forbidden("You can't react in this forum.");
   if (type && !Object.hasOwn(F.REACTIONS, type)) throw new HttpError(422, `Unknown reaction. Possible are ${Object.keys(F.REACTIONS).join(", ")}.`);
   if (old !== type) F.react(p, u.id, type || old);
   return postRow(c, p.id);
@@ -230,6 +240,15 @@ for (const [method, on] of [["PUT", true], ["DELETE", false]] as const) {
       return topicJson(one(c, t.id));
     } });
 }
+for (const [method, on] of [["PUT", true], ["DELETE", false]] as const) {
+  call({ method, path: "/posts/:id/vote", scope: "write", about: on ? "Vote for an answer, in forums with “answer_votes”" : "Take the vote back", gives: "The post",
+    fn: (c) => {
+      const u = c.needConfirmed(), { p, t } = postOr404(c);
+      if (!P.mayVoteFor(c.access, p, t)) throw forbidden("You can't vote for this post.");
+      F.votePost(u.id, p.id, on);
+      return postRow(c, p.id);
+    } });
+}
 call({ method: "GET", path: "/search", about: "Search in titles and texts", query: { q: ["string", "What to look for. Can be left out if you name an author"], forum: ["integer", "Only in this forum and those below it"], author: ["string", "Name of the member who wrote it"], label: ["integer", "Only topics with this label"], from: ["string", "First day, as 2026-12-24"], to: ["string", "Last day"], state: ["string", F.SEARCH_STATE.join(", ")], within: ["string", F.SEARCH_WITHIN.join(", ")], sort: ["string", F.SEARCH_SORT.join(", ")], ...PAGING }, gives: "total (at most 10,000, then more_than_total is true), hits, page, more",
   fn: (c) => { const n = perPage(c), r = F.search(c.access, { q: c.q("q").slice(0, 200), forum: Number(c.q("forum")) || 0, author: c.q("author"), label: Number(c.q("label")) || 0, from: c.q("from"), to: c.q("to"), state: c.q("state"), within: c.q("within"), sort: c.q("sort") }, n, (c.page - 1) * n);
     return { total: r.total, more_than_total: r.more, hits: r.hits.map((h) => ({ post_id: h.id, title: h.title, forum_id: h.forum_id, author: h.username, created_at: iso(h.created_at), excerpt: h.snippet.replace(/[\x01\x02]/g, ""), url: absolute(`/post/${h.id}`) })), page: c.page, more: r.total > c.page * n }; } });
@@ -237,7 +256,7 @@ call({ method: "GET", path: "/search", about: "Search in titles and texts", quer
 /* ---------- Personal ---------- */
 
 call({ method: "GET", path: "/notifications", scope: "read", about: "Your notifications, newest first", gives: "notifications", fn: (c) => ({ notifications: F.notices(c.access).map((n) => ({ id: n.id, type: n.type, by: { id: n.actor_id, name: n.username }, topic: n.title, post_id: n.post_id, created_at: iso(n.created_at), read: !!n.read_at, url: absolute(`/notification/${n.id}`) })) }) });
-call({ method: "POST", path: "/notifications/read", scope: "write", about: "Mark all notifications as read", gives: "", fn: (c) => { db.run("UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL", Date.now(), member(c)); } });
+call({ method: "POST", path: "/notifications/read", scope: "write", about: "Mark all notifications as read", gives: "", fn: (c) => { db.run("UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL AND hidden = 0", Date.now(), member(c)); } });
 const conversation = (c: Ctx): Row => {
   const x = db.get("SELECT c.* FROM conversations c JOIN conversation_members m ON m.conversation_id = c.id WHERE c.id = ? AND m.user_id = ?", c.id, member(c));
   if (!x) throw notFound("This conversation doesn't exist, or you're not part of it.");
@@ -245,7 +264,7 @@ const conversation = (c: Ctx): Row => {
 };
 const people = (id: number) => db.all("SELECT u.id, u.username name FROM conversation_members m JOIN users u ON u.id = m.user_id WHERE m.conversation_id = ?", id);
 call({ method: "GET", path: "/messages", scope: "messages", about: "Your conversations, latest first", query: PAGING, gives: "conversations, page, more",
-  fn: (c) => paged(c, "conversations", (n, o) => db.all("SELECT c.*, m.last_read_id, x.created_at FROM conversation_members m JOIN conversations c ON c.id = m.conversation_id JOIN messages x ON x.id = c.last_message_id WHERE m.user_id = ? ORDER BY c.last_message_id DESC LIMIT ? OFFSET ?", member(c), n, o),
+  fn: (c) => paged(c, "conversations", (n, o) => db.all(`SELECT c.*, m.last_read_id, x.created_at FROM conversation_members m JOIN conversations c ON c.id = m.conversation_id JOIN messages x ON x.id = c.last_message_id WHERE m.user_id = ? AND ${F.LISTED} ORDER BY c.last_message_id DESC LIMIT ? OFFSET ?`, member(c), n, o),
     (x) => ({ id: x.id, title: x.title, members: people(x.id), last_message_at: iso(x.created_at), unread: x.last_message_id > x.last_read_id, url: absolute(`/messages/${x.id}`) })) });
 call({ method: "GET", path: "/messages/:id", scope: "messages", about: "The messages of a conversation, oldest first", query: PAGING, gives: "messages, page, more",
   fn: (c) => { const x = conversation(c); return paged(c, "messages", (n, o) => db.all("SELECT m.*, u.username FROM messages m JOIN users u ON u.id = m.user_id WHERE m.conversation_id = ? ORDER BY m.id LIMIT ? OFFSET ?", x.id, n, o), (m) => ({ id: m.id, author: { id: m.user_id, name: m.username }, html: m.html, created_at: iso(m.created_at) })); } });

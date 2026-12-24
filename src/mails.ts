@@ -6,8 +6,9 @@ import { config, mailEnabled } from "./config.ts";
 import { db, type Row } from "./db.ts";
 import { highlights, unreadNoticesToMail } from "./forum.ts";
 import { enqueue } from "./mail.ts";
+import { MAILS, wants } from "./notices.ts";
 import { languageOf, settings } from "./settings.ts";
-import { DAY, MIN, newToken, plural, sha256 } from "./util.ts";
+import { DAY, MIN, newToken, plural, sha256, shortDate } from "./util.ts";
 
 const link = (path: string) => config.siteUrl + path;
 const letter = (u: Row, ...parts: string[]) => [tr`Hello ${u.username},`, ...parts, settings().name + "\n" + link("/")].join("\n\n") + "\n";
@@ -75,6 +76,8 @@ export const sendRecoveryUsed = (u: Row, left: number) => inLanguage(languageOf(
 export const sendNewCodes = (u: Row) => inLanguage(languageOf(u), () => alert(u, tr("New recovery codes"), tr("new recovery codes were created for your account. The old ones no longer work."), ...NOT_YOU()));
 export const sendNewLogin = (u: Row, what: string) => inLanguage(languageOf(u), () => alert(u, tr("New way to log in"), tr`you can now log in to your account with ${what}.`, ...NOT_YOU()));
 export const sendNewKey = (u: Row, name: string) => inLanguage(languageOf(u), () => alert(u, tr("New API key"), tr`an API key named “${name}” was created for your account. Programs can use the forum in your name with it.`, ...NOT_YOU()));
+export const sendNameChanged = (u: Row, before: string, byTeam: boolean) => inLanguage(languageOf(u), () => alert(u, tr("Your name was changed"),
+  byTeam ? tr`the administrators changed your name from ${before} to ${u.username}. Log in with the new name from now on.` : tr`your name was changed from ${before} to ${u.username}.`, ...(byTeam ? [tr("If you have questions, answer through the contact form:"), link("/contact")] : NOT_YOU())));
 export const sendTooManyCodes = (u: Row) => inLanguage(languageOf(u), () => alert(u, tr("Failed logins to your account"),
   tr("someone entered your correct password but several wrong codes. Your account is still protected."), ...NOT_YOU()));
 
@@ -128,19 +131,18 @@ export function queueDigests(now = Date.now()) {
   const from = now - DAY, until = now - DELAY;
   const users = db.all(
     `SELECT * FROM users u WHERE email_verified_at IS NOT NULL AND deleted_at IS NULL
-       AND (banned_at IS NULL OR banned_until <= ?1) AND (mail_mentions + mail_replies + mail_messages + mail_topics) > 0 AND (
+       AND (banned_at IS NULL OR banned_until <= ?1) AND (${MAILS.filter((m) => m !== "mail_weekly").join(" + ")}) > 0 AND (
        EXISTS (SELECT 1 FROM notifications n WHERE n.user_id = u.id AND n.read_at IS NULL AND n.mailed_at IS NULL AND n.created_at BETWEEN ?2 AND ?3)
        OR EXISTS (SELECT 1 FROM alerts a WHERE a.user_id = u.id AND a.read_at IS NULL AND a.mailed_at IS NULL AND a.created_at BETWEEN ?2 AND ?3)
        OR EXISTS (SELECT 1 FROM conversation_members m JOIN messages x ON x.conversation_id = m.conversation_id
          WHERE m.user_id = u.id AND x.id > m.last_read_id AND m.mailed_id <= m.last_read_id AND x.created_at BETWEEN ?2 AND ?3))`, now, from, until);
   for (const u of users) inLanguage(languageOf(u), () => db.tx(() => {
-    const types = [...(u.mail_mentions ? ["mention", "solution"] : []), ...(u.mail_replies ? ["reply"] : []), ...(u.mail_topics ? ["topic"] : [])];
-    const notices = unreadNoticesToMail(new Access(u), from, until).filter((n) => types.includes(n.type));
-    const messages = u.mail_messages ? db.all(
+    const notices = unreadNoticesToMail(new Access(u), from, until).filter((n) => wants(u, "mail", n.type));
+    const messages = wants(u, "mail", "message") ? db.all(
       `SELECT c.id, c.title, c.last_message_id, (SELECT username FROM users WHERE id = x.user_id) username
        FROM conversation_members m JOIN conversations c ON c.id = m.conversation_id JOIN messages x ON x.id = c.last_message_id
        WHERE m.user_id = ? AND x.id > m.last_read_id AND m.mailed_id <= m.last_read_id AND x.created_at BETWEEN ? AND ?`, u.id, from, until) : [];
-    const alerts = u.mail_mentions ? db.all("SELECT * FROM alerts WHERE user_id = ? AND read_at IS NULL AND mailed_at IS NULL AND created_at BETWEEN ? AND ? ORDER BY id", u.id, from, until) : [];
+    const alerts = db.all("SELECT * FROM alerts WHERE user_id = ? AND read_at IS NULL AND mailed_at IS NULL AND created_at BETWEEN ? AND ? ORDER BY id", u.id, from, until).filter((a) => wants(u, "mail", a.kind));
     db.run("UPDATE alerts SET mailed_at = ? WHERE user_id = ? AND mailed_at IS NULL AND created_at <= ?", now, u.id, until);
     db.run("UPDATE notifications SET mailed_at = ? WHERE user_id = ? AND mailed_at IS NULL AND created_at <= ?", now, u.id, until);
     for (const m of messages) db.run("UPDATE conversation_members SET mailed_id = ? WHERE conversation_id = ? AND user_id = ?", m.last_message_id, m.id, u.id);
@@ -157,7 +159,7 @@ export function queueDigests(now = Date.now()) {
       to: u.email, unsubscribe,
       subject: items.length === 1 ? items[0][0] : `${plural(items.length, "new notification", "new notifications")} on ${settings().name}`,
       text: letter(u, ...items.slice(0, 20).map((i) => i.join("\n")), ...(items.length > 20 ? [tr`and ${items.length - 20} more: ${link("/notifications")}`] : []),
-        tr`Choose which emails you get: ${link("/account")}\nTurn them all off: ${unsubscribe}`),
+        tr`Choose which emails you get: ${link("/account/notifications")}\nTurn them all off: ${unsubscribe}`),
     });
   }));
 }
@@ -172,9 +174,16 @@ export function queueWeekly(now = Date.now()) {
     inLanguage(languageOf(u), () => enqueue(u.id, {
       to: u.email, unsubscribe, subject: tr`This week on ${settings().name}`,
       text: letter(u, tr("these topics moved people this week:"), ...list.map((t) => `${t.title}\n${t.forum_title}, ${plural(t.reply_count, "reply", "replies")}\n${link(`/topic/${t.id}`)}`),
-        tr`Choose which emails you get: ${link("/account")}\nTurn them all off: ${unsubscribe}`),
+        tr`Choose which emails you get: ${link("/account/notifications")}\nTurn them all off: ${unsubscribe}`),
     }));
   }
 }
 export const byMailToken = (token: string) => token.length > 20 ? db.get("SELECT * FROM users WHERE mail_token = ? AND deleted_at IS NULL", token) : undefined;
-export const unsubscribe = (userId: number) => db.run("UPDATE users SET mail_mentions = 0, mail_replies = 0, mail_messages = 0, mail_topics = 0, mail_weekly = 0 WHERE id = ?", userId);
+export const unsubscribe = (userId: number) => db.run(`UPDATE users SET ${MAILS.map((m) => `${m} = 0`).join(", ")}, news_at = NULL WHERE id = ?`, userId);
+/** What administrators write to many members. News can be turned off with one click, notices about the forum itself can't. */
+export function sendMailing(u: Row, title: string, text: string, news: boolean) {
+  const stop = news ? `${unsubscribeLink(u)}/news` : "";
+  inLanguage(languageOf(u), () => enqueue(u.id, { to: u.email, subject: title, ...(stop ? { unsubscribe: stop } : {}), text: letter(u, text) + "\n" + (news
+    ? tr`You get this because you agreed to news by email${u.news_at ? tr` on ${shortDate(u.news_at)}` : ""}. Unsubscribe: ${stop}`
+    : tr`You get this because you have an account on ${settings().name}. It is about the forum itself, not advertising.`) + "\n" }));
+}

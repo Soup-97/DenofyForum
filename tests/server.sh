@@ -48,11 +48,12 @@ latest() { cp "$tmp/site/download/v$1/release.json" "$tmp/site/latest/download/"
 python3 -m http.server 8099 --bind 127.0.0.1 --directory "$tmp/site" >/dev/null 2>&1 & web=$!
 
 first=$(node -p 'require("./package.json").version')
-sh install.sh --domain forum.example.org --no-caddy --yes
+ADMIN_NAME=Boss ADMIN_EMAIL=boss@mail.example ADMIN_PASSWORD=a-long-test-password sh install.sh --domain forum.example.org --no-caddy --yes
 health; expect "$(version)" "$first"
 expect "$(stat -c '%U %a' /etc/denofy.env)" "root 600"
 expect "$(systemctl show -p User --value denofy)" denofy
-[ -n "$(denofy setup-link)" ]
+denofy members | grep -q "Boss.*Administrators"
+expect "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/setup)" 404
 ok "installed"
 
 if setpriv --reuid=denofy --regid=denofy --clear-groups sh -c 'echo x >> /opt/denofy/current/src/main.ts || echo x > /var/lib/denofy-update/status.json' 2>/dev/null; then echo "The forum can change its program"; exit 1; fi
