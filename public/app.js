@@ -1,0 +1,527 @@
+// Convenience on top. Everything important works without this script.
+const tr = (text, ...values) => (window.words?.[text] ?? text).replace(/\{(\d)\}/g, (_, i) => values[i]);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const store = {
+  get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch { /* storage blocked */ } },
+};
+
+/* Drafts belong to one account. Several people may share this browser. */
+const me = document.body.dataset.user;
+const draftKey = (name) => `draft:${me}:${name}`;
+try { for (const k of Object.keys(localStorage)) if (/^draft:(new-|topic-|message-)/.test(k)) localStorage.removeItem(k); } catch { /* storage blocked */ } // from before drafts had an owner
+document.addEventListener("submit", (e) => {
+  if (!e.target.getAttribute("action")?.endsWith("/logout")) return;
+  try { for (const k of Object.keys(localStorage)) if (k.startsWith(`draft:${me}:`)) localStorage.removeItem(k); } catch { /* the server still has them */ }
+});
+
+/* Confirmations */
+document.addEventListener("submit", (e) => {
+  const text = e.submitter?.dataset.confirm ?? e.target.dataset.confirm;
+  if (text && !confirm(text)) e.preventDefault();
+});
+
+/* Close menus on outside click or Escape */
+document.addEventListener("click", (e) => { for (const m of $$("details.menu[open]")) if (!m.contains(e.target)) m.open = false; });
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  for (const m of $$("details.menu[open]")) { m.open = false; m.querySelector("summary").focus(); }
+});
+
+/* Editor */
+function insert(area, text, from = area.selectionStart, to = area.selectionEnd) {
+  area.focus();
+  area.setSelectionRange(from, to);
+  // execCommand keeps the browser's undo history intact
+  if (!document.execCommand("insertText", false, text)) area.setRangeText(text, from, to, "end");
+  area.dispatchEvent(new Event("input", { bubbles: true }));
+}
+const wrap = (area, mark, sample) => {
+  const s = area.selectionStart;
+  const text = area.value.slice(s, area.selectionEnd) || sample;
+  insert(area, mark + text + mark);
+  area.setSelectionRange(s + mark.length, s + mark.length + text.length);
+};
+const lines = (area, prefix, sample) => {
+  const s = area.value.lastIndexOf("\n", area.selectionStart - 1) + 1;
+  const text = area.value.slice(s, area.selectionEnd) || sample;
+  insert(area, text.split("\n").map((l) => prefix + l).join("\n"), s, area.selectionEnd);
+};
+const tools = {
+  bold: (a) => wrap(a, "**", "bold"),
+  italic: (a) => wrap(a, "*", "italic"),
+  quote: (a) => lines(a, "> ", "Quote"),
+  list: (a) => lines(a, "- ", tr("Item")),
+  code: (a) => a.value.slice(a.selectionStart, a.selectionEnd).includes("\n") ? insert(a, "```\n" + a.value.slice(a.selectionStart, a.selectionEnd) + "\n```") : wrap(a, "`", "Code"),
+  table: (a) => insert(a, `${a.value && !/\n$/.test(a.value.slice(0, a.selectionStart)) ? "\n\n" : ""}| Name | Value |\n| --- | --- |\n| One | 1 |\n| Two | 2 |\n`),
+  spoiler: (a) => {
+    const text = a.value.slice(a.selectionStart, a.selectionEnd) || tr("Hidden text");
+    const before = a.value.slice(0, a.selectionStart);
+    insert(a, `${before && !before.endsWith("\n") ? "\n" : ""}::: spoiler Title\n${text}\n:::\n`);
+  },
+  link: (a) => {
+    const s = a.selectionStart;
+    const text = a.value.slice(s, a.selectionEnd) || "link text";
+    insert(a, `[${text}](https://)`);
+    a.setSelectionRange(s + text.length + 11, s + text.length + 11);
+  },
+};
+
+/* Emoji: the list is only loaded when needed */
+function emojiPicker(ed, area) {
+  const button = ed.querySelector("[data-emoji]");
+  let box;
+  const close = () => { box.hidden = true; button.setAttribute("aria-expanded", "false"); };
+  button.addEventListener("click", async () => {
+    if (box && !box.hidden) return close();
+    if (!box) {
+      let all;
+      try { all = (await import("/static/emoji.js")).default; } catch { return; }
+      box = Object.assign(document.createElement("div"), { className: "emoji panel" });
+      const find = Object.assign(document.createElement("input"), { type: "search", placeholder: tr("Find an emoji") });
+      find.setAttribute("aria-label", tr("Find an emoji"));
+      const list = document.createElement("div");
+      for (const [sign, name] of all) {
+        const b = Object.assign(document.createElement("button"), { type: "button", textContent: sign, title: name });
+        b.setAttribute("aria-label", name);
+        list.append(b);
+      }
+      find.addEventListener("input", () => { for (const b of list.children) b.hidden = !b.title.includes(find.value.trim().toLowerCase()); });
+      find.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); list.querySelector("button:not([hidden])")?.click(); } });
+      list.addEventListener("click", (e) => { const b = e.target.closest("button"); if (b && !area.hidden) { close(); insert(area, b.textContent); } });
+      box.addEventListener("keydown", (e) => { if (e.key === "Escape") { close(); button.focus(); } });
+      box.append(find, list);
+      ed.querySelector(".tools").after(box);
+    }
+    box.hidden = false; button.setAttribute("aria-expanded", "true");
+    box.querySelector("input").focus();
+  });
+}
+
+/* Images and files: choose, drag or paste */
+async function smaller(file) {
+  // Photos from phones are far larger than any screen. Animated pictures and drawings stay as they are.
+  if (!/^image\/(jpeg|webp|heic|heif)$/.test(file.type) || file.size < 1_000_000) return file;
+  try {
+    const img = await createImageBitmap(file), scale = Math.min(1, 2560 / Math.max(img.width, img.height));
+    const canvas = Object.assign(document.createElement("canvas"), { width: Math.round(img.width * scale), height: Math.round(img.height * scale) });
+    canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise((ok) => canvas.toBlob(ok, "image/jpeg", 0.88));
+    return blob && blob.size < file.size ? new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" }) : file;
+  } catch { return file; }
+}
+function uploader(ed, area) {
+  const button = ed.querySelector("[data-file]"), status = ed.querySelector("[data-status]"), limit = Number(document.body.dataset.upload);
+  if (!limit) return;
+  button.hidden = false;
+  const add = async (list) => {
+    let failed = "";
+    for (const [i, original] of [...list].entries()) {
+      status.textContent = tr("Uploading {0} ({1} of {2})…", original.name || tr("image"), i + 1, list.length);
+      try {
+        const file = await smaller(original);
+        if (file.size > limit * 1048576) throw new Error(`“${file.name}” is larger than ${limit} MB.`);
+        const r = await fetch(`/files?name=${encodeURIComponent(file.name || "image.png")}`, { method: "POST", body: file, headers: { Accept: "application/json", "Content-Type": "application/octet-stream" } });
+        const answer = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(answer.error || tr("The upload failed."));
+        const at = area.selectionStart, before = area.value.slice(0, at);
+        insert(area, (before && !before.endsWith("\n") ? "\n" : "") + answer.markdown + "\n", at, at);
+      } catch (e) { failed = e instanceof TypeError ? tr("The upload failed. Check your connection.") : e.message; }
+    }
+    status.textContent = failed || tr("Added to your text. Put a description of the picture between the brackets, for people who can't see it.");
+  };
+  button.addEventListener("click", () => {
+    const pick = Object.assign(document.createElement("input"), { type: "file", multiple: true });
+    pick.addEventListener("change", () => add(pick.files));
+    pick.click();
+  });
+  area.addEventListener("paste", (e) => { if (e.clipboardData.files.length && !e.clipboardData.types.includes("text/plain")) { e.preventDefault(); add([...e.clipboardData.files]); } });
+  area.addEventListener("dragover", (e) => { if (e.dataTransfer.types.includes(tr("Files"))) { e.preventDefault(); ed.classList.add("drop"); } });
+  for (const stop of ["dragleave", "drop"]) area.addEventListener(stop, () => ed.classList.remove("drop"));
+  area.addEventListener("drop", (e) => { if (e.dataTransfer.files.length) { e.preventDefault(); add([...e.dataTransfer.files]); } });
+}
+
+/*
+ * Drafts: at once in this browser, a moment later on the server for all devices.
+ * The newer one wins. If the server has none although it once did, the text was sent or deleted elsewhere.
+ */
+async function drafts(area, status) {
+  const name = area.dataset.draft, key = draftKey(name), title = area.form.querySelector("#f-title");
+  const read = () => { const v = store.get(key); try { const d = JSON.parse(v); if (d && typeof d === "object") return d; } catch { /* older format */ } return v ? { body: v, title: "", at: 0 } : null; };
+  const write = (d) => store.set(key, d && (d.body || d.title) ? JSON.stringify(d) : "");
+  const now = () => ({ body: area.value, title: title?.value ?? "", at: Date.now() });
+  if (sessionStorage.getItem("sent") === key) { if (!document.querySelector(".note.bad")) store.set(key, ""); sessionStorage.removeItem("sent"); }
+  let timer, later, touched = false, last = Promise.resolve();
+  const send = (d) => last = last.then(async () => {
+    try {
+      const r = await fetch("/api/draft", { method: "POST", body: new URLSearchParams({ key: name, title: d.title, body: d.body }), headers: { Accept: "application/json" } });
+      if (!r.ok) return;
+      const { updated_at } = await r.json();
+      const mine = read();
+      if (mine && mine.at === d.at) write({ ...mine, at: updated_at, synced: true });
+      if (updated_at) status.textContent = tr("Draft saved");
+    } catch { /* offline: stays in this browser */ }
+  });
+  const changed = () => {
+    touched = true;
+    clearTimeout(timer); timer = setTimeout(() => write(now()), 400);
+    clearTimeout(later); later = setTimeout(() => { const d = now(); write(d); send(d); }, 2500);
+  };
+  area.addEventListener("input", changed);
+  title?.addEventListener("input", changed);
+  area.form.addEventListener("submit", (e) => {
+    if (e.defaultPrevented) return;
+    clearTimeout(timer); clearTimeout(later); write(now()); sessionStorage.setItem("sent", key);
+  });
+  if (area.value || title?.value) return;
+  const show = (d) => { if (touched || area.value) return; area.value = d?.body ?? ""; if (title && !title.value) title.value = d?.title ?? ""; };
+  const mine = read();
+  try {
+    const r = await fetch(`/api/draft?key=${name}`, { headers: { Accept: "application/json" } });
+    if (!r.ok) throw new Error();
+    const theirs = await r.json();
+    if (theirs.updated_at && theirs.updated_at >= (mine?.at ?? 0)) { show(theirs); if (!touched) write({ body: theirs.body, title: theirs.title, at: theirs.updated_at, synced: true }); }
+    else if (mine?.synced && !theirs.updated_at) { if (!touched) store.set(key, ""); }
+    else show(mine);
+  } catch { show(mine); }
+}
+
+for (const ed of $$("[data-editor]")) {
+  const area = ed.querySelector("textarea");
+  const preview = ed.querySelector(".preview");
+  const toggle = ed.querySelector("[data-preview]");
+  ed.querySelector(".tools").hidden = false;
+  for (const b of $$("[data-md]", ed)) b.addEventListener("click", () => { if (!area.hidden) tools[b.dataset.md](area); });
+  area.addEventListener("keydown", (e) => {
+    if (!(e.metaKey || e.ctrlKey)) return;
+    const tool = { b: "bold", i: "italic", k: "link" }[e.key.toLowerCase()];
+    if (tool) { e.preventDefault(); tools[tool](area); }
+    if (e.key === "Enter") { e.preventDefault(); area.form.requestSubmit(); }
+  });
+  toggle.addEventListener("click", async () => {
+    const show = preview.hidden;
+    if (show) {
+      try {
+        const r = await fetch("/api/preview", { method: "POST", body: new URLSearchParams({ body: area.value }), headers: { Accept: "application/json" } });
+        if (!r.ok) throw new Error();
+        preview.innerHTML = (await r.json()).html || "<p>Nothing written yet.</p>"; // already escaped by the server
+      } catch { preview.textContent = tr("The preview can't be loaded right now."); }
+    }
+    preview.hidden = !show; area.hidden = show;
+    toggle.setAttribute("aria-pressed", String(show));
+    toggle.textContent = show ? tr("Keep writing") : tr("Preview");
+    if (!show) area.focus();
+  });
+
+  emojiPicker(ed, area);
+  uploader(ed, area);
+  if (area.dataset.draft) drafts(area, ed.querySelector("[data-status]"));
+}
+/* After "New topic" you land on a page without the same text box. */
+if (document.body.dataset.topic || document.querySelector(".msg")) {
+  const sent = sessionStorage.getItem("sent");
+  if (sent === draftKey("new-topic") || sent === draftKey("new-message")) { store.set(sent, ""); sessionStorage.removeItem("sent"); }
+}
+
+/* Quote without reloading */
+document.addEventListener("click", async (e) => {
+  const a = e.target.closest?.("[data-quote]"), area = document.querySelector("#reply textarea");
+  if (!a || !area || e.metaKey || e.ctrlKey || e.shiftKey) return;
+  e.preventDefault();
+  try {
+    const r = await fetch(`/api/quote/${a.dataset.quote}`, { headers: { Accept: "application/json" } });
+    const { text } = await r.json();
+    if (!r.ok || !text) throw new Error();
+    insert(area, (area.value && !area.value.endsWith("\n\n") ? "\n\n" : "") + text, area.value.length, area.value.length);
+    area.scrollIntoView({ block: "center" });
+  } catch { location.href = a.href; }
+});
+
+/* Quote only the selected part */
+const quoteButton = document.querySelector("#reply textarea") && document.body.appendChild(Object.assign(document.createElement("button"), { type: "button", className: "btn quote-part", textContent: tr("Quote this"), hidden: true }));
+if (quoteButton) {
+  let part;
+  document.addEventListener("selectionchange", () => {
+    const s = getSelection(), text = s.toString().trim();
+    const prose = s.rangeCount && s.anchorNode?.parentElement?.closest(".post .prose");
+    const link = prose && prose.contains(s.focusNode) && prose.closest(".post").querySelector("[data-quote]");
+    quoteButton.hidden = !text || !link;
+    if (quoteButton.hidden) return;
+    const box = s.getRangeAt(0).getBoundingClientRect(), post = prose.closest(".post");
+    part = { text, id: link.dataset.quote, name: post.querySelector("header .user").textContent };
+    quoteButton.style.left = Math.max(8, Math.min(box.left, innerWidth - 130)) + "px";
+    quoteButton.style.top = Math.min(innerHeight - 50, box.bottom + 8) + "px";
+  });
+  quoteButton.addEventListener("pointerdown", (e) => e.preventDefault()); // keeps the selection
+  quoteButton.addEventListener("click", () => {
+    const area = document.querySelector("#reply textarea");
+    insert(area, `${area.value && !area.value.endsWith("\n\n") ? "\n\n" : ""}> @${part.name} [wrote](/post/${part.id}):\n>\n${part.text.split("\n").map((l) => "> " + l).join("\n")}\n\n`, area.value.length, area.value.length);
+    getSelection().removeAllRanges();
+    area.scrollIntoView({ block: "center" });
+  });
+}
+
+/* Videos are loaded after a click, not before */
+document.addEventListener("click", (e) => {
+  const box = e.target.closest?.("[data-video] a")?.parentElement;
+  if (!box || e.metaKey || e.ctrlKey || e.shiftKey) return;
+  e.preventDefault();
+  const [kind, id] = box.dataset.video.split(":");
+  const frame = Object.assign(document.createElement("iframe"), {
+    src: kind === "youtube" ? `https://www.youtube-nocookie.com/embed/${id}?autoplay=1` : `https://player.vimeo.com/video/${id}?autoplay=1&dnt=1`,
+    title: box.querySelector("a").textContent, allow: "autoplay; fullscreen; picture-in-picture", allowFullscreen: true, referrerPolicy: "strict-origin-when-cross-origin",
+  });
+  box.replaceChildren(frame);
+  frame.focus();
+});
+
+/* New topic: similar topics, questions of the chosen forum, local time */
+const topicForm = document.querySelector("[data-topic-form]");
+if (topicForm) {
+  const title = topicForm.querySelector("#f-title"), box = topicForm.querySelector(".similar");
+  let timer, asked = "";
+  const look = async () => {
+    const q = title.value.trim();
+    if (q === asked) return;
+    asked = q;
+    let list = [];
+    if (q.length > 5) try { const r = await fetch(`/api/similar?q=${encodeURIComponent(q)}`, { headers: { Accept: "application/json" } }); if (r.ok) list = await r.json(); } catch { /* not important */ }
+    if (asked !== q) return;
+    box.hidden = !list.length;
+    box.replaceChildren(...(list.length ? [Object.assign(document.createElement("p"), { textContent: tr("Maybe this was already discussed:") }), Object.assign(document.createElement("ul"), {})] : []));
+    for (const t of list) {
+      const a = Object.assign(document.createElement("a"), { href: t.href, target: "_blank", textContent: t.title });
+      const li = document.createElement("li");
+      li.append(a, ` ${t.solved ? "solved, " : ""}${t.replies} ${t.replies === 1 ? "reply" : "replies"}`);
+      box.lastChild.append(li);
+    }
+  };
+  title.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(look, 500); });
+  topicForm.querySelector("#f-forum").addEventListener("change", (e) => {
+    if (topicForm.elements.scheduled) return;
+    const area = topicForm.querySelector("[data-draft]"); // the text travels as a draft
+    if (area) store.set(draftKey(area.dataset.draft), area.value || title.value ? JSON.stringify({ body: area.value, title: title.value, at: Date.now() }) : "");
+    location.href = `/new-topic?forum=${e.target.value}`;
+  });
+  const at = topicForm.elements.at;
+  if (at) {
+    const zone = (d) => { topicForm.elements.tz.value = d.getTimezoneOffset(); };
+    topicForm.querySelector("label[for=f-at]").textContent = tr("Publish at (your local time)");
+    if (at.value) { const d = new Date(at.value + "Z"); zone(d); at.value = new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); }
+    at.addEventListener("input", () => { if (at.value) zone(new Date(at.value)); });
+  }
+}
+
+/* Avatar and cover: crop in the browser, which also strips metadata */
+for (const [id, width, height] of [["avatar", 256, 256], ["cover", 1200, 300]]) {
+  const file = document.querySelector(`#${id}`);
+  file?.addEventListener("change", async () => {
+    const status = file.parentElement.querySelector("[role=status]");
+    if (!file.files[0]) return;
+    try {
+      status.textContent = tr("Uploading…");
+      const img = await createImageBitmap(file.files[0]);
+      const scale = Math.min(img.width / width, img.height / height), w = width * scale, h = height * scale;
+      const canvas = Object.assign(document.createElement("canvas"), { width, height });
+      canvas.getContext("2d").drawImage(img, (img.width - w) / 2, (img.height - h) / 2, w, h, 0, 0, width, height);
+      const blob = await new Promise((ok) => canvas.toBlob(ok, "image/webp", 0.85));
+      const r = await fetch(`/account/${id}`, { method: "POST", body: blob, headers: { Accept: "application/json" } });
+      if (!r.ok) throw new Error((await r.json()).error);
+      location.reload();
+    } catch (err) { status.textContent = err.message || tr("This image can't be used."); }
+  });
+}
+
+/* Admin, Style: show the choice right away, and upload logo, icon and font */
+const look = document.querySelector("[data-look]");
+if (look) {
+  const own = look.querySelector(".colors"), hint = own.nextElementSibling;
+  const show = () => {
+    own.hidden = hint.hidden = look.elements.accent.value !== "own";
+    document.documentElement.dataset.accent = look.elements.accent.value;
+    let link = document.querySelector("[data-look-css]");
+    if (!link) { link = Object.assign(document.createElement("link"), { rel: "stylesheet" }); link.dataset.lookCss = ""; document.head.append(link); }
+    link.href = `/admin/style/preview.css?${new URLSearchParams(new FormData(look))}`;
+  };
+  let wait;
+  look.addEventListener("input", () => { clearTimeout(wait); wait = setTimeout(show, 120); });
+  own.hidden = hint.hidden = look.elements.accent.value !== "own";
+}
+for (const box of $$("[data-asset]")) {
+  const file = box.querySelector("input"), status = box.querySelector("[role=status]");
+  file.addEventListener("change", async () => {
+    let body = file.files[0];
+    if (!body) return;
+    try {
+      status.textContent = tr("Uploading…");
+      if (box.dataset.asset === "icon") {
+        const img = await createImageBitmap(body), side = Math.min(img.width, img.height);
+        const canvas = Object.assign(document.createElement("canvas"), { width: 512, height: 512 });
+        canvas.getContext("2d").drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 512, 512);
+        body = await new Promise((ok) => canvas.toBlob(ok, "image/png"));
+      }
+      const r = await fetch(`/admin/style/${box.dataset.asset}`, { method: "POST", body, headers: { Accept: "application/json" } });
+      if (!r.ok) throw new Error((await r.json()).error);
+      location.reload();
+    } catch (e) { status.textContent = e.message || tr("This image can't be used."); }
+  });
+}
+
+/* Labels: no more than three */
+const pick = document.querySelector(".pick");
+if (pick) {
+  const limit = () => { const full = $$("input:checked", pick).length >= 3; for (const i of $$("input[type=checkbox]", pick)) i.disabled = full && !i.checked; };
+  pick.addEventListener("change", limit); limit();
+}
+
+/* Links to copy: select everything at once */
+document.addEventListener("focusin", (e) => { if (e.target.matches("input[readonly]")) e.target.select(); });
+
+/* Header counters and new posts. The server says that something changed, then the page asks what. */
+if ("user" in document.body.dataset) {
+  const { topic } = document.body.dataset;
+  let last = Number(document.body.dataset.last) || 0; // 0 = not on the last page
+  const live = document.querySelector(".live"), list = document.querySelector("[data-posts]");
+  const check = async () => {
+    if (document.hidden) return;
+    try {
+      const r = await fetch("/api/status" + (topic && last ? `?topic=${topic}&after=${last}` : ""), { headers: { Accept: "application/json" } });
+      if (!r.ok || r.redirected) return;
+      const s = await r.json();
+      for (const [key, name] of [["notices", "Notifications"], ["messages", "Messages"]]) {
+        const el = document.querySelector(`[data-count=${key}]`);
+        el.textContent = s[key]; el.hidden = !s[key];
+        el.parentElement.setAttribute("aria-label", `${name}, ${s[key]} unread`);
+      }
+      if (live && last) {
+        live.hidden = !s.fresh;
+        live.firstElementChild.textContent = s.fresh === 1 ? tr("Show 1 new post") : tr("Show {0} new posts", s.fresh);
+      }
+    } catch { /* offline: try again next time */ }
+  };
+  live?.firstElementChild.addEventListener("click", async (e) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+    e.preventDefault();
+    try {
+      const r = await fetch(`/api/posts/${topic}?after=${last}`, { headers: { Accept: "application/json" } });
+      if (!r.ok || r.redirected) throw new Error();
+      const d = await r.json(), before = list.children.length;
+      list.insertAdjacentHTML("beforeend", d.html); // rendered and escaped by the server
+      last = d.last; live.hidden = true;
+      const first = list.children[before];
+      if (first) { first.tabIndex = -1; first.focus({ preventScroll: true }); first.scrollIntoView({ block: "start" }); }
+      check();
+    } catch { location.href = live.firstElementChild.href; }
+  });
+
+  // The connection is closed while nobody looks: browsers only allow a few per site.
+  let source, timer, soon;
+  const later = () => { clearTimeout(soon); soon = setTimeout(check, 150); };
+  const listen = () => {
+    if (document.hidden) { source?.close(); source = null; clearInterval(timer); timer = null; return; }
+    if (!source && window.EventSource) {
+      source = new EventSource("/api/live" + (topic ? `?topic=${topic}` : ""));
+      source.addEventListener("posts", later);
+      source.addEventListener("status", later);
+    }
+    timer ??= setInterval(check, 60_000); // in case a proxy holds the messages back
+  };
+  document.addEventListener("visibilitychange", () => { listen(); check(); });
+  addEventListener("pagehide", () => { source?.close(); source = null; });
+  addEventListener("pageshow", (e) => { if (e.persisted) { listen(); check(); } });
+  listen();
+
+  /* Remember where somebody stopped reading, for all devices */
+  if (topic && list) {
+    let sent = 0, wait, moved = false;
+    const report = () => {
+      const posts = $$(".post", list).filter((p) => p.offsetParent);
+      const end = innerHeight + scrollY >= document.documentElement.scrollHeight - 40 || list.getBoundingClientRect().bottom < innerHeight;
+      const at = end ? posts.at(-1) : posts.findLast((p) => p.getBoundingClientRect().top < innerHeight * 0.4) ?? posts[0];
+      const id = Number(at?.id.slice(1));
+      if (!moved || !id || id === sent) return;
+      sent = id;
+      navigator.sendBeacon("/api/position", new URLSearchParams({ post: id }));
+    };
+    addEventListener("scroll", () => { moved = true; clearTimeout(wait); wait = setTimeout(report, 1500); }, { passive: true });
+    addEventListener("pagehide", report);
+    document.addEventListener("visibilitychange", () => { if (document.hidden) report(); });
+  }
+}
+
+/* Installed as an app: a notice without a connection, and an entry in the menu where the browser offers it */
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+addEventListener("beforeinstallprompt", (e) => {
+  const menu = document.querySelector(".me .menu > div form");
+  if (!menu || document.querySelector("[data-install]")) return;
+  e.preventDefault();
+  const b = Object.assign(document.createElement("button"), { className: "plain", type: "button", textContent: tr("Install as an app") });
+  b.dataset.install = "";
+  b.addEventListener("click", async () => { await e.prompt(); b.remove(); });
+  menu.before(b);
+});
+
+/* Messages from the browser, also when the forum is closed */
+const push = document.querySelector("[data-push]");
+if (push && "serviceWorker" in navigator && "PushManager" in window) {
+  push.hidden = false;
+  const say = (t) => { push.querySelector("[role=status]").textContent = t; };
+  push.querySelector("button").addEventListener("click", async () => {
+    try {
+      if (await Notification.requestPermission() !== "granted") return say(tr("Your browser doesn't allow messages from this forum. You can change that in its settings."));
+      await navigator.serviceWorker.register("/sw.js");
+      const worker = await navigator.serviceWorker.ready;
+      const key = Uint8Array.from(atob(push.dataset.push.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+      const old = await worker.pushManager.getSubscription();
+      if (old) await old.unsubscribe();
+      const { endpoint } = await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+      const r = await fetch("/account/push", { method: "POST", body: new URLSearchParams({ endpoint }), headers: { Accept: "application/json" } });
+      if (!r.ok) throw new Error((await r.json()).error);
+      location.reload();
+    } catch (e) { say(e.message || tr("That didn't work. Try again later.")); }
+  });
+}
+
+/* Passkeys */
+if (window.PublicKeyCredential && navigator.credentials) {
+  const from64 = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+  const to64 = (b) => btoa(Array.from(new Uint8Array(b), (x) => String.fromCharCode(x)).join("")).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const ask = async (path, data) => {
+    const r = await fetch(path, { method: "POST", headers: { Accept: "application/json" }, body: new URLSearchParams(data) }), j = await r.json();
+    if (!r.ok) throw new Error(j.error);
+    return j;
+  };
+  const guarded = async (button, out, work) => {
+    button.disabled = true; out.hidden = true;
+    try { await work(); } catch (e) {
+      out.textContent = e.name === "NotAllowedError" ? tr("Cancelled, or it took too long.") : e.name === "InvalidStateError" ? tr("This device already has a passkey for your account.") : e.message || tr("That didn't work. Try again.");
+      out.hidden = false;
+    }
+    button.disabled = false;
+  };
+  const login = document.querySelector("[data-passkey]");
+  if (login) {
+    login.hidden = false;
+    const button = login.querySelector("button");
+    button.addEventListener("click", () => guarded(button, login.querySelector("[role=alert]"), async () => {
+      const o = await ask("/login/passkey/start", {});
+      const k = await navigator.credentials.get({ publicKey: { ...o, challenge: from64(o.challenge) } });
+      const { to } = await ask("/login/passkey", { id: k.id, client: to64(k.response.clientDataJSON), auth: to64(k.response.authenticatorData), signature: to64(k.response.signature), next: button.dataset.next });
+      location.href = to;
+    }));
+  }
+  const add = document.querySelector("[data-passkey-add]");
+  if (add) {
+    add.hidden = false;
+    const form = add.querySelector("form");
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      guarded(form.querySelector("button"), form.querySelector("[role=alert]"), async () => {
+        const o = await ask(form.action, new FormData(form));
+        const k = await navigator.credentials.create({ publicKey: { ...o, challenge: from64(o.challenge), user: { ...o.user, id: from64(o.user.id) }, excludeCredentials: o.excludeCredentials.map((x) => ({ ...x, id: from64(x.id) })) } });
+        const { to } = await ask("/account/passkeys", { name: form.elements.name.value, client: to64(k.response.clientDataJSON), attestation: to64(k.response.attestationObject) });
+        location.href = to;
+      });
+    });
+  }
+}

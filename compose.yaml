@@ -1,0 +1,28 @@
+# Denofy behind Caddy, which takes care of HTTPS. Settings come from the file .env, see docs/INSTALL.md.
+services:
+  forum:
+    build: .
+    restart: unless-stopped
+    environment:
+      BASE_URL: https://${DOMAIN:?Set DOMAIN in .env}
+      TRUST_PROXY: "1"
+      SMTP_URL: ${SMTP_URL:-}
+      MAIL_FROM: ${MAIL_FROM:-forum@localhost}
+    volumes:
+      - forum:/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${DOMAIN} --to forum:8000
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      - caddy:/data
+    depends_on:
+      forum:
+        condition: service_healthy
+volumes:
+  forum:
+  caddy:

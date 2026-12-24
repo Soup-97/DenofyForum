@@ -1,0 +1,134 @@
+import { tr } from "./i18n.ts";
+import { db, type Row } from "./db.ts";
+import { ADMIN, MEMBER } from "./access.ts";
+import { sendNewDevice } from "./mails.ts";
+import { isOld } from "./old-passwords.ts";
+import { DAY, HOUR, Limiter, MIN, hashPassword, newToken, numericDate, sha256, verifyPassword } from "./util.ts";
+
+export const SESSION_DAYS = 30;
+export const nameKey = (s: string) => s.normalize("NFKC").toLowerCase();
+
+export function sessionUser(token: string): Row | null {
+  if (!token) return null;
+  const now = Date.now();
+  const u = db.get(
+    "SELECT u.*, s.created_at session_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?", sha256(token), now);
+  if (!u || isBanned(u)) return null;
+  if (now - u.last_seen_at > MIN) {
+    db.run("UPDATE users SET last_seen_at = ? WHERE id = ?", now, u.id);
+    db.run("UPDATE sessions SET used_at = ? WHERE token_hash = ?", now, sha256(token));
+  }
+  return u;
+}
+export const isBanned = (u: Row) => !!u.banned_at && (!u.banned_until || u.banned_until > Date.now());
+
+/** "Firefox on Windows": enough to recognise a device, and no more than that is stored. */
+export function deviceName(agent: string): string {
+  const pick = (list: [RegExp, string][]) => list.find(([re]) => re.test(agent))?.[1];
+  const browser = pick([[/Edg/, "Edge"], [/OPR|Opera/, "Opera"], [/Firefox|FxiOS/, "Firefox"], [/Chrome|CriOS/, "Chrome"], [/Safari/, "Safari"]]);
+  const system = pick([[/iPhone/, "iPhone"], [/iPad/, "iPad"], [/Android/, "Android"], [/Windows/, "Windows"], [/Mac OS/, "Mac"], [/CrOS/, "ChromeOS"], [/Linux/, "Linux"]]);
+  return browser && system ? `${browser} on ${system}` : browser ?? system ?? "";
+}
+/** The session's number, for telling devices apart. */
+export const sessionId = (token: string): number => db.value("SELECT rowid FROM sessions WHERE token_hash = ?", sha256(token)) ?? 0;
+
+/** Remembers the browser and tells the member if it is a new one. Returns the browser's token. */
+export function rememberDevice(u: Row, token: string, device: string): string {
+  const now = Date.now();
+  if (token && db.run("UPDATE known_devices SET seen_at = ? WHERE user_id = ? AND token_hash = ?", now, u.id, sha256(token)).changes) return token;
+  const first = !db.get("SELECT 1 FROM known_devices WHERE user_id = ?", u.id);
+  token ||= newToken();
+  db.run("DELETE FROM known_devices WHERE user_id = ? AND seen_at < ?", u.id, now - 365 * DAY);
+  db.run("INSERT INTO known_devices VALUES (?, ?, ?)", u.id, sha256(token), now);
+  if (!first) sendNewDevice(u, device);
+  return token;
+}
+
+export function startSession(userId: number, device = ""): string {
+  const token = newToken();
+  db.run("DELETE FROM sessions WHERE expires_at < ?", Date.now());
+  db.run("INSERT INTO sessions (token_hash, user_id, expires_at, device, created_at, used_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5)", sha256(token), userId, Date.now() + SESSION_DAYS * DAY, device, Date.now());
+  return token;
+}
+export const endSession = (token: string) => db.run("DELETE FROM sessions WHERE token_hash = ?", sha256(token));
+export const endAllSessions = (userId: number) => db.run("DELETE FROM sessions WHERE user_id = ?", userId);
+
+const failures = new Limiter(8, 15 * MIN);
+const ipFailures = new Limiter(40, 15 * MIN);
+export const signups = new Limiter(5, HOUR);
+const decoy = hashPassword("only-to-equalise-response-times");
+
+export async function login(name: string, password: string, ip: string): Promise<{ user?: Row; error?: string; objection?: string }> {
+  const key = `${ip}|${nameKey(name)}`;
+  if (failures.blocked(key) || ipFailures.blocked(ip)) return { error: "Too many failed attempts. Wait 15 minutes, then try again." };
+  failures.hit(key); // count before checking so parallel attempts can't slip through
+  ipFailures.hit(ip);
+  const user = db.get("SELECT * FROM users WHERE username_key = ? OR email = ?", nameKey(name), name.toLowerCase());
+  const ok = await verifyPassword(password.slice(0, 200), user?.pass_hash ?? await decoy);
+  if (!user || !ok) return { error: "Wrong name or password." };
+  failures.clear(key);
+  if (isOld(user.pass_hash)) db.run("UPDATE users SET pass_hash = ? WHERE id = ? AND pass_hash = ?", await hashPassword(password.slice(0, 200)), user.id, user.pass_hash);
+  if (isBanned(user)) {
+    const until = user.banned_until ? tr` until ${numericDate(user.banned_until)}` : "";
+    // With two-factor login, the password alone must not reveal more. The link is in the email then.
+    const objection = user.ban_id && !user.totp_at ? db.value("SELECT token FROM decisions WHERE id = ?", user.ban_id) : "";
+    return { objection, error: tr`This account is banned${until}.${user.ban_reason ? tr` Reason: ${user.ban_reason}` : ""}` };
+  }
+  return { user };
+}
+
+export function checkPassword(p: string): string {
+  if (p.length < 10) return "The password needs at least 10 characters.";
+  if (p.length > 200) return "The password can have at most 200 characters.";
+  return "";
+}
+export function checkEmail(email: string): string {
+  if (email.length > 200 || !/^[\w.!#$%&'*+/=?^`{|}~-]+@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9-]{2,}$/i.test(email)) return "Please enter a valid email address.";
+  if (db.get("SELECT 1 FROM users WHERE email = ?", email.toLowerCase())) return "There is already an account for this email address.";
+  return "";
+}
+export function checkAccount(username: string, email: string): string {
+  if (!/^[\p{L}\p{N}][\p{L}\p{N}_-]{2,23}$/u.test(username)) return "The name needs 3 to 24 characters: letters, digits, _ and -.";
+  if (db.get("SELECT 1 FROM users WHERE username_key = ?", nameKey(username))) return "This name is already taken.";
+  return checkEmail(email);
+}
+
+export const needsSetup = () => !db.get("SELECT 1 FROM users LIMIT 1");
+
+/** Validates and creates. With `setup` it creates the first account, only while none exists. */
+export async function createUser(username: string, email: string, password: string, setup = false): Promise<{ id?: number; error?: string }> {
+  const invalid = () => checkAccount(username, email) || checkPassword(password);
+  if (invalid()) return { error: invalid() };
+  const hash = await hashPassword(password);
+  return db.tx(() => {
+    if (setup && !needsSetup()) return { error: "The forum is already set up." };
+    const error = invalid(); // check again after awaiting
+    if (error) return { error };
+    const now = Date.now();
+    return db.run(
+      `INSERT INTO users (username, username_key, email, pass_hash, group_id, created_at, last_seen_at, read_all_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(id), 0) FROM posts))`,
+      username, nameKey(username), email.toLowerCase(), hash, setup ? ADMIN : MEMBER, now, now);
+  });
+}
+
+export async function setPassword(userId: number, password: string) {
+  const hash = await hashPassword(password);
+  db.tx(() => {
+    db.run("UPDATE users SET pass_hash = ?, no_password = 0 WHERE id = ?", hash, userId);
+    // Whoever knew the old password could have made one
+    for (const t of ["api_keys", "client_codes", "client_tokens"]) db.run(`DELETE FROM ${t} WHERE user_id = ?`, userId);
+    db.run("DELETE FROM password_resets WHERE user_id = ?", userId);
+    db.run("DELETE FROM email_tokens WHERE user_id = ? AND email <> (SELECT email FROM users WHERE id = ?)", userId, userId);
+    db.run("DELETE FROM login_challenges WHERE user_id = ?", userId);
+    endAllSessions(userId);
+  });
+}
+export function createReset(userId: number): string {
+  const token = newToken();
+  db.run("DELETE FROM password_resets WHERE user_id = ? OR expires_at < ?", userId, Date.now());
+  db.run("INSERT INTO password_resets VALUES (?, ?, ?)", sha256(token), userId, Date.now() + DAY);
+  return token;
+}
+export const resetUser = (token: string) =>
+  db.get("SELECT u.* FROM password_resets r JOIN users u ON u.id = r.user_id WHERE r.token_hash = ? AND r.expires_at > ?", sha256(token), Date.now());

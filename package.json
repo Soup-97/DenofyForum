@@ -1,0 +1,19 @@
+{
+  "name": "denofy",
+  "version": "0.2.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Forum software from scratch: TypeScript, SQLite, no dependencies",
+  "type": "module",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning src/main.ts",
+    "dev": "node --disable-warning=ExperimentalWarning --watch src/main.ts",
+    "denofy": "node --disable-warning=ExperimentalWarning src/cli.ts",
+    "seed": "node --disable-warning=ExperimentalWarning src/seed.ts",
+    "backup": "node --disable-warning=ExperimentalWarning src/make-backup.ts",
+    "restore": "node --disable-warning=ExperimentalWarning src/restore.ts",
+    "reset-2fa": "node --disable-warning=ExperimentalWarning src/reset-2fa.ts",
+    "test": "node --disable-warning=ExperimentalWarning --test tests/*.test.ts"
+  }
+}

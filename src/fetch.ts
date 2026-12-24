@@ -1,0 +1,48 @@
+/** Requests of this server to other servers. */
+import { lookup as resolve } from "node:dns";
+import { request as http } from "node:http";
+import { request as https } from "node:https";
+import { BlockList, isIP, type LookupFunction } from "node:net";
+import { config } from "./config.ts";
+
+/* ---------- Fetching without reaching into the operator's own network ---------- */
+
+const closed = new BlockList();
+for (const [net, bits] of [["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.0.0.0", 24], ["192.0.2.0", 24],
+  ["192.88.99.0", 24], ["192.168.0.0", 16], ["198.18.0.0", 15], ["198.51.100.0", 24], ["203.0.113.0", 24], ["224.0.0.0", 3]] as const) closed.addSubnet(net, bits, "ipv4");
+// IPv6: only the public range is open. Within it, these wrap IPv4 addresses or are examples.
+const open6 = new BlockList(), closed6 = new BlockList();
+open6.addSubnet("2000::", 3, "ipv6");
+for (const [net, bits] of [["2001::", 23], ["2001:db8::", 32], ["2002::", 16], ["3fff::", 20]] as const) closed6.addSubnet(net, bits, "ipv6");
+export const publicAddress = (ip: string): boolean => isIP(ip) === 4 ? !closed.check(ip, "ipv4") : isIP(ip) === 6 && open6.check(ip, "ipv6") && !closed6.check(ip, "ipv6");
+
+/** Checks the address that is really used for the connection, so a name can't change its mind in between. */
+export const guarded = (allowed: (ip: string) => boolean): LookupFunction => (host, options, done) =>
+  resolve(host, { ...options, all: true }, (e, list) => {
+    if (e) return done(e, "", 4);
+    const bad = !list.length || list.some((x) => !allowed(x.address));
+    if (bad) return done(Object.assign(new Error("Address not allowed"), { code: "EPERM" }), "", 4);
+    if ((options as { all?: boolean }).all) (done as any)(null, list); else done(null, list[0].address, list[0].family);
+  });
+
+
+export interface Reply { status: number; body: string }
+/** One request to an address the administration has entered. Never follows redirects. */
+export function send(address: string, o: { method?: string; headers?: Record<string, string>; body?: string; max?: number } = {}): Promise<Reply> {
+  const allowed = config.privateNetwork ? () => true : publicAddress;
+  return new Promise((ok, fail) => {
+    const u = new URL(address), host = u.hostname.replace(/^\[|\]$/g, "");
+    if (!/^https?:$/.test(u.protocol)) return fail(new Error("Only http and https addresses are possible"));
+    if (isIP(host) && !allowed(host)) return fail(new Error("Address not allowed"));
+    const req = (u.protocol === "https:" ? https : http)(u, {
+      method: o.method ?? "GET", lookup: guarded(allowed), agent: false, signal: AbortSignal.timeout(10_000),
+      headers: { "User-Agent": "Denofy", Accept: "application/json", ...o.headers, ...(o.body === undefined ? {} : { "Content-Length": String(Buffer.byteLength(o.body)) }) },
+    }, (res) => {
+      const chunks: Buffer[] = [];
+      let size = 0;
+      res.on("data", (d: Buffer) => { size += d.length; if (size > (o.max ?? 500_000)) req.destroy(new Error("The answer is too large")); else chunks.push(d); });
+      res.on("end", () => ok({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString("utf8") })).on("error", fail);
+    });
+    req.on("error", fail).end(o.body);
+  });
+}

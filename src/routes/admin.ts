@@ -1,0 +1,301 @@
+import { languages, tr, trPairs } from "../i18n.ts";
+import { get, post, HttpError, notFound, type Ctx } from "../http.ts";
+import { html, raw, type Raw } from "../html.ts";
+import { db, type Row } from "../db.ts";
+import { cleanTypes } from "../files.ts";
+import { ADMIN, GUEST, MEMBER, defaultRights, type Right } from "../access.ts";
+import { createReset } from "../auth.ts";
+import { disable } from "../twofactor.ts";
+import { config, mailEnabled } from "../config.ts";
+import { saveSettings, settings } from "../settings.ts";
+import { fmt, shortDate, url } from "../util.ts";
+import { field, layout, pager, problem, select, userLink } from "../views/layout.ts";
+import { labels, logAction } from "../forum.ts";
+import { labelTag } from "../views/layout.ts";
+import { listExtensions, setEnabled } from "../extension.ts";
+
+const TABS = [["/admin", "General"], ["/admin/style", "Style"], ["/admin/forums", "Forums"], ["/admin/members", "Members"], ["/admin/groups", "Groups"], ["/admin/labels", "Labels"], ["/admin/fields", "Profile fields"], ["/admin/badges", "Badges"], ["/admin/warnings", "Warnings"], ["/admin/rules", "Rules"], ["/admin/announcements", "Announcements"], ["/admin/pages", "Pages"], ["/admin/logins", "Logins"], ["/admin/webhooks", "Webhooks"], ["/admin/extensions", "Extensions"], ["/admin/system", "System"]];
+export function adminPage(c: Ctx, title: string, body: Raw) {
+  return layout(c, { title: tr`Admin: ${tr(title)}`, body: html`<h1>Admin</h1><nav class="tabs" aria-label="Admin sections">${TABS.map(([h, l]) =>
+    html`<a href="${h}"${(h === "/admin" ? c.path === h : c.path.startsWith(h)) && raw(' aria-current="page"')}>${tr(l)}</a>`)}</nav>${body}` });
+}
+
+/* ---------- General ---------- */
+
+get("/admin", (c) => {
+  c.needAdmin();
+  const s = settings();
+  const week = Date.now() - 7 * 86400_000;
+  const stats: [string, number][] = [
+    ["Members", db.value("SELECT COUNT(*) FROM users WHERE deleted_at IS NULL")], ["Topics", db.value("SELECT COUNT(*) FROM topics WHERE deleted_at IS NULL")],
+    ["Posts", db.value("SELECT COUNT(*) FROM posts WHERE deleted_at IS NULL")], ["Posts in 7 days", db.value("SELECT COUNT(*) FROM posts WHERE deleted_at IS NULL AND created_at > ?", week)]];
+  return c.html(adminPage(c, tr("General"), html`<dl class="stats">${stats.map(([l, n]) => html`<div><dt>${tr(l)}</dt><dd>${fmt(n)}</dd></div>`)}</dl>
+    <form method="post" class="panel form"><h2>Settings</h2>
+      ${field({ label: tr("Forum name"), name: "name", value: s.name, attrs: 'required maxlength="40"' })}
+      ${field({ label: tr("Homepage heading"), name: "tagline", value: s.tagline, attrs: 'maxlength="120"' })}
+      ${languages.size > 1 && select(tr("Language"), "language", [...languages.values()].map((l): [string, string] => [l.code, l.name]), s.language)}
+      ${select(tr("Registration"), "registration", [["1", tr("Open to everyone")], ["invite", tr("Only with an invitation")], ["0", tr("Closed")]], s.registration)}
+      ${select(tr("Who can invite others"), "invites", [["staff", tr("Only the team")], ["regular", tr("The team and regular members")], ["members", tr("All members")]], s.invites)}
+      <div class="field"><label for="f-welcomeText">Greeting for new members</label><textarea id="f-welcomeText" name="welcomeText" rows="3" maxlength="600" aria-describedby="h-welcomeText">${"\n"}${s.welcomeText}</textarea><small id="h-welcomeText">Shown on the first page with a few first steps, until they close it.</small></div>
+      ${select(tr("Forum for introductions"), "introForum", [["0", tr("None")], ...[...c.access.nodes.values()].filter((n) => n.type === "forum").map((n): [number, string] => [n.id, n.title])], s.introForum)}
+      ${select(tr("Approve new members' posts"), "approval", [["0", tr("Off: everything appears right away")], ["1", tr("First post is reviewed")], ["3", tr("First 3 posts are reviewed")], ["10", tr("First 10 posts are reviewed")]], s.approval)}
+      ${select(tr("Links from new members"), "holdLinks", [["0", tr("Appear right away")], ["1", tr("Reviewed until the first post is up")], ["3", tr("Reviewed during the first 3 posts")], ["10", tr("Reviewed during the first 10 posts")]], s.holdLinks)}
+      ${select(tr("Hide a post until a moderator decides"), "hideReports", [["0", tr("Never automatically")], ["2", tr("After 2 reports by regular members")], ["3", tr("After 3 reports by regular members")], ["5", tr("After 5 reports by regular members")]], s.hideReports)}
+      ${select(tr("Ask stopforumspam.com at sign-up"), "spamDb", [["0", tr("No, nothing leaves this server")], ["hold", tr("Yes, and review the posts of hits")], ["refuse", tr("Yes, and refuse hits")]], s.spamDb)}
+      <p class="hint">If you turn this on, the IP address and a hash of the email address are sent there with every sign-up. Say so in your privacy policy.</p>
+      ${field({ label: tr("Question at sign-up"), name: "signupQuestion", value: s.signupQuestion, hint: tr("Something people in your field know, but programs don't. Leave empty for none."), attrs: 'maxlength="150"' })}
+      ${field({ label: tr("Accepted answers"), name: "signupAnswer", value: s.signupAnswer, hint: tr("Separate several with commas. Upper and lower case don't matter."), attrs: 'maxlength="200"' })}
+      ${select(tr("Members can change and delete their own posts"), "editMinutes", [["0", tr("Always")], ["15", tr("For 15 minutes")], ["60", tr("For an hour")], ["1440", tr("For a day")], ["10080", tr("For a week")], ["43200", tr("For 30 days")]], s.editMinutes)}
+      ${field({ label: tr("Files members can upload, besides images"), name: "fileTypes", value: s.fileTypes, hint: tr("Endings, separated by commas. Types that can contain programs, such as html or exe, are never accepted. Size limits are set per group."), attrs: 'maxlength="200"' })}
+      ${select(tr("Show title and summary of linked pages"), "linkPreviews", [["1", tr("Yes, the server fetches them once for public posts")], ["0", tr("No")]], s.linkPreviews)}
+      ${select(tr("Two-factor login for the team"), "staff2fa", [["0", tr("Voluntary")], ["1", tr("Required: without it, team rights are on hold")]], s.staff2fa)}
+      ${mailEnabled && select(tr("Members must confirm their email address before posting"), "confirmEmail", [["1", tr("Yes")], ["0", tr("No")]], s.confirmEmail)}
+      ${select(tr("Search engines"), "indexing", [["1", tr("May list public topics")], ["0", tr("Should not list this forum")]], s.indexing)}
+      ${select(tr("Programs that collect text for AI training"), "blockAi", [["1", tr("Refuse the known ones")], ["0", tr("Allow")]], s.blockAi)}
+      <div class="field"><label for="f-blockedAgents">Refuse more programs</label><textarea id="f-blockedAgents" name="blockedAgents" rows="3" maxlength="2000" aria-describedby="h-blockedAgents">${"\n"}${s.blockedAgents}</textarea>
+        <small id="h-blockedAgents">Part of the name they send (User-Agent), one per line, at least four characters.</small></div>
+      <button class="btn">Save settings</button></form>
+    <section class="panel form"><h2>Email</h2>${mailEnabled ? html`<p>${config.smtpUrl ? html`Sent through <b>${new URL(config.smtpUrl).hostname}</b> from ${config.mailFrom}.` : html`Development mode: mails are written to <code>${config.mailDir}</code> and not sent.`}
+      ${fmt(db.value("SELECT COUNT(*) FROM mail_queue"))} waiting.</p><form method="post" action="/admin/test-mail"><button class="btn quiet">Send test email to ${c.user!.email}</button></form>`
+      : html`<p>Not set up. Without a mail server, members can't confirm addresses, reset passwords themselves or get notifications by email. Set <code>SMTP_URL</code>, <code>MAIL_FROM</code> and <code>BASE_URL</code> and restart the server.</p>`}</section>`));
+});
+post("/admin", async (c) => {
+  const me = c.needAdmin();
+  const f = await c.form();
+  if (f.str("staff2fa") === "1" && !me.totp_at) throw new HttpError(422, "Set up two-factor login for your own account first, or you would lock yourself out.");
+  if (f.str("signupQuestion") && !f.str("signupAnswer").replaceAll(",", "").trim()) throw new HttpError(422, "The question at sign-up needs an accepted answer.");
+  saveSettings({
+    name: f.str("name", 40) || "Denofy", tagline: f.str("tagline", 120),
+    registration: ["0", "invite"].includes(f.str("registration")) ? f.str("registration") : "1",
+    ...(f.has("invites") ? { invites: ["members", "regular"].includes(f.str("invites")) ? f.str("invites") : "staff", welcomeText: f.text("welcomeText").slice(0, 600), introForum: String(f.int("introForum")) } : {}),
+    ...(languages.has(f.str("language")) ? { language: f.str("language") } : {}),
+    ...(f.has("confirmEmail") ? { confirmEmail: f.str("confirmEmail") === "0" ? "0" : "1" } : {}),
+    signupQuestion: f.str("signupQuestion", 150), signupAnswer: f.str("signupAnswer"),
+    ...(f.has("staff2fa") ? { staff2fa: f.str("staff2fa") === "1" ? "1" : "0" } : {}),
+    ...(f.has("holdLinks") ? { holdLinks: String(Math.min(Math.max(0, f.int("holdLinks")), 100)) } : {}),
+    ...(f.has("indexing") ? { indexing: f.str("indexing") === "0" ? "0" : "1", blockAi: f.str("blockAi") === "0" ? "0" : "1" } : {}),
+    ...(f.has("blockedAgents") ? { blockedAgents: f.text("blockedAgents").slice(0, 2000).split("\n").map((l) => l.trim()).filter((l) => l.length > 3).join("\n") } : {}),
+    ...(f.has("editMinutes") ? { editMinutes: String(Math.min(Math.max(0, f.int("editMinutes")), 525600)), linkPreviews: f.str("linkPreviews") === "0" ? "0" : "1", fileTypes: cleanTypes(f.str("fileTypes")).join(", ") } : {}),
+    ...(f.has("hideReports") ? { hideReports: String(Math.min(Math.max(0, f.int("hideReports")), 100)), spamDb: ["hold", "refuse"].includes(f.str("spamDb")) ? f.str("spamDb") : "0" } : {}),
+    approval: String(Math.min(Math.max(0, f.int("approval")), 100)),
+  });
+  return c.redirect("/admin", "Settings saved.");
+});
+
+/* ---------- Forums ---------- */
+
+const childrenOf = (c: Ctx, id: number | null) => [...c.access.nodes.values()].filter((n) => n.parent_id === id);
+
+get("/admin/forums", (c) => {
+  c.needAdmin();
+  const tree = (parent: number | null): Raw => {
+    const list = childrenOf(c, parent);
+    return list.length ? html`<ul>${list.map((n) => html`<li><a href="/admin/forums/${n.id}">${n.title}</a>
+      <span class="hint">${n.type === "category" ? tr("Category") : tr`${n.topic_count} topics`}</span>${tree(n.id)}</li>`)}</ul>` : html``;
+  };
+  return c.html(adminPage(c, tr("Forums"), html`<div class="row"><a class="btn" href="/admin/forums/new?type=forum">New forum</a><a class="btn quiet" href="/admin/forums/new?type=category">New category</a></div>
+    ${c.access.nodes.size ? html`<div class="panel form tree">${tree(null)}</div>` : html`<p class="empty panel">Still empty. Create a category and then your first forum in it.</p>`}`));
+});
+
+const RIGHTS: [Right, string][] = [["view", "Read"], ["topic", "Start topics"], ["reply", "Reply"], ["moderate", "Moderate"]];
+
+const area = (label: string, name: string, value: unknown, hint: string) => html`<div class="field"><label for="f-${name}">${label}</label><textarea id="f-${name}" name="${name}" rows="3" maxlength="1500" aria-describedby="h-${name}">${"\n"}${value ?? ""}</textarea><small id="h-${name}">${hint}</small></div>`;
+
+function nodeForm(c: Ctx, n: Row, error = ""): Raw {
+  const inside = new Set<number>([n.id]);
+  for (const x of c.access.nodes.values()) if (inside.has(x.parent_id)) inside.add(x.id);
+  const parents: [string | number, string][] = [["", tr("Top level")],
+    ...[...c.access.nodes.values()].filter((x) => !inside.has(x.id) && (x.type === "category" || !x.parent_id || c.access.nodes.get(x.parent_id)?.type === "category"))
+      .map((x): [number, string] => [x.id, x.type === "category" ? x.title : tr`Subforum of ${x.title}`])];
+  const groups = db.all("SELECT * FROM groups WHERE is_admin = 0 ORDER BY id");
+  const isForum = n.type === "forum";
+  return adminPage(c, n.title || "New", html`<h2>${n.id ? n.title : isForum ? tr("New forum") : tr("New category")}</h2>${problem(error)}
+    <form method="post" class="panel form"><input type="hidden" name="type" value="${n.type}">
+      ${field({ label: tr("Title"), name: "title", value: n.title, attrs: 'required maxlength="80"' })}
+      ${isForum && html`${field({ label: tr("Description"), name: "description", value: n.description, attrs: 'maxlength="200"' })}${area(tr("Hint for new topics"), "hint", n.hint, tr("Shown above the form, for example what to include."))}${area(tr("Questions for new topics"), "questions", n.questions, tr("One per line, eight at most. Put a * at the end if an answer is required, for example: Which device? *"))}${select(tr("Located in"), "parent", parents, n.parent_id ?? "")}`}
+      ${isForum && html`<label class="check"><input type="checkbox" name="voting"${n.voting && raw(" checked")}> Members can vote for topics here, for example for ideas</label>`}
+      ${field({ label: tr("Order"), name: "position", type: "number", value: n.position ?? 0, hint: tr("Smaller numbers come first.") })}
+      ${isForum && html`<fieldset><legend>Permissions</legend><div class="scroll"><table class="rights"><thead><tr><th>Group</th>${RIGHTS.map(([, l]) => html`<th>${tr(l)}</th>`)}</tr></thead><tbody>
+        ${groups.map((g) => {
+          const have = (n.id && db.get("SELECT * FROM permissions WHERE node_id = ? AND group_id = ?", n.id, g.id)) || defaultRights(g);
+          return html`<tr><th>${tr(g.name)}</th>${RIGHTS.map(([r, l]) => html`<td><input type="checkbox" name="r-${g.id}-${r}" aria-label="${tr(g.name)}: ${tr(l)}"${have[r as keyof typeof have] && raw(" checked")}${
+            g.id === GUEST && r !== "view" && raw(" disabled")}></td>`)}</tr>`;
+        })}</tbody></table></div><small>Administrators can always do everything.</small></fieldset>`}
+      <button class="btn">Save</button></form>
+    ${n.id && html`<form method="post" action="/admin/forums/${n.id}/delete" data-confirm="Delete “${n.title}”?"><button class="btn danger">Delete</button> <span class="hint">Only possible when nothing is left in it.</span></form>`}`);
+}
+const nodeOr404 = (c: Ctx) => { const n = c.access.nodes.get(c.id); if (!n) throw notFound(); return n; };
+
+get("/admin/forums/new", (c) => { c.needAdmin(); return c.html(nodeForm(c, { type: c.q("type") === "category" ? "category" : "forum" })); });
+get("/admin/forums/:id", (c) => { c.needAdmin(); return c.html(nodeForm(c, nodeOr404(c))); });
+
+async function saveNode(c: Ctx, old?: Row) {
+  c.needAdmin();
+  const f = await c.form();
+  const type = old?.type ?? (f.str("type") === "category" ? "category" : "forum");
+  const parentId = type === "forum" ? f.int("parent") || null : null;
+  const v: Row = { ...old, type, title: f.str("title", 80), description: f.str("description"), hint: f.text("hint").slice(0, 1000), questions: f.text("questions").split("\n").map((q) => q.trim().slice(0, 150)).filter((q) => q && q !== "*").slice(0, 8).join("\n"), parent_id: parentId, position: f.int("position"), voting: f.has("voting") ? 1 : 0 };
+  if (!v.title) return c.html(nodeForm(c, v, "Enter a title."), 422);
+  // At most category > forum > subforum, and never inside itself.
+  for (let p = parentId ? c.access.nodes.get(parentId) : undefined, depth = 0; p; p = c.access.nodes.get(p.parent_id), depth++) {
+    if (p.id === old?.id || depth > 4) return c.html(nodeForm(c, v, "A forum can't be inside itself."), 422);
+  }
+  if (parentId && !c.access.nodes.has(parentId)) return c.html(nodeForm(c, v, "The parent forum doesn't exist."), 422);
+  const id = db.tx(() => {
+    let nodeId = old?.id;
+    if (nodeId) db.run("UPDATE nodes SET title = ?, description = ?, hint = ?, questions = ?, parent_id = ?, position = ?, voting = ? WHERE id = ?", v.title, v.description, v.hint, v.questions, parentId, v.position, v.voting, nodeId);
+    else nodeId = db.run("INSERT INTO nodes (type, title, description, hint, questions, parent_id, position, voting) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", type, v.title, v.description, v.hint, v.questions, parentId, v.position, v.voting).id;
+    if (type === "forum") {
+      for (const g of db.all("SELECT id FROM groups WHERE is_admin = 0")) {
+        const on = (r: Right) => (f.has(`r-${g.id}-${r}`) && (g.id !== GUEST || r === "view") ? 1 : 0);
+        db.run("INSERT OR REPLACE INTO permissions VALUES (?, ?, ?, ?, ?, ?)", nodeId, g.id, on("view"), on("topic"), on("reply"), on("moderate"));
+      }
+    }
+    return nodeId;
+  });
+  logAction(c.user!.id, old ? "Forum changed" : "Forum created", v.title, `/admin/forums/${id}`);
+  return c.redirect("/admin/forums", tr`“${v.title}” saved.`);
+}
+post("/admin/forums/new", (c) => saveNode(c));
+post("/admin/forums/:id", (c) => saveNode(c, nodeOr404(c)));
+post("/admin/forums/:id/delete", (c) => {
+  c.needAdmin();
+  const n = nodeOr404(c);
+  if (childrenOf(c, n.id).length || db.get("SELECT 1 FROM topics WHERE forum_id = ? LIMIT 1", n.id)) {
+    return c.html(nodeForm(c, n, "There are still forums or topics in here (deleted ones count too). Move them first."), 422);
+  }
+  db.run("DELETE FROM nodes WHERE id = ?", n.id);
+  db.run("DELETE FROM watches WHERE kind = 'forum' AND ref = ?", n.id);
+  logAction(c.user!.id, "Forum deleted", n.title);
+  return c.redirect("/admin/forums", tr`“${n.title}” deleted.`);
+});
+
+/* ---------- Members ---------- */
+
+function memberPage(c: Ctx, link = "") {
+  const q = c.q("name").slice(0, 60);
+  const like = `%${q.toLowerCase().replace(/[\\%_]/g, "\\$&")}%`;
+  const total: number = db.value("SELECT COUNT(*) FROM users WHERE deleted_at IS NULL AND (username_key LIKE ?1 ESCAPE '\\' OR email LIKE ?1 ESCAPE '\\')", like);
+  const list = db.all("SELECT * FROM users WHERE deleted_at IS NULL AND (username_key LIKE ?1 ESCAPE '\\' OR email LIKE ?1 ESCAPE '\\') ORDER BY id DESC LIMIT 30 OFFSET ?2", like, (c.page - 1) * 30);
+  const groups = db.all("SELECT * FROM groups WHERE id <> ? ORDER BY id", GUEST);
+  return adminPage(c, tr("Members"), html`
+    ${link && html`<div class="note ok"><p><b>Password reset link</b>, valid for 24 hours. It is only shown this once.</p><p><code>${link}</code></p></div>`}
+    <form class="panel form inline" action="/admin/members">${field({ label: tr("Name or email"), name: "name", type: "search", value: q })}<button class="btn">Search</button></form>
+    <div class="panel scroll"><table><thead><tr><th>Name</th><th>Email</th><th>Joined</th><th>Group</th><th>Password</th><th>Two-factor</th></tr></thead><tbody>${list.map((u) => html`<tr>
+      <td>${userLink(u.id, u.username)}</td><td>${u.email}</td><td>${shortDate(u.created_at)}</td>
+      <td>${u.id === c.user!.id ? tr(groups.find((g) => g.id === u.group_id)?.name ?? "") : html`<form method="post" action="/admin/members/${u.id}/group" class="row"><select name="group" aria-label="Group of ${u.username}">${groups.map((g) =>
+        html`<option value="${g.id}"${g.id === u.group_id && raw(" selected")}>${tr(g.name)}</option>`)}</select><button class="btn quiet small">Change</button></form>`}</td>
+      <td><form method="post" action="/admin/members/${u.id}/link"><button class="btn quiet small">Create link</button></form></td>
+      <td>${u.totp_at ? html`<form method="post" action="/admin/members/${u.id}/2fa" data-confirm="Turn off two-factor login for ${u.username}? Make sure it is really them asking."><button class="btn quiet small">Turn off</button></form>` : tr("Off")}</td></tr>`)}</tbody></table></div>${
+      c.req.method === "GET" && pager(c, c.page, Math.ceil(total / 30))}`);
+}
+const memberOr404 = (c: Ctx) => { const u = db.get("SELECT * FROM users WHERE id = ? AND deleted_at IS NULL", c.id); if (!u) throw notFound(); return u; };
+get("/admin/members", (c) => { c.needAdmin(); return c.html(memberPage(c)); });
+post("/admin/members/:id/group", async (c) => {
+  const me = c.needAdmin();
+  const u = memberOr404(c);
+  const g = db.get("SELECT * FROM groups WHERE id = ? AND id <> ?", (await c.form()).int("group"), GUEST);
+  if (u.id === me.id) throw new HttpError(403, "You can't change your own group. That way there is always an administrator left.");
+  if (!g) throw notFound("This group doesn't exist.");
+  db.run("UPDATE users SET group_id = ? WHERE id = ?", g.id, u.id);
+  logAction(me.id, `Group changed: ${g.name}`, u.username, url("member", u.id, u.username));
+  return c.redirect("/admin/members", tr`${u.username} is now in “${tr(g.name)}”.`);
+});
+post("/admin/members/:id/link", (c) => {
+  const me = c.needAdmin();
+  const u = memberOr404(c);
+  const base = config.baseUrl.replace(/\/$/, "") || `http://${c.req.headers.host}`;
+  logAction(me.id, "Password link created", u.username, url("member", u.id, u.username));
+  return c.html(memberPage(c, `${base}/reset/${createReset(u.id)}`));
+});
+
+post("/admin/members/:id/2fa", (c) => {
+  const me = c.needAdmin();
+  const u = memberOr404(c);
+  if (u.id === me.id) return c.redirect("/account/security");
+  disable(u);
+  logAction(me.id, "Two-factor login turned off", u.username, url("member", u.id, u.username));
+  return c.redirect("/admin/members", tr`Two-factor login is off for ${u.username}.`);
+});
+
+/* ---------- Groups ---------- */
+
+const groupPage = (c: Ctx, error = "") => adminPage(c, tr("Groups"), html`${problem(error)}<div class="panel scroll"><table><thead><tr><th>Group</th><th>Members</th><th>Staff</th><th>Upload limits</th><th><span class="sr">Actions</span></th></tr></thead><tbody>
+  ${db.all("SELECT g.*, (SELECT COUNT(*) FROM users WHERE group_id = g.id AND deleted_at IS NULL) + (SELECT COUNT(*) FROM user_groups WHERE group_id = g.id) n FROM groups g ORDER BY id").map((g) => html`<tr><td>${g.builtin ? tr(g.name) : html`<a href="/admin/groups/${g.id}">${g.name}</a>`}</td><td>${g.id === GUEST ? "–" : fmt(g.n)}</td><td>${g.is_staff ? tr("Yes") : tr("No")}</td><td>${g.id === GUEST ? "–" : html`<form method="post" action="/admin/groups/${g.id}/limits" class="limits"><label>MB per file <input name="file" type="number" min="0" max="500" value="${g.file_mb}"></label><label>MB in total <input name="quota" type="number" min="0" max="1000000" value="${g.quota_mb}"></label><button class="btn quiet small">Save<span class="sr"> limits for ${tr(g.name)}</span></button></form>`}</td>
+    <td>${!g.builtin && html`<form method="post" action="/admin/groups/${g.id}/delete" data-confirm="Delete group “${g.name}”?"><button class="btn quiet small">Delete</button></form>`}</td></tr>`)}</tbody></table></div>
+  <form method="post" class="panel form"><h2>New group</h2>${field({ label: tr("Name"), name: "name", attrs: 'required maxlength="40"' })}
+    <label class="check"><input type="checkbox" name="staff"> Staff: can ban members and moderates every forum that isn't set up differently</label>
+    <button class="btn">Create group</button></form><p class="hint">What a group can do in a forum is set on that forum's page. Open a group to add members or to let people join. Members can be in several groups and have the rights of all of them.</p>`);
+get("/admin/groups", (c) => { c.needAdmin(); return c.html(groupPage(c)); });
+post("/admin/groups", async (c) => {
+  const me = c.needAdmin();
+  const f = await c.form();
+  const name = f.str("name", 40);
+  if (!name) return c.html(groupPage(c, "Enter a name."), 422);
+  const id = db.run("INSERT INTO groups (name, is_staff) VALUES (?, ?)", name, f.has("staff") ? 1 : 0).id;
+  // Without stored rights a group would see every forum, so it starts with those of ordinary members.
+  if (!f.has("staff")) db.run("INSERT INTO permissions SELECT node_id, ?, view, topic, reply, 0 FROM permissions WHERE group_id = ?", id, MEMBER);
+  logAction(me.id, "Group created", name, "/admin/groups");
+  return c.redirect("/admin/groups", tr`Group “${name}” created.`);
+});
+post("/admin/groups/:id/limits", async (c) => {
+  const me = c.needAdmin();
+  const g = db.get("SELECT * FROM groups WHERE id = ?", c.id);
+  if (!g || g.id === GUEST) throw notFound();
+  const f = await c.form();
+  const at = (n: string, max: number) => Math.min(Math.max(0, f.int(n)), max);
+  db.run("UPDATE groups SET file_mb = ?, quota_mb = ? WHERE id = ?", at("file", 500), at("quota", 1e6), g.id);
+  logAction(me.id, "Upload limits changed", `${g.name}: ${at("file", 500)} MB per file, ${at("quota", 1e6)} MB in total`, "/admin/groups");
+  return c.redirect("/admin/groups", "Limits saved.");
+});
+post("/admin/groups/:id/delete", (c) => {
+  const me = c.needAdmin();
+  const g = db.get("SELECT * FROM groups WHERE id = ?", c.id);
+  if (!g || g.builtin || g.id === ADMIN) throw notFound();
+  if (db.get("SELECT 1 FROM users WHERE group_id = ? LIMIT 1", g.id)) return c.html(groupPage(c, "This group still has members."), 422);
+  db.run("DELETE FROM groups WHERE id = ?", g.id);
+  logAction(me.id, "Group deleted", g.name);
+  return c.redirect("/admin/groups", tr`Group “${g.name}” deleted.`);
+});
+
+/* ---------- Labels ---------- */
+
+const COLORS: [number, string][] = [[0, "Brown"], [1, "Blue"], [2, "Berry"], [3, "Green"], [4, "Purple"], [5, "Teal"]];
+const labelPage = (c: Ctx, error = "") => adminPage(c, tr("Labels"), html`${problem(error)}<p>Labels mark topics, for example “Question” or “Guide”. Every forum can be filtered by them.</p>
+  ${labels().length > 0 && html`<div class="panel scroll"><table><thead><tr><th>Label</th><th>Used in</th><th><span class="sr">Actions</span></th></tr></thead><tbody>${labels().map((l) => html`<tr><td>${labelTag(l.name, l.color)}</td><td>${fmt(db.value("SELECT COUNT(*) FROM topic_labels WHERE label_id = ?", l.id))} topics</td>
+    <td><form method="post" action="/admin/labels/${l.id}/delete" data-confirm="Delete label “${l.name}”? The topics are kept."><button class="btn quiet small">Delete</button></form></td></tr>`)}</tbody></table></div>`}
+  <form method="post" action="/admin/labels" class="panel form"><h2>New label</h2>${field({ label: tr("Name"), name: "name", attrs: 'required maxlength="24"' })}${select(tr("Colour"), "color", trPairs(COLORS), 1)}<button class="btn">Create label</button></form>`);
+get("/admin/labels", (c) => { c.needAdmin(); return c.html(labelPage(c)); });
+post("/admin/labels", async (c) => {
+  c.needAdmin();
+  const f = await c.form();
+  const name = f.str("name", 24);
+  if (!name) return c.html(labelPage(c, "Enter a name."), 422);
+  db.run("INSERT INTO labels (name, color) VALUES (?, ?)", name, Math.min(Math.max(0, f.int("color")), 5));
+  return c.redirect("/admin/labels", tr`Label “${name}” created.`);
+});
+post("/admin/labels/:id/delete", (c) => {
+  c.needAdmin();
+  db.run("DELETE FROM labels WHERE id = ?", c.id);
+  db.run("DELETE FROM watches WHERE kind = 'label' AND ref = ?", c.id);
+  return c.redirect("/admin/labels", "Label deleted.");
+});
+
+/* ---------- Extensions ---------- */
+
+get("/admin/extensions", async (c) => {
+  c.needAdmin();
+  const list = await listExtensions();
+  return c.html(adminPage(c, tr("Extensions"), html`<p>Extensions live in the <code>extensions</code> folder and have full access to the server. Only enable code from a source you trust.</p>
+    <h2 class="sr">Installed</h2>${list.length ? html`<ul class="hits panel">${list.map((x) => html`<li><h3>${tr(x.name)}</h3><p>${tr(x.description)}</p>${x.error && html`<p class="note bad">${x.error}</p>`}
+      ${x.enabled !== x.running && !x.error && html`<p class="hint">${x.enabled ? tr("Will be active after the next server restart.") : tr("Will be turned off after the next server restart.")}</p>`}
+      <form method="post" action="/admin/extensions/${x.id}" class="row"><button class="btn quiet small" name="on" value="${x.enabled ? 0 : 1}">${x.enabled ? tr("Disable") : tr("Enable")}</button>${x.running && x.settingsPath && html`<a href="${x.settingsPath}">Settings</a>`}</form></li>`)}</ul>`
+    : html`<p class="empty panel">No extensions found.</p>`}`));
+});
+post("/admin/extensions/:name", async (c) => {
+  const me = c.needAdmin();
+  const on = (await c.form()).str("on") === "1";
+  if (!setEnabled(c.params.name, on)) throw notFound();
+  logAction(me.id, on ? "Extension enabled" : "Extension disabled", c.params.name, "/admin/extensions");
+  return c.redirect("/admin/extensions", "Saved. Restart the server for the change to take effect.");
+});

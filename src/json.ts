@@ -1,0 +1,34 @@
+/** How the forum looks to other programs: for the API and for webhooks. */
+import type { Access } from "./access.ts";
+import { db, type Row } from "./db.ts";
+import { labelsOf } from "./forum.ts";
+import { questionsOf } from "./posting.ts";
+import { absolute } from "./seo.ts";
+import { url } from "./util.ts";
+
+export const iso = (t: number | null | undefined) => (t ? new Date(t).toISOString() : null);
+const person = (id: number, name?: string) => ({ id, name: name ?? (db.value("SELECT username FROM users WHERE id = ?", id) as string) });
+const state = (x: Row) => x.pending ? "waiting" : x.deleted_at ? "removed" : "visible";
+
+export const forumJson = (n: Row, a?: Access) => ({
+  id: n.id, type: n.type, parent_id: n.parent_id, title: n.title, description: n.description, topics: n.topic_count, posts: n.post_count,
+  ...(a && n.type === "forum" ? { may_start_topics: a.can("topic", n.id), may_reply: a.can("reply", n.id), questions: questionsOf(n).map((q) => ({ text: q.text, required: q.must })) } : {}),
+  url: absolute(url("forum", n.id, n.title)),
+});
+export const topicJson = (t: Row) => ({
+  id: t.id, forum_id: t.forum_id, title: t.title, author: person(t.user_id, t.username), created_at: iso(t.created_at), first_post_id: t.first_post_id,
+  last_post: { id: t.last_post_id, author: person(t.last_user_id, t.last_username), created_at: iso(t.last_post_at) },
+  replies: t.reply_count, views: t.view_count, votes: t.vote_count, pinned: !!t.pinned, locked: !!t.locked, solution_id: t.solution_id,
+  labels: labelsOf(t.id).map((l) => ({ id: l.id, name: l.name })), state: state(t), url: absolute(url("topic", t.id, t.title)),
+});
+export function postJson(p: Row, userId = 0) {
+  const reactions = db.all("SELECT type, COUNT(*) n, MAX(user_id = ?) mine FROM reactions WHERE post_id = ? GROUP BY type", userId, p.id);
+  return {
+    id: p.id, topic_id: p.topic_id, author: person(p.user_id, p.username), text: p.body, html: p.html, created_at: iso(p.created_at), edited_at: iso(p.edited_at),
+    reactions: Object.fromEntries(reactions.map((r) => [r.type, r.n])), my_reaction: reactions.find((r) => r.mine)?.type ?? null, state: state(p), url: absolute(`/post/${p.id}`),
+  };
+}
+export const memberJson = (u: Row) => ({
+  id: u.id, name: u.username, title: u.title, location: u.location, about: u.bio, group: db.value("SELECT name FROM groups WHERE id = ?", u.group_id) as string,
+  posts: u.post_count, joined_at: iso(u.created_at), avatar: u.avatar_at ? absolute(`/avatar/${u.id}?v=${u.avatar_at}`) : null, url: absolute(url("member", u.id, u.username)),
+});

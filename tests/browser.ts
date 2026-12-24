@@ -1,0 +1,32 @@
+import { request, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+
+let port = 0;
+export async function listen(server: Server, wanted = 0) {
+  await new Promise<void>((ok) => server.listen(wanted, "127.0.0.1", ok));
+  port = (server.address() as AddressInfo).port;
+}
+
+export interface Answer { status: number; location: string; text: string; headers: Record<string, any> }
+/** A tiny browser: keeps cookies and sends forms like a real one. */
+export class Browser {
+  jar = new Map<string, string>();
+  send(method: string, path: string, body?: Record<string, string> | Buffer, headers: Record<string, string> = {}): Promise<Answer> {
+    const data = body instanceof Buffer ? body : body && new URLSearchParams(body as Record<string, string>).toString();
+    return new Promise((ok, fail) => {
+      const req = request({ port, method, path, headers: {
+        cookie: [...this.jar].map(([k, v]) => `${k}=${v}`).join("; "),
+        ...(data === undefined ? {} : { "content-length": String(Buffer.byteLength(data)) }), ...(method === "POST" ? { origin: `http://localhost:${port}`, host: `localhost:${port}` } : {}), ...headers } }, (res) => {
+        let text = "";
+        res.setEncoding("utf8").on("data", (d) => (text += d)).on("end", () => {
+          for (const c of res.headers["set-cookie"] ?? []) { const [k, v] = c.split(";")[0].split("="); v ? this.jar.set(k, v) : this.jar.delete(k); }
+          ok({ status: res.statusCode!, location: res.headers.location ?? "", text, headers: res.headers });
+        });
+      });
+      req.on("error", fail);
+      req.end(data);
+    });
+  }
+  get(path: string) { return this.send("GET", path); }
+  post(path: string, body: Record<string, string> = {}, headers = {}) { return this.send("POST", path, body, headers); }
+}

@@ -1,0 +1,56 @@
+name: Tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["22.18", "24"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm test
+  types:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      # Outside the project, which has no dependencies and should stay that way.
+      - run: npm install --prefix "$RUNNER_TEMP/ts" typescript@6.0.3 @types/node@22
+      - run: node "$RUNNER_TEMP/ts/node_modules/typescript/lib/tsc.js" -p . --typeRoots "$RUNNER_TEMP/ts/node_modules/@types" --types node
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t denofy .
+      - run: DOMAIN=forum.example.org docker compose config --quiet
+      - name: Start it like compose.yaml does and wait until it is healthy
+        run: |
+          docker run -d --name forum --read-only --cap-drop ALL --security-opt no-new-privileges:true denofy
+          for i in $(seq 30); do
+            [ "$(docker inspect -f '{{.State.Health.Status}}' forum)" = healthy ] && break
+            sleep 2
+          done
+          docker logs forum
+          [ "$(docker inspect -f '{{.State.Health.Status}}' forum)" = healthy ]
+      - name: Make a backup and restore it
+        run: |
+          docker exec forum node src/make-backup.ts
+          docker stop forum
+          docker run --rm --volumes-from forum denofy sh -c 'node src/restore.ts "$(ls /data/backups | grep manual | head -1)"'

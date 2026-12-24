@@ -1,0 +1,87 @@
+/**
+ * Fills an EMPTY database with sample content to try things out.
+ * All demo accounts share the same, publicly known password. Never use this on a real server.
+ */
+import { createUser, needsSetup } from "./auth.ts";
+import { config } from "./config.ts";
+import { db } from "./db.ts";
+import * as F from "./forum.ts";
+
+const DEMO_PASSWORD = "denofy-demo-123";
+
+if (config.production) throw new Error("Sample data is only available outside NODE_ENV=production.");
+if (!needsSetup()) {
+  console.error("The database already contains accounts. Nothing was changed.");
+  process.exit(1);
+}
+
+const id: Record<string, number> = {};
+for (const [i, name] of ["Admin", "Mara", "Jonas", "Elif", "Pawel", "Lotte"].entries()) {
+  const r = await createUser(name, `${name.toLowerCase()}@example.org`, DEMO_PASSWORD, i === 0);
+  if (!r.id) throw new Error(r.error);
+  id[name] = r.id;
+}
+db.run("UPDATE users SET email_verified_at = created_at");
+db.run("UPDATE users SET group_id = 3, title = 'Keeps things tidy' WHERE id = ?", id.Mara);
+db.run("UPDATE users SET title = 'Woodworker', location = 'Leeds', bio = 'I love building things **nobody** needs.' WHERE id = ?", id.Jonas);
+
+const node = (type: string, title: string, description = "", parent: number | null = null, position = 0) =>
+  db.run("INSERT INTO nodes (type, title, description, parent_id, position) VALUES (?, ?, ?, ?, ?)", type, title, description, parent, position).id;
+const house = node("category", "About this forum", "", null, 1);
+const news = node("forum", "Announcements", "News from the team", house, 1);
+const hello = node("forum", "Introductions", "Tell us who you are", house, 2);
+const team = node("forum", "Staff room", "Moderators only", house, 3);
+const work = node("category", "Workshop", "", null, 2);
+const wood = node("forum", "Wood", "Furniture, carving and anything that makes shavings", work, 1);
+const tools = node("forum", "Tools", "Buying, maintaining, repairing", wood, 1);
+const elec = node("forum", "Electronics", "Soldering, microcontrollers, troubleshooting", work, 2);
+const perm = (n: number, g: number, ...r: number[]) => db.run("INSERT INTO permissions VALUES (?, ?, ?, ?, ?, ?)", n, g, ...r);
+perm(news, 1, 1, 0, 0, 0); perm(news, 2, 1, 0, 1, 0);
+perm(team, 1, 0, 0, 0, 0); perm(team, 2, 0, 0, 0, 0);
+
+const topic = (forum: number, who: string, title: string, body: string, replies: [string, string][] = []) => {
+  const t = db.get("SELECT * FROM topics WHERE id = ?", F.createTopic(forum, id[who], title, body))!;
+  const posts = replies.map(([w, b]) => F.createReply(t, id[w], b));
+  return { t: db.get("SELECT * FROM topics WHERE id = ?", t.id)!, posts };
+};
+const post = (pid: number) => db.get("SELECT * FROM posts WHERE id = ?", pid)!;
+
+const welcome = topic(news, "Admin", "Welcome to the new forum",
+  "Great to have you here! A few things to get started:\n\n- Feel free to introduce yourself in **Introductions**.\n- Mention @Mara to reach a moderator.\n- Posts are written in Markdown, for example `**bold**`.\n\nHave fun trying it out.",
+  [["Jonas", "Looks good. The search is pleasantly quick."]]);
+db.run("UPDATE topics SET pinned = 1 WHERE id = ?", welcome.t.id);
+topic(hello, "Elif", "Hello from Bristol", "I've been soldering for a year and still make *a lot* of mistakes. Looking forward to talking to you all.", [["Lotte", "Welcome, @Elif! Mistakes are explicitly allowed here."], ["Mara", "Good to have you with us."]]);
+topic(team, "Mara", "Rota for January", "Who can take the first week?");
+const glue = topic(wood, "Pawel", "Oak panel warps after glue-up",
+  "I glued five boards into a panel (120 × 60 cm). Two days later it is cupped by a good 6 mm.\n\nI did alternate the growth rings. What did I miss?",
+  [["Jonas", "How did you store it? If it lies flat on the bench, only the top side dries."],
+    ["Pawel", "Exactly like that, flat on the bench."],
+    ["Jonas", "Then that's the reason. Stand it on edge or put battens underneath so **both sides** get air. The cupping usually goes away after a few days."],
+    ["Lotte", "Can confirm, the same thing happened with my desk."]]);
+F.setSolution(glue.t, post(glue.posts[2]), id.Pawel);
+for (const [w, r] of [["Pawel", "thanks"], ["Lotte", "helpful"], ["Elif", "helpful"]]) F.react(post(glue.posts[2]), id[w], r);
+topic(tools, "Lotte", "Sharpening chisels: stone or sandpaper?", "I'm just starting out and don't want to spend 100 on stones right away.", [["Pawel", "Sandpaper on a sheet of glass is plenty to begin with:\n\n1. 240 grit for the bevel\n2. 1000 grit\n3. 3000 grit, then strop"]]);
+topic(elec, "Elif", "ESP32 keeps restarting",
+  "The log keeps saying:\n\n```\nBrownout detector was triggered\n```\n\nIt only happens when Wi-Fi turns on.",
+  [["Jonas", "> @Elif wrote:\n> It only happens when Wi-Fi turns on.\n\nSounds like a weak supply. Try a different adapter and a capacitor close to the module."], ["Elif", "I'll test that tonight."]]);
+F.startConversation(id.Mara, [id.Admin], "Quick question about permissions", "Should guests still be able to read the workshop?");
+
+const label = (name: string, color: number) => db.run("INSERT INTO labels (name, color) VALUES (?, ?)", name, color).id;
+const question = label("Question", 1), guide = label("Guide", 3);
+F.setLabels(glue.t.id, [question]);
+const lamp = F.createTopic(wood, id.Lotte, "Desk lamp from offcuts", "I'm planning a lamp made of leftovers and will write a guide at the end. Which wood should I use?",
+  { labelIds: [guide], poll: { question: "Which wood fits best?", options: ["Oak", "Walnut", "Cherry"], multi: false, days: 30 } });
+F.vote(lamp, id.Jonas, [F.poll(lamp)!.options[1].id]);
+F.vote(lamp, id.Pawel, [F.poll(lamp)!.options[0].id]);
+F.vote(lamp, id.Elif, [F.poll(lamp)!.options[1].id]);
+
+// Spread the timestamps so the lists look natural
+const now = Date.now();
+const max: number = db.value("SELECT MAX(id) FROM posts");
+db.tx(() => {
+  db.run("UPDATE posts SET created_at = ? - (? - id) * 9400000 - 240000", now, max);
+  db.run("UPDATE topics SET created_at = (SELECT created_at FROM posts WHERE id = first_post_id), last_post_at = (SELECT created_at FROM posts WHERE id = last_post_id)");
+  db.run("UPDATE notifications SET created_at = (SELECT created_at FROM posts WHERE id = post_id)");
+});
+db.close();
+console.log("Sample data created. Log in as Admin, Mara (moderator) or Jonas (member); the password is in src/seed.ts.");

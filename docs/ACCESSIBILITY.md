@@ -1,0 +1,40 @@
+# Accessibility
+
+Denofy aims for [WCAG 2.2](https://www.w3.org/TR/WCAG22/), level AA. This page says what was checked and what was not, so that you can judge for yourself. It is not a certificate.
+
+## Checked in December 2026
+
+A script of our own opened 49 pages in the browser: 16 as a guest, 33 as an administrator. Each was shown 1280 and 320 pixels wide, in light and dark. Guest pages were checked in all four colours, the others in two. That makes 520 views. The last run found nothing in these areas:
+
+| What | Criterion |
+| --- | --- |
+| Contrast of text and placeholders, at least 4.5:1 (large text 3:1) | 1.4.3 |
+| Contrast of field borders and the focus frame, at least 3:1 | 1.4.11 |
+| No sideways scrolling at 320 pixels; tables scroll on their own | 1.4.10 |
+| Buttons and links at least 24 by 24 pixels, or far enough apart | 2.5.8 |
+| Every control shows a focus frame | 2.4.7 |
+| Every field has a label, every button and link a name | 1.3.1, 4.1.2 |
+| One main heading per page, no skipped levels, named navigation areas, table headings, language and title | 1.3.1, 2.4.2, 2.4.6, 3.1.1 |
+| No duplicate IDs, no references to missing elements | 1.3.1, 4.1.2 |
+
+By hand, with the keyboard, on a topic page: the link that skips to the content, and the way through the buttons.
+
+By design: everything works without JavaScript, passwords and login codes can be pasted (3.3.8), notices and errors are announced (4.1.3), nothing moves on its own.
+
+## Found and fixed
+
+- The yellow focus frame was hardly visible on light pages
+- Borders of fields were too faint in dark mode and in the search field
+- Breadcrumbs, dates and post numbers were too small to hit reliably
+- The admin area was wider than a small screen
+- Some lists and tables had no headings
+
+## Not checked
+
+- With a screen reader such as VoiceOver or NVDA
+- With people who depend on assistive technology
+- With an established testing tool such as axe
+- Voice control, increased text spacing, Windows contrast themes
+- Content: members write their own posts. Pictures need a description, which the editor can't enforce
+
+If something doesn't work for you, please open an issue. Tell us the page, your browser and the tools you use.
