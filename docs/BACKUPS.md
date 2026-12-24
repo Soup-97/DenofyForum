@@ -1,6 +1,6 @@
 # Backups and updates
 
-Two things belong together: the **database**, one file with accounts, posts and settings, and the folder **`files`** next to it with everything members uploaded (or where `FILES_DIR` points). Extensions and server settings are in neither.
+Two things belong together: the **database**, one file with accounts, posts and settings, and the folder **`files`** next to it with everything members uploaded (or where `FILES_DIR` points). Extensions and server settings are in neither. The folder `pictures` holds copies of pictures from other sites; they are fetched again when needed.
 
 ## Backups
 
@@ -57,7 +57,7 @@ What happens:
 
 1. The backup is checked. If it is damaged, or the forum is still running, nothing changes.
 2. The current database is kept as `forum-…-before-restore.db`.
-3. Everybody is logged out. Password links and emails that were waiting back then are dropped.
+3. Everybody is logged out. Password links and emails that were waiting back then are dropped. Messages to members that were being sent are stopped.
 
 If you restore on a new machine, put your copy of the folder `files` next to the database, too. On the same machine nothing has to be done: deleted files stay in `files/trash` for 35 days, as long as the oldest backup, and Denofy brings them back at the next start.
 

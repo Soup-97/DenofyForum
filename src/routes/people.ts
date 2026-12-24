@@ -49,7 +49,7 @@ get("/member/:id", (c) => {
   const history = c.access.isStaff ? db.all("SELECT * FROM decisions WHERE user_id = ? ORDER BY id DESC LIMIT 20", u.id) : [];
   const mayBan = c.access.isStaff && c.user!.id !== u.id && (!u.is_staff || c.access.isAdmin);
   const title = u.title || C.rankFor(C.ranks(), u.post_count), values = C.valuesFor(c.access, u.id), groups = all ? C.groupsOf(u.id) : [];
-  const blogs = [...c.access.nodes.values()].filter((n) => n.kind === "blogs" && c.access.can("view", n.id) && db.get("SELECT 1 FROM topics WHERE forum_id = ? AND user_id = ? AND deleted_at IS NULL LIMIT 1", n.id, u.id));
+  const blogs = [...c.access.nodes.values()].filter((n) => n.kind === "blogs" && c.access.can("view", n.id) && db.get(`SELECT 1 FROM topics t WHERE t.forum_id = ? AND t.user_id = ? AND ${F.visibleTopics(c.access)} LIMIT 1`, n.id, u.id));
   const by = c.access.isStaff && u.invited_by && db.get("SELECT id, username FROM users WHERE id = ?", u.invited_by);
   return c.html(layout(c, { title: u.username, body: html`
     ${u.cover_at && all && html`<img class="cover" src="/cover/${u.id}?v=${u.cover_at}" alt="" width="1200" height="300">`}<div class="profile panel">${avatar(u as any, "xl")}<div><h1>${u.username}</h1>
@@ -67,7 +67,7 @@ get("/member/:id", (c) => {
       <p>${p.body.slice(0, 200)}${p.body.length > 200 ? "…" : ""}</p><p class="hint">${when(p.created_at)}</p></li>`)}</ul>` : html`<p class="empty panel">No posts yet.</p>`}</section>`}
     ${mayBan && html`<section><h2>Moderation</h2>
       <p>${plural(M.activePoints(u.id), "warning point", "warning points")}. <a href="/member/${u.id}/warn">Warn ${u.username}</a></p>
-      ${history.length > 0 && html`<div class="panel scroll"><table><tbody>${history.map((d) => html`<tr><td>${when(d.created_at)}</td><td>${({ warning: tr`Warning, ${plural(d.points, "point", "points")}`, ban: tr("Ban"), post: tr("Post removed"), topic: tr("Topic removed") } as Record<string, string>)[d.kind]}${d.withdrawn_at && html` <span class="tag">Withdrawn</span>`}</td><td>${d.reason}</td></tr>`)}</tbody></table></div>`}
+      ${history.length > 0 && html`<div class="panel scroll"><table><tbody>${history.map((d) => html`<tr><td>${when(d.created_at)}</td><td>${({ warning: tr`Warning, ${plural(d.points, "point", "points")}`, ban: tr("Ban"), post: tr("Post removed"), topic: tr("Topic removed"), reply: tr("Replies stopped in a topic") } as Record<string, string>)[d.kind]}${d.withdrawn_at && html` <span class="tag">Withdrawn</span>`}</td><td>${d.reason}</td></tr>`)}</tbody></table></div>`}
       ${banned ? html`<form method="post" action="/member/${u.id}/unban" class="panel form">
         <p>Banned ${u.banned_until ? tr`until ${shortDate(u.banned_until)}` : tr("permanently")}.${u.ban_reason && tr` Reason: ${u.ban_reason}`}</p><button class="btn">Lift ban</button></form>`
       : html`<form method="post" action="/member/${u.id}/ban" class="panel form inline" data-confirm="Ban ${u.username}?">
@@ -93,13 +93,13 @@ get("/notifications", (c) => {
       <p><a href="/notification/${n.id}">${NOTICE[n.type](n.username, n.title)}</a><span>${when(n.created_at)}</span></p></li>` })),
     ...alerts.map((a) => ({ at: a.created_at as number, view: html`<li${!a.read_at && raw(' class="fresh"')}><p><a href="/alert/${a.id}"><b>${a.text}</b></a><span>${when(a.created_at)}</span></p></li>` }))].sort((a, b) => b.at - a.at);
   const decisions = db.all("SELECT * FROM decisions WHERE user_id = ? ORDER BY id DESC LIMIT 20", c.user!.id);
-  const waiting = db.all("SELECT p.id, p.pending, t.pending topic_pending, t.title FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.user_id = ? AND (p.pending > 0 OR (t.pending > 0 AND t.first_post_id = p.id)) ORDER BY p.id DESC LIMIT 20", c.user!.id);
-  const reports = db.all("SELECT r.*, t.title FROM reports r JOIN posts p ON p.id = r.post_id JOIN topics t ON t.id = p.topic_id WHERE r.user_id = ? AND r.outcome <> '' ORDER BY r.handled_at DESC LIMIT 10", c.user!.id);
+  const waiting = db.all(`SELECT p.id, p.pending, t.pending topic_pending, t.title FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.user_id = ? AND (p.pending > 0 OR (t.pending > 0 AND t.first_post_id = p.id)) AND ${c.access.topics} ORDER BY p.id DESC LIMIT 20`, c.user!.id);
+  const reports = db.all(`SELECT r.*, CASE WHEN ${c.access.topics} THEN t.title END title FROM reports r JOIN posts p ON p.id = r.post_id JOIN topics t ON t.id = p.topic_id WHERE r.user_id = ? AND r.outcome <> '' ORDER BY r.handled_at DESC LIMIT 10`, c.user!.id);
   return c.html(layout(c, { title: tr("Notifications"), narrow: true, body: html`<div class="head"><h1>Notifications</h1><div class="row"><a class="btn quiet" href="/account/notifications">Settings</a>
     ${(list.some((n) => !n.read_at) || alerts.some((a) => !a.read_at) || decisions.some((d) => !d.read_at) || reports.some((r) => !r.seen_at)) && html`<form method="post" action="/notifications/read"><button class="btn quiet">Mark all as read</button></form>`}</div></div>
     ${waiting.length > 0 && html`<h2>Waiting for a moderator</h2><ul class="people one panel">${waiting.map((w) => html`<li><p><a href="/post/${w.id}"><b>${w.title}</b></a><span>${Math.max(w.pending, w.topic_pending) === 2 ? tr("Hidden after several reports until a moderator has decided") : tr("Will appear once a moderator has approved it")}</span></p></li>`)}</ul>`}
     ${decisions.length > 0 && html`<h2>From the moderators</h2><ul class="people one panel">${decisions.map((d) => html`<li${!d.read_at && raw(' class="fresh"')}><p><a href="/decision/${d.id}"><b>${M.what(d)}</b></a>${d.withdrawn_at && html` <span class="tag good">Withdrawn</span>`}${d.answered_at && html` <span class="tag">Answered</span>`}<span>${when(d.created_at)}: ${d.reason.slice(0, 120)}</span></p></li>`)}</ul>`}
-    ${reports.length > 0 && html`<h2>Your reports</h2><ul class="people one panel">${reports.map((r) => html`<li${!r.seen_at && raw(' class="fresh"')}><p><b>${r.outcome === "removed" ? tr("The post you reported was removed") : tr("We looked at your report and left the post online")}</b><span>${r.title}, ${when(r.handled_at)}${r.note && html`: ${r.note}`}</span></p></li>`)}</ul>`}
+    ${reports.length > 0 && html`<h2>Your reports</h2><ul class="people one panel">${reports.map((r) => html`<li${!r.seen_at && raw(' class="fresh"')}><p><b>${r.outcome === "removed" ? tr("The post you reported was removed") : tr("We looked at your report and left the post online")}</b><span>${r.title && `${r.title}, `}${when(r.handled_at)}${r.note && html`: ${r.note}`}</span></p></li>`)}</ul>`}
     ${decisions.length + reports.length > 0 && html`<h2>Activity</h2>`}
     ${activity.length ? html`<ul class="people one panel">${activity.map((a) => a.view)}</ul>`
     : html`<p class="empty panel">Nothing yet. Replies, mentions and reactions will show up here.</p>`}` }));
@@ -153,7 +153,7 @@ get("/messages", (c) => {
     `SELECT c.*, m.last_read_id, x.user_id, x.created_at, a.username, a.avatar_at,
        (SELECT COUNT(*) FROM messages y WHERE y.conversation_id = c.id AND y.id > m.last_read_id) new_count
      FROM conversation_members m JOIN conversations c ON c.id = m.conversation_id JOIN messages x ON x.id = c.last_message_id JOIN users a ON a.id = x.user_id
-     WHERE m.user_id = ? ORDER BY c.last_message_id DESC LIMIT 100`, u.id);
+     WHERE m.user_id = ? AND ${F.LISTED} ORDER BY c.last_message_id DESC LIMIT 100`, u.id);
   return c.html(layout(c, { title: tr("Messages"), narrow: true, body: html`<div class="head"><h1>Messages</h1>${c.access.fine("message") && html`<a class="btn" href="/messages/new">New message</a>`}</div>
     ${list.length ? html`<ul class="people one panel">${list.map((m) => html`<li${m.new_count > 0 && raw(' class="fresh"')}>${avatar({ id: m.user_id, username: m.username, avatar_at: m.avatar_at })}
       <p><a href="/messages/${m.id}"><b>${m.title}</b></a>${tally(m.new_count)}<span>${members(m.id).filter((x) => x.id !== u.id).map((x) => x.username).join(", ")}, ${when(m.created_at)}</span></p></li>`)}</ul>`
@@ -239,7 +239,7 @@ get("/mod", (c) => {
   const log = db.all(`SELECT l.*, u.username FROM mod_log l JOIN users u ON u.id = l.user_id WHERE l.forum_id IN ${mine} ${c.access.isStaff ? "OR l.forum_id IS NULL" : ""} ORDER BY l.id DESC LIMIT 50`);
   return c.html(layout(c, { title: tr("Moderation"), body: html`<h1>Moderation</h1>
     ${caseList(c)}
-    ${objections.length > 0 && html`<h2>Objections</h2>${objections.map((d) => html`<article class="panel form report"><h3>${userLink(d.user_id, d.username)}: ${({ warning: tr("Warning"), ban: tr("Ban"), post: tr("Post removed"), topic: tr("Topic removed") } as Record<string, string>)[d.kind]}</h3>
+    ${objections.length > 0 && html`<h2>Objections</h2>${objections.map((d) => html`<article class="panel form report"><h3>${userLink(d.user_id, d.username)}: ${({ warning: tr("Warning"), ban: tr("Ban"), post: tr("Post removed"), topic: tr("Topic removed"), reply: tr("Replies stopped in a topic") } as Record<string, string>)[d.kind]}</h3>
       <p class="hint">Decided by ${d.by_name}, ${when(d.created_at)}. Reason: ${d.reason}</p>${d.body && html`<blockquote>${d.body.slice(0, 400)}</blockquote>`}<p class="pre">${d.objection}</p>${teamBox(c, `objection:${d.id}`)}
       <form method="post" action="/mod/objection/${d.id}"><div class="field"><label for="a-${d.id}">Answer to the member</label><textarea id="a-${d.id}" name="answer" rows="3" maxlength="3000" required></textarea></div>
         <div class="row"><button class="btn" name="action" value="withdraw">Withdraw the decision</button><button class="btn quiet" name="action" value="keep">Keep the decision</button></div></form></article>`)}`}

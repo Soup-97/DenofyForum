@@ -46,7 +46,7 @@ export function explain(u: Row | null, forumId: number, right: Right | Fine): An
   else {
     const base = BASE[right];
     // A post of one's own from this moment, in an open topic: the real rules decide about it.
-    const t = { id: 0, forum_id: forumId, first_post_id: 1, user_id: 0 } as Row, p = { id: 2, user_id: u?.id, created_at: Date.now() } as Row, mod = a.can("moderate", forumId);
+    const t = { id: 0, forum_id: forumId, first_post_id: 1, user_id: u?.id ?? 0 } as Row, p = { id: 2, user_id: u?.id, created_at: Date.now() } as Row, mod = a.can("moderate", forumId);
     if (u && mod && !a.group.is_admin && (right === "edit" || right === "delete")) { say(true, html`Moderators of this forum can change and delete every post.`); use(a.decide("moderate", forumId)); yes = right === "edit" ? P.mayChange(a, p, t) : P.mayDelete(a, p, t); }
     else {
       if (base) { say(undefined, base === "view" ? html`They have to be able to read the forum:` : base === "topic" ? html`They have to be able to start topics:` : html`They have to be able to reply:`); use(a.decide(base, forumId)); say(undefined, html`Besides that, the permission itself:`); }
@@ -57,6 +57,7 @@ export function explain(u: Row | null, forumId: number, right: Right | Fine): An
     }
     if (right === "attach" && !a.fileMb) { yes = false; say(false, html`The groups of this member have no space for files.`); }
   }
+  if (yes && right === "view" && a.nodes.get(forumId)?.private_topics) say(undefined, a.ownOnly(forumId) ? u ? html`Topics are private here: they see only their own.` : html`Topics are private here: visitors see none.` : html`Topics are private here. They see all, because they moderate this forum.`);
   if (u && yes && (right === "topic" || right === "reply")) {
     if (needsApproval(a, forumId, "")) say(undefined, u.held ? html`Posts wait for a moderator, because the address was found in a spam database at sign-up.` : html`Posts wait for a moderator: the first ${settings().approval} are reviewed, and this member has ${plural(u.post_count, "post", "posts")}.`);
     else if (linksHeld(a, forumId, "https://example.com")) say(undefined, html`Posts with links wait for a moderator until this member has ${plural(Number(settings().holdLinks), "post", "posts")}.`);

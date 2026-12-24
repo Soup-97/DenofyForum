@@ -26,7 +26,7 @@ export interface Context {
   post: (old: string) => number | undefined;
 }
 
-interface Node { tag: string; value: string; attrs: string; raw: string; children: (Node | string)[] }
+export interface Node { alt?: string; tag: string; value: string; attrs: string; raw: string; children: (Node | string)[] }
 const KNOWN = new Set("b i u s strike del em strong quote code php html icode url link img email list ulist olist li * size color colour font left right center centre justify align indent spoiler ispoiler hide media video youtube attach attachment user table tr td th heading h1 h2 h3 h4 h5 h6 hr sub sup highlight background bgcolor plain noparse".split(" "));
 const RAW = new Set(["code", "php", "html", "icode", "plain", "noparse"]);
 const TAG = /\[(\/?)([a-z][a-z0-9]{0,11}|\*)(?:=("[^"\]]{0,300}"[^\]]{0,200}|'[^'\]]{0,300}'[^\]]{0,200}|[^\]]{0,1000})|(\s[^\]]{0,300}))?\]/gi;
@@ -73,11 +73,12 @@ const address = (s: string) => { const t = s.trim().replace(/^["']|["']$/g, ""),
 const attr = (n: Node, name: string) => new RegExp(`(?:^|[\\s,])${name}\\s*[=:]\\s*["']?([^"',\\s\\]]+)`, "i").exec(`${n.value} ${n.attrs}`)?.[1] ?? "";
 const VIDEO: Record<string, (id: string) => string> = { youtube: (id) => `https://www.youtube.com/watch?v=${id}`, vimeo: (id) => `https://vimeo.com/${id}` };
 
-function show(n: Node | string, x: Context): string {
+export function show(n: Node | string, x: Context): string {
   if (typeof n === "string") return escape(n);
   const inner = () => n.children.map((c) => show(c, x)).join("");
   switch (n.tag) {
     case "": return inner();
+    case "p": return block(inner()); // only from HTML
     case "b": case "strong": return wrap(inner(), "**");
     case "i": case "em": return wrap(inner(), "*");
     case "s": case "strike": case "del": return wrap(inner(), "~~");
@@ -98,7 +99,7 @@ function show(n: Node | string, x: Context): string {
       if (!to) return inner();
       return !n.value || text === n.value.trim() ? to : n.children.some((c) => typeof c !== "string" && ["img", "attach", "attachment"].includes(c.tag)) ? `${inner()} ${to}` : `[${text.replace(/[\[\]\n]+/g, " ").slice(0, 300) || to}](${to})`;
     }
-    case "img": { const to = address(plainText(n)); return to ? (to.startsWith("https://") ? `![](${to})` : to) : ""; }
+    case "img": { const to = address(plainText(n)); return to ? (to.startsWith("https://") ? `![${(n.alt ?? "").replace(/[\[\]\s]+/g, " ").trim().slice(0, 300)}](${to})` : to) : ""; }
     case "email": return escape(plainText(n));
     case "list": case "ulist": case "olist": {
       const numbers = n.tag === "olist" || (!!n.value && !/^(disc|circle|square)$/i.test(n.value)), items = n.children.filter((c): c is Node => typeof c !== "string" && (c.tag === "*" || c.tag === "li"));
@@ -125,7 +126,7 @@ function show(n: Node | string, x: Context): string {
     default: return inner(); // underlined, colours, sizes and alignment have no counterpart
   }
 }
-const tidy = (s: string) => s.replace(/[ \t]+$/gm, "").replace(/\n{3,}/g, "\n\n").trim();
+export const tidy = (s: string) => s.replace(/[ \t]+$/gm, "").replace(/\n{3,}/g, "\n\n").trim();
 export const fromBBCode = (src: string, x: Context) => tidy(show(parse(src.replace(/\r\n?/g, "\n")), x));
 export const plainOf = (src: string) => plainText(parse(src)).replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
 

@@ -17,6 +17,7 @@ import * as W from "../who.ts";
 import { mustMayChange } from "../admin-rights.ts";
 import { adminPage } from "./admin.ts";
 import { pushSection } from "./community.ts";
+import { newsSection } from "./mailings.ts";
 import { reauth, reauthFields } from "./reauth.ts";
 
 /* ---------- The card ---------- */
@@ -139,7 +140,7 @@ get("/account/notifications", (c) => {
       <ul class="checks"><li><b>Here:</b> behind the bell and in the list of notifications.</li>
         ${mailEnabled && html`<li><b>Email:</b> only if it is still unread after a few minutes, several together in one email.${!u.email_verified_at && html` You have to <a href="/account">confirm your address</a> first.`} Emails about the safety of your account always arrive.</li>`}
         <li><b>Device:</b> messages from the browsers you turned on <a href="#push">below</a>, even when the forum is closed.</li><li>What became of your reports is only shown here.</li></ul>
-      <button class="btn">Save</button></form>${pushSection(u)}` }));
+      <button class="btn">Save</button></form>${newsSection(u)}${pushSection(u)}` }));
 });
 post("/account/notifications", async (c) => {
   const u = c.need(), f = await c.form();

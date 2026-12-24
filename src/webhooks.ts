@@ -25,7 +25,7 @@ const chat = (n: News, format: string) => {
   return format === "slack" ? { text: `${text} <${n.url}>` } : { content: `${text} ${n.url}`, allowed_mentions: { parse: [] } };
 };
 export function queue(n: News) {
-  const open = n.forum === undefined || new Access(null).can("view", n.forum), now = Date.now();
+  const open = n.forum === undefined || new Access(null).seesAll(n.forum), now = Date.now();
   for (const w of db.all("SELECT * FROM webhooks WHERE active = 1")) {
     if (!w.events.split(" ").includes(n.event) || (w.reach === "public" && !open)) continue;
     const body = w.format === "json" ? { event: n.event, forum: settings().name, created_at: iso(now), ...n.data } : chat(n, w.format);

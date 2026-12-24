@@ -1,6 +1,8 @@
+import { throughUs } from "../pictures.ts";
 import { counted, tr } from "../i18n.ts";
-import { get, post, forbidden, notFound, HttpError, Redirect, type Ctx } from "../http.ts";
+import { get, post, forbidden, notFound, HttpError, lines, Redirect, type Ctx } from "../http.ts";
 import { html, raw, esc, type Raw } from "../html.ts";
+import { idList } from "../access.ts";
 import { db, type Row } from "../db.ts";
 import { config } from "../config.ts";
 import { nameKey, needsSetup } from "../auth.ts";
@@ -12,6 +14,9 @@ import * as A from "../areas.ts";
 import { areaList, around, blogHead, comments, extraFields, facts, filterForm, filterOf, readExtras, readingTime, type Extras } from "./areas.ts";
 import * as M from "../moderation.ts";
 import * as P from "../posting.ts";
+import { bestFirst, byDate, orderTabs, voteButton } from "./answers.ts";
+import { questionFields } from "./questions.ts";
+import { stopNote } from "./stops.ts";
 import { bulkBar, mayMakeWiki } from "./tools.ts";
 import { isNewcomer, listTabs, support, watchMenu, welcome } from "./community.ts";
 import * as C from "../community.ts";
@@ -20,6 +25,8 @@ import { symbol } from "../icons.ts";
 import { asset } from "../style.ts";
 import { dropDraft, schedule } from "../drafts.ts";
 import { ofPost } from "../files.ts";
+import { MAX_ANSWER, sentFor } from "../questions.ts";
+import { stopped as stopFor, stopText } from "../stops.ts";
 import { seesOnlineSql, seesProfile } from "../who.ts";
 import { filteredTopics, sameList, topicFilter, topicFilterForm } from "./filter.ts";
 import { guest, pictureOf, plain, shorten, topicMeta } from "../seo.ts";
@@ -121,27 +128,29 @@ get("/forum/:id", (c) => {
   const n = forumOr404(c);
   const mod = c.access.can("moderate", n.id), w = A.words(n.kind), fields = n.kind === "data" ? A.fieldsOf(n.id) : [], filter = filterOf(c, fields), by = n.kind === "blogs" ? filter.by : 0;
   const picked = A.filterSql(fields, n.kind === "data" ? { ...filter, by: 0 } : { q: "", by, is: {}, sort: "" }), only = n.kind ? undefined : topicFilter(c), narrowed = !!picked.where || !!only?.on || (!!n.kind && !!filter.sort);
-  const labels = F.labels().filter((l) => db.get("SELECT 1 FROM topics t JOIN topic_labels x ON x.topic_id = t.id WHERE t.forum_id = ? AND x.label_id = ? LIMIT 1", n.id, l.id));
+  const alone = c.access.ownOnly(n.id); // sees only own topics
+  const labels = F.labels().filter((l) => db.get(`SELECT 1 FROM topics t JOIN topic_labels x ON x.topic_id = t.id WHERE t.forum_id = ? AND x.label_id = ?${alone ? ` AND ${c.access.topics}` : ""} LIMIT 1`, n.id, l.id));
   const label = labels.find((l) => l.id === Number(c.q("label")));
   const choose = mod && c.q("select") === "1";
-  const where = `t.forum_id = ${n.id} AND t.merged_into IS NULL${mod ? "" : " AND t.deleted_at IS NULL"}${label ? ` AND EXISTS (SELECT 1 FROM topic_labels x WHERE x.topic_id = t.id AND x.label_id = ${Number(label.id)})` : ""}${picked.where}${only?.where ?? ""}`, values = [...picked.values, ...(only?.values ?? [])];
+  const where = `t.forum_id = ${n.id} AND t.merged_into IS NULL${mod ? "" : " AND t.deleted_at IS NULL"}${alone ? ` AND ${c.access.topics}` : ""}${label ? ` AND EXISTS (SELECT 1 FROM topic_labels x WHERE x.topic_id = t.id AND x.label_id = ${Number(label.id)})` : ""}${picked.where}${only?.where ?? ""}`, values = [...picked.values, ...(only?.values ?? [])];
   const total: number = db.value(`SELECT COUNT(*) FROM topics t WHERE ${where}`, ...values);
   const pages = Math.max(1, Math.ceil(total / config.topicsPerPage));
   const votes = !!n.voting && !only?.order && c.q("sort") === "votes", here = (change: Record<string, string>) => sameList(c, only ?? { on: false, where: "", values: [], order: "", chosen: {}, problem: "" }, change);
   const sorted = (v: boolean) => here({ sort: v ? "votes" : "", order: "" });
   const list = only?.on ? filteredTopics(c, where, values, only.order || (votes ? "t.pinned DESC, t.vote_count DESC, t.last_post_id DESC" : "t.pinned DESC, t.last_post_id DESC")) : F.topicList(c.access, where, n.kind ? A.orderSql(fields, filter.sort) : votes ? "t.pinned DESC, t.vote_count DESC, t.last_post_id DESC" : "t.pinned DESC, t.last_post_id DESC", config.topicsPerPage, (c.page - 1) * config.topicsPerPage, picked.values);
   const kids = [...c.access.nodes.values()].filter((k) => k.parent_id === n.id && c.access.can("view", k.id));
-  const open = guest().can("view", n.id);
+  const open = guest().seesAll(n.id);
   return c.html(layout(c, { title: n.title, crumbs: crumbs(c, n, false),
     meta: { canonical: url("forum", n.id, n.title), description: shorten(n.description) || tr`Topics in ${n.title}`, hide: !open || !!label || votes || narrowed, ...(open ? { feed: { href: `/forum/${n.id}/feed`, title: tr`New topics in ${n.title}` } } : {}) }, body: html`
     <div class="head"><div><h1>${n.title}</h1>${n.description && html`<p>${n.description}</p>`}</div>
       <div class="row">${c.access.can("topic", n.id) && html`<a class="btn" href="/new-topic?forum=${n.id}">${icon("plus")}${w.fresh}</a>`}${mod && !choose && total > 0 && html`<a class="btn quiet" href="${here({ select: "1", page: c.page > 1 ? String(c.page) : "" })}">${w.choose}</a>`}${watchMenu(c, "forum", n.id, n.title)}</div></div>
+    ${!!n.private_topics && html`<p class="note">${icon("lock")} ${mod ? tr("Topics here are private: members see only their own.") : c.user ? tr("Topics here are private: only you and the team see what you write.") : tr("Topics here are private. Log in to see your own.")}</p>`}
     ${block("forum.top", c, { forum: n })}${kids.length > 0 && html`<h2 class="sr">Forums</h2>${forumRows(c, kids, F.unreadForums(c.access))}`}
     ${n.kind === "blogs" && blogHead(c, n, by)}${n.kind === "data" && (total > 3 || narrowed) && !choose && filterForm(c, n, fields, filter)}
     ${only && (total > 3 || narrowed) && !choose && topicFilterForm(c, n, only, label?.id ?? 0, votes)}
     ${labels.length > 0 && html`<nav class="labels" aria-label="Filter by label">${label && html`<a href="${here({ label: "" })}">All</a>`}${labels.map((l) => html`<a href="${here({ label: String(l.id) })}"${l.id === label?.id && raw(' aria-current="true"')}>${labelTag(l.name, l.color)}</a>`)}${label && watchMenu(c, "label", label.id, label.name)}</nav>`}
     ${!!n.voting && n.kind !== "data" && html`<nav class="tabs" aria-label="Order"><a href="${sorted(false)}"${!votes && raw(' aria-current="page"')}>${n.kind ? tr("Newest") : tr("Latest activity")}</a><a href="${sorted(true)}"${votes && raw(' aria-current="page"')}>Most votes</a></nav>`}
-    <h2 class="sr">${w.list}</h2>${choose ? html`<form method="post" action="/mod/topics">${topicRows(list, w.none, false, true)}${bulkBar(c, url("forum", n.id, n.title))}</form>` : n.kind && list.length ? areaList(n, list, fields, c.page === 1 && !narrowed && !label) : topicRows(list, narrowed ? only?.problem || tr("Nothing fits. Try it with less.") : c.access.can("topic", n.id) ? w.first : w.none)}${pager(c, c.page, pages)}${open && feedLink(`/forum/${n.id}/feed`, w.feed)}` }));
+    <h2 class="sr">${w.list}</h2>${choose ? html`<form method="post" action="/mod/topics">${topicRows(list, w.none, false, true)}${bulkBar(c, url("forum", n.id, n.title), !!n.private_topics)}</form>` : n.kind && list.length ? areaList(n, list, fields, c.page === 1 && !narrowed && !label) : topicRows(list, narrowed ? only?.problem || tr("Nothing fits. Try it with less.") : c.access.can("topic", n.id) ? w.first : w.none)}${pager(c, c.page, pages)}${open && feedLink(`/forum/${n.id}/feed`, w.feed)}` }));
 });
 
 const labelSelect = (chosen: number[] = []) => {
@@ -160,9 +169,9 @@ export const topicForm = (c: Ctx, v: Draft, error = "") => {
   c.noFiles = !c.access.fine("attach", forum.id);
   return layout(c, { title: w.fresh, crumbs: crumbs(c, c.access.nodes.get(v.forum)), body: html`<h1>${v.scheduled ? tr("Scheduled topic") : w.fresh}</h1>${problem(error)}
     <form method="post" action="/new-topic" class="panel form" data-topic-form>${v.scheduled && html`<input type="hidden" name="scheduled" value="${v.scheduled}">`}${select(tr("Forum"), "forum", options, forum.id)}
-      ${forum.hint && html`<p class="note pre">${forum.hint}</p>`}
+      ${!!forum.private_topics && html`<p class="note">${icon("lock")} Topics here are private: only you and the team see what you write.</p>`}${forum.hint && html`<p class="note pre">${forum.hint}</p>`}
       ${field({ label: forum.kind === "data" ? tr("Name") : tr("Title"), name: "title", value: v.title, attrs: 'required minlength="3" maxlength="120" autocomplete="off"' })}<div class="similar" role="status" hidden></div>
-      ${extraFields(forum, v)}${labelSelect(v.labels)}${questions.map((q, i) => html`<div class="field"><label for="f-a${i}">${q.text}${!q.must && html` <small class="opt">(optional)</small>`}</label><textarea id="f-a${i}" name="a${i}" rows="2" maxlength="2000"${q.must && raw(" required")}>${"\n"}${v.answers?.[i] ?? ""}</textarea></div>`)}
+      ${extraFields(forum, v)}${labelSelect(v.labels)}${questionFields(questions, v.answers)}
       ${editor(v.body, v.scheduled ? "" : "new-topic")}
       ${c.access.fine("poll", forum.id) && html`<details class="poll-form"${(v.question || v.options) && raw(" open")}><summary>Add a poll</summary>
         ${field({ label: tr("Question"), name: "question", value: v.question, attrs: 'maxlength="150" autocomplete="off"' })}
@@ -181,7 +190,7 @@ post("/new-topic", async (c) => {
     answers: [] as string[], scheduled: f.int("scheduled") || undefined, at: undefined as number | undefined };
   const forum = c.access.nodes.get(v.forum), more = readExtras(forum, f), all = { ...v, summary: more.summary, values: more.values };
   const questions = v.scheduled ? [] : P.questionsOf(forum);
-  all.answers = v.answers = questions.map((_, i) => f.text(`a${i}`).slice(0, 2000));
+  all.answers = v.answers = questions.map((q, i) => sentFor(q, f.all(`a${i}`).map((s) => lines(s))).slice(0, MAX_ANSWER(q)));
   const body = P.withAnswers(questions, v.answers, v.body);
   // The browser sends local time and its distance from UTC in minutes
   if (f.str("at")) v.at = Date.parse(f.str("at") + "Z") + Math.max(-900, Math.min(900, f.int("tz"))) * MIN || NaN;
@@ -216,7 +225,7 @@ export function topicOr404(c: Ctx, id: number): Row {
   const t = db.get("SELECT * FROM topics WHERE id = ?", id);
   if (t?.merged_into) throw new Redirect(`/topic/${t.merged_into}`);
   // Authors see their own text while it waits for a moderator.
-  if (!t || !c.access.can("view", t.forum_id) || (t.deleted_at && !c.access.can("moderate", t.forum_id) && !(t.pending && t.user_id === c.user?.id))) {
+  if (!t || !c.access.sees(t) || (t.deleted_at && !c.access.can("moderate", t.forum_id) && !(t.pending && t.user_id === c.user?.id))) {
     throw notFound("This topic doesn't exist, or you're not allowed to see it.");
   }
   return t;
@@ -235,10 +244,12 @@ export const mayEdit = (c: Ctx, p: Row, t: Row) => P.mayEdit(c.access, p, t);
 const mayDelete = (c: Ctx, p: Row, t: Row) => P.mayDelete(c.access, p, t);
 const maySolve = (c: Ctx, t: Row) => P.maySolve(c.access, t);
 
-export function postUrl(c: Ctx, p: Row, t: Row): string {
-  const before: number = db.value(`SELECT COUNT(*) FROM posts p WHERE topic_id = ? AND id < ?${shown(c, t)}`, t.id, p.id);
-  const page = Math.floor(before / config.postsPerPage) + 1;
-  return `${url("topic", t.id, t.title)}${page > 1 ? `?page=${page}` : ""}#p${p.id}`;
+export function postUrl(c: Ctx, p: Row, t: Row, date = byDate(c)): string {
+  const votes = P.hasAnswers(c.access, t), best = votes && !date;
+  const before: number = best ? db.value(`SELECT n - 1 FROM (SELECT p.id, row_number() OVER (ORDER BY ${F.bestOrder(t)}) n FROM posts p WHERE p.topic_id = ?${shown(c, t)}) WHERE id = ?`, t.id, p.id) ?? 0
+    : db.value(`SELECT COUNT(*) FROM posts p WHERE topic_id = ? AND id < ?${shown(c, t)}`, t.id, p.id);
+  const page = Math.floor(before / config.postsPerPage) + 1, q = [...(votes && date ? ["order=date"] : []), ...(page > 1 ? [`page=${page}`] : [])];
+  return `${url("topic", t.id, t.title)}${q.length ? "?" + q.join("&") : ""}#p${p.id}`;
 }
 
 function reactionBar(c: Ctx, p: Row, t: Row, list: Row[]): Raw {
@@ -258,7 +269,7 @@ function reactionBar(c: Ctx, p: Row, t: Row, list: Row[]): Raw {
 
 /** In areas, the first post is the article itself, and only comments are counted. */
 const shift = (c: Ctx, t: Row) => c.access.nodes.get(t.forum_id)?.kind ? 1 : 0;
-interface Beside { marked: Set<number>; ranks: Row[]; fields: Map<number, Row[]> }
+interface Beside { voted: Set<number>; marked: Set<number>; ranks: Row[]; fields: Map<number, Row[]> }
 function postView(c: Ctx, p: Row, t: Row, nr: number, reactions: Row[], x: Beside): Raw {
   const act = (path: string, label: string, confirm = "") =>
     html`<form method="post" action="/post/${p.id}/${path}"${confirm && html` data-confirm="${confirm}"`}><button class="act">${label}</button></form>`;
@@ -271,12 +282,13 @@ function postView(c: Ctx, p: Row, t: Row, nr: number, reactions: Row[], x: Besid
     mayMakeWiki(c, p, t) && act("wiki", p.wiki ? tr("Close wiki") : tr("Make wiki")),
     mayDelete(c, p, t) && (mine ? act("delete", tr("Delete"), tr("Delete this post?")) : html`<a class="act" href="/post/${p.id}/remove">Remove</a>`),
     c.access.isStaff && !p.is_staff && !mine && html`<a class="act" href="/member/${p.user_id}/warn?post=${p.id}">Warn</a>`,
+    c.access.can("moderate", t.forum_id) && !p.is_staff && !mine && html`<a class="act" href="/topic/${t.id}/stops?member=${p.user_id}">Stop replies here</a>`,
     (p.deleted_at || t.deleted_at) && c.access.can("moderate", t.forum_id) && ofPost(p.id).length > 0 && act("files/delete", tr("Delete files"), tr("Delete the files in this post for good? This can't be undone.")),
     c.user && !mine && !p.deleted_at && html`<a class="act" href="/post/${p.id}/report">Report</a>`,
     !c.user && html`<a class="act" href="/report?post=${p.id}" rel="nofollow">Report</a>`,
   ].filter(Boolean);
   const edited = p.edited_at && html`<span>edited ${c.access.can("moderate", t.forum_id) || p.user_id === c.user?.id || (p.wiki && c.user) ? html`<a href="/post/${p.id}/history">${when(p.edited_at)}</a>` : when(p.edited_at)}</span>`;
-  const foot = html`<footer>${!p.deleted_at && reactionBar(c, p, t, reactions)}<div class="acts">
+  const foot = html`<footer>${voteButton(c, p, t, x.voted.has(p.id))}${!p.deleted_at && reactionBar(c, p, t, reactions)}<div class="acts">
         ${mayReply(c, t) && !p.deleted_at && html`<a class="act" href="?quote=${p.id}#reply" data-quote="${p.id}">Quote</a>`}
         ${c.user && !p.deleted_at && html`<a class="act" href="/post/${p.id}/bookmark">${x.marked.has(p.id) ? tr("Bookmarked") : tr("Bookmark")}</a>`}
         ${maySolve(c, t) && p.id !== t.first_post_id && !p.deleted_at && act("solution", solved ? tr("Unmark solution") : tr("Mark as solution"))}
@@ -331,12 +343,12 @@ function quoteOf(c: Ctx, id: number, topicId: number): string {
 }
 
 /** Reads posts of a topic together with everything shown beside them. `where` starts with AND. */
-function showPosts(c: Ctx, t: Row, where: string, limit: number, offset: number, number: (p: Row, i: number) => number) {
+function showPosts(c: Ctx, t: Row, where: string, limit: number, offset: number, number: (p: Row, i: number) => number, order = "p.id") {
   const posts = db.all(
     `SELECT p.*, u.username, u.avatar_at, u.title, u.bio, u.see_profile, u.post_count, u.created_at joined_at, g.is_staff, g.name group_name
      FROM posts p JOIN users u ON u.id = p.user_id JOIN groups g ON g.id = u.group_id
-     WHERE p.id IN (SELECT p.id FROM posts p WHERE p.topic_id = ?${shown(c, t)}${where} ORDER BY p.id LIMIT ? OFFSET ?) ORDER BY p.id`, t.id, limit, offset);
-  const from = posts[0]?.id ?? 0, to = posts.at(-1)?.id ?? 0;
+     WHERE p.id IN (SELECT p.id FROM posts p WHERE p.topic_id = ?${shown(c, t)}${where} ORDER BY ${order} LIMIT ? OFFSET ?) ORDER BY ${order}`, t.id, limit, offset);
+  const ids = posts.map((p) => p.id as number), from = Math.min(...ids, Infinity), to = Math.max(...ids, 0);
   const blocked = c.user ? F.blockedBy(c.user.id) : new Set<number>();
   const reactions = new Map<number, Row[]>();
   for (const r of db.all(
@@ -345,6 +357,7 @@ function showPosts(c: Ctx, t: Row, where: string, limit: number, offset: number,
     reactions.set(r.post_id, [...(reactions.get(r.post_id) ?? []), r]);
   }
   const besides: Beside = { ranks: C.ranks(), fields: new Map([...new Set(posts.map((p) => p.user_id))].map((id) => [id, C.valuesFor(c.access, id, true)])),
+    voted: new Set(c.user && P.hasAnswers(c.access, t) ? db.all(`SELECT post_id FROM post_votes WHERE user_id = ? AND post_id IN ${idList(ids)}`, c.user.id).map((v) => v.post_id) : []),
     marked: new Set(c.user ? db.all("SELECT b.post_id FROM bookmarks b JOIN posts p ON p.id = b.post_id WHERE b.user_id = ? AND p.topic_id = ?", c.user.id, t.id).map((b) => b.post_id) : []) };
   const views = posts.map((p, i) => {
     const one = postView(c, p, t, number(p, i), reactions.get(p.id) ?? [], besides);
@@ -359,22 +372,22 @@ function topicPage(c: Ctx, t: Row, draft = "", error = "", wanted = c.page): Raw
   const writer = c.req.method === "GET" && c.q("by") ? db.get("SELECT id, username FROM users WHERE id = ?", Number(c.q("by")) || 0) : undefined;
   const only = writer ? ` AND p.user_id = ${Number(writer.id)}` : "";
   const hidden = shown(c, t) + only;
-  const slow = P.slowFor(c.access, t);
+  const stop = stopFor(c.access, t), slow = P.slowFor(c.access, t), votes = P.hasAnswers(c.access, t) && !writer, best = votes && bestFirst(c, t);
   c.noFiles = !c.access.fine("attach", t.forum_id);
   const total: number = db.value(`SELECT COUNT(*) FROM posts p WHERE p.topic_id = ?${hidden}`, t.id);
   const pages = Math.max(1, Math.ceil(total / config.postsPerPage));
   const page = Math.min(wanted, pages);
   const offset = (page - 1) * config.postsPerPage;
-  const { posts, reactions, views } = showPosts(c, { ...t, forum_title: node.title }, only, config.postsPerPage, offset, (p, i) => writer ? numberOf(c, t, p.id) : offset + i + 1 - shift(c, t));
+  const { posts, reactions, views } = showPosts(c, { ...t, forum_title: node.title }, only, config.postsPerPage, offset, (p, i) => writer || best ? numberOf(c, t, p.id) : offset + i + 1 - shift(c, t), best ? F.bestOrder(t) : undefined);
   // An article stands on its own, everything after it is a comment
-  const main = kind ? posts.findIndex((p) => p.id === t.first_post_id) : -1, article = main < 0 ? "" : views[main], rest = views.filter((_, i) => i !== main);
-  const lastShown = posts.at(-1)?.id ?? 0;
+  const main = kind || votes ? posts.findIndex((p) => p.id === t.first_post_id) : -1, article = main < 0 ? "" : views[main], rest = views.filter((_, i) => i !== main);
+  const lastShown = best ? t.last_post_id : posts.at(-1)?.id ?? 0;
   // Where this member stopped reading, on whatever device. app.js reports it exactly; without it the page counts.
   const stopped: number = c.user ? db.value("SELECT position_id FROM topic_reads WHERE user_id = ? AND topic_id = ?", c.user.id, t.id) ?? 0 : 0;
-  const resume = page === 1 && !writer && stopped > (posts[2]?.id ?? stopped) && stopped < t.last_post_id && !c.q("quote") ? numberOf(c, t, stopped) : 0;
+  const resume = page === 1 && !writer && !best && stopped > (posts[2]?.id ?? stopped) && stopped < t.last_post_id && !c.q("quote") ? numberOf(c, t, stopped) : 0;
   if (c.user && !writer) {
-    F.markRead(c.user.id, t.id, lastShown);
-    if (page > 1) db.run("UPDATE topic_reads SET position_id = ? WHERE user_id = ? AND topic_id = ?", posts[0]?.id ?? 0, c.user.id, t.id);
+    if (best) F.markSeen(c.user, t.id, posts.map((p) => p.id)); else F.markRead(c.user.id, t.id, lastShown);
+    if (page > 1 && !best) db.run("UPDATE topic_reads SET position_id = ? WHERE user_id = ? AND topic_id = ?", posts[0]?.id ?? 0, c.user.id, t.id);
   }
   const following = c.user && db.get("SELECT 1 FROM follows WHERE user_id = ? AND topic_id = ?", c.user.id, t.id);
   const here = url("topic", t.id, t.title);
@@ -384,30 +397,31 @@ function topicPage(c: Ctx, t: Row, draft = "", error = "", wanted = c.page): Raw
   const solution = page === 1 && !kind && t.solution_id && db.get("SELECT p.*, u.username FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id = ? AND p.deleted_at IS NULL", t.solution_id);
 
   const trail = crumbs(c, c.access.nodes.get(t.forum_id));
-  const open = !t.deleted_at && guest().can("view", t.forum_id);
+  const open = !t.deleted_at && guest().sees(t);
   const first = open && db.get("SELECT p.*, u.username FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id = ?", t.first_post_id);
   const meta = first && !writer ? topicMeta(t, first, posts, page, (id) => reactions.get(id)?.length ?? 0, trail, kind, forumsAt(c)) : undefined;
   return layout(c, { title: t.title, crumbs: trail, meta, topic: writer ? undefined : { id: t.id, last: page === pages ? lastShown : 0 }, body: html`
-    <div class="head"><div><h1>${t.title}</h1>${t.summary && kind && html`<p class="summary">${t.summary}</p>`}<p>${F.labelsOf(t.id).map((l) => labelTag(l.name, l.color))}${t.pinned ? html`<span class="tag">${icon("pin")}Pinned</span>` : ""}${t.locked ? html`<span class="tag">${icon("lock")}Locked</span>` : ""}${t.slow_minutes > 0 && html`<span class="tag">Slow mode</span>`}${
+    <div class="head"><div><h1>${t.title}</h1>${t.summary && kind && html`<p class="summary">${t.summary}</p>`}<p>${F.labelsOf(t.id).map((l) => labelTag(l.name, l.color))}${t.pinned ? html`<span class="tag">${icon("pin")}Pinned</span>` : ""}${!!node.private_topics && html`<span class="tag">${icon("lock")}Private</span>`}${t.locked ? html`<span class="tag">${icon("lock")}Locked</span>` : ""}${t.slow_minutes > 0 && html`<span class="tag">Slow mode</span>`}${
         goneTag(t)} ${kind ? comments(t) : plural(t.reply_count, "reply", "replies")}, ${plural(t.view_count, "view", "views")}</p></div>
       <div class="row">${c.user && html`<form method="post" action="/topic/${t.id}/follow"><button class="btn quiet" name="on" value="${following ? 0 : 1}">${following ? tr("Unfollow") : tr("Follow")}</button></form>`}
       <details class="menu"><summary class="btn quiet">View</summary><div>${writer ? html`<a href="${here}">All posts</a>` : html`<a href="${here}?by=${t.user_id}" rel="nofollow">Only posts by ${nameOf(t.user_id)}</a>`}<a href="/topic/${t.id}/print" rel="nofollow">Print view</a></div></details>
       ${mod && html`<details class="menu"><summary class="btn quiet">Moderate</summary><div><form method="post" action="/topic/${t.id}/moderate">
         ${t.pinned ? tool("unpin", tr("Unpin")) : tool("pin", tr("Pin"))}${t.locked ? tool("unlock", tr("Unlock")) : tool("lock", tr("Lock"))}
-        ${t.deleted_at ? tool("restore", t.pending === 1 ? tr("Approve") : tr("Restore")) : html`<a href="/topic/${t.id}/posts">Choose posts</a><a href="/topic/${t.id}/merge">Merge</a><a href="/topic/${t.id}/remove">Remove</a>`}
+        ${t.deleted_at ? tool("restore", t.pending === 1 ? tr("Approve") : tr("Restore")) : html`<a href="/topic/${t.id}/posts">Choose posts</a><a href="/topic/${t.id}/merge">Merge</a><a href="/topic/${t.id}/remove">Remove</a>`}<a href="/topic/${t.id}/stops">Stop replies by a member</a>
         <label class="sr" for="slow">Slow mode</label><select id="slow" name="slow">${SLOW.map(([n, l]) => html`<option value="${n}"${n === t.slow_minutes && raw(" selected")}>${tr(l)}</option>`)}</select>${tool("slow", tr("Set slow mode"))}
         ${targets.length > 0 && html`<label class="sr" for="mv">Move to</label><select id="mv" name="forum">${targets.map((id) =>
-          html`<option value="${id}">${c.access.nodes.get(id)!.title}</option>`)}</select>${tool("move", tr("Move there"))}`}</form></div></details>`}</div></div>
+          html`<option value="${id}">${c.access.nodes.get(id)!.title}</option>`)}</select>${!!node.private_topics && html`<label class="check"><input type="checkbox" name="reveal"> Others may read it there</label>`}${tool("move", tr("Move there"))}`}</form></div></details>`}</div></div>
     ${solution && html`<div class="note solution"><p>${icon("check")}<b>Solved</b> by ${userLink(solution.user_id, solution.username)}. <a href="/post/${solution.id}">Go to solution</a></p></div>`}
-    ${writer ? html`<p class="note">Only posts by ${writer.username}. <a href="${here}">Show all posts</a></p>` : support(c, t)}
+    ${writer ? html`<p class="note">Only posts by ${writer.username}. <a href="${here}">Show all posts</a></p>` : support(c, t)}${mod && stopNote(t)}
     ${resume > 0 && html`<p class="note resume">${kind ? tr`You stopped reading at comment ${fmt(resume)}.` : tr`You stopped reading at post ${fmt(resume)}.`} <a href="/post/${stopped}">Continue there</a></p>`}
-    ${block("topic.top", c, { topic: t })}${page === 1 && !writer && pollView(c, t)}${article && html`${article}${!writer && around(t, kind)}`}
+    ${block("topic.top", c, { topic: t })}${page === 1 && !writer && pollView(c, t)}${article && html`${article}${!writer && !!kind && around(c, t, kind)}`}${votes && t.reply_count > 0 && orderTabs(t, here, best)}
     ${kind && html`<h2 id="comments">${t.reply_count ? comments(t) : tr("Comments")}</h2>${page > 1 && html`<p><a href="${here}">Back to the text</a></p>`}${!rest.length && html`<p class="hint">No comments yet.</p>`}`}${pager(c, page, pages)}
-    <div data-posts>${rest}</div>
+    <div data-posts${best && raw(' data-order="votes"')}>${rest}</div>
     <p class="note live" role="status" hidden><a href="${here}?new=1">Show new posts</a></p>
     ${pager(c, page, pages, tr("Pages, below the posts"))}
     ${mayReply(c, t) ? html`<section id="reply"><h2>${kind ? tr("Write a comment") : tr("Reply")}</h2>${problem(error)}${t.slow_minutes > 0 && html`<p class="note">Slow mode: everyone can write once every ${P.duration(t.slow_minutes)}.${slow > 0 && tr` You can write again in ${P.duration(slow)}.`}</p>`}<form method="post" action="/topic/${t.id}/reply" class="panel form">
         ${editor(draft, `topic-${t.id}`, kind ? tr("Your comment") : tr("Your reply"))}<button class="btn">${kind ? tr("Post comment") : tr("Post reply")}</button></form></section>`
+      : stop ? html`<section id="reply" class="panel form stop"><h2>${icon("lock")} ${stopText(stop)}</h2><p><b>Reason:</b> <span class="pre">${stop.reason}</span></p>${stop.decision_id && html`<p><a href="/decision/${stop.decision_id}">Details, and how to object</a></p>`}</section>`
       : kind && (t.locked || t.comments_off) ? html`<p class="empty panel">Comments are closed.</p>`
       : t.locked ? html`<p class="empty panel">This topic is locked. New replies are not possible.</p>`
       : !c.user ? html`<p class="empty panel">${kind ? html`<a href="/login?next=${encodeURIComponent(here)}">Log in</a> to comment.` : html`<a href="/login?next=${encodeURIComponent(here)}">Log in</a> to reply.`}</p>`
@@ -419,7 +433,7 @@ get("/topic/:id", (c) => {
   if (c.q("new") && c.user) {
     const read = Math.max(c.user.read_all_id, db.value("SELECT last_post_id FROM topic_reads WHERE user_id = ? AND topic_id = ?", c.user.id, t.id) ?? 0);
     const next = db.get("SELECT id FROM posts WHERE topic_id = ? AND id > ? AND deleted_at IS NULL ORDER BY id LIMIT 1", t.id, read) ?? { id: t.last_post_id };
-    return c.redirect(postUrl(c, next, t));
+    return c.redirect(postUrl(c, next, t, P.hasAnswers(c.access, t)));
   }
   if (c.user?.id !== t.user_id) db.run("UPDATE topics SET view_count = view_count + 1 WHERE id = ?", t.id);
   return c.html(topicPage(c, t, c.q("quote") && c.user ? quoteOf(c, Number(c.q("quote")) || 0, t.id) : ""));
@@ -430,7 +444,7 @@ get("/api/posts/:id", (c) => {
   const { posts, view } = showPosts(c, t, ` AND p.id > ${Math.trunc(after)}`, 50, 0, (p) => numberOf(c, t, p.id));
   const last = posts.at(-1)?.id ?? after;
   F.markRead(u.id, t.id, last);
-  return c.json({ html: view.s, last });
+  return c.json({ html: throughUs(view.s), last });
 });
 const PER_PRINT = 200;
 get("/topic/:id/print", (c) => {
@@ -448,7 +462,7 @@ get("/api/quote/:id", (c) => {
 post("/topic/:id/reply", async (c) => {
   const u = c.need();
   const t = topicOr404(c, c.id);
-  if (!mayReply(c, t)) throw forbidden(t.locked ? "This topic is locked." : t.comments_off ? "Comments are closed." : undefined);
+  if (!mayReply(c, t)) throw forbidden(P.whyNoReply(c.access, t));
   const body = (await c.form()).text("body");
   const error = P.replyProblem(c.access, t, body);
   if (error) return c.html(topicPage(c, t, body, error, 1e6), 422);
@@ -470,7 +484,7 @@ post("/topic/:id/comments", async (c) => {
 post("/topic/:id/vote", async (c) => {
   const u = c.need();
   const t = topicOr404(c, c.id);
-  if (!P.mayVote(c.access, t)) throw forbidden();
+  if (!P.mayVote(c.access, t)) throw forbidden(mayReply(c, t) ? undefined : P.whyNoReply(c.access, t));
   const error = F.vote(t.id, u.id, (await c.form()).ints("option"));
   if (error) throw new HttpError(422, error);
   return c.redirect(url("topic", t.id, t.title), "Your vote has been counted.");
@@ -503,6 +517,7 @@ post("/topic/:id/moderate", async (c) => {
     restore: ["restored", () => { if (t.pending === 2) return M.keepPost(db.get("SELECT * FROM posts WHERE id = ?", t.first_post_id)!, t, u.id); F.setTopicDeleted(t, false); M.restored("topic", t.id); }],
     move: ["moved", () => {
       if (!c.access.can("moderate", f.int("forum"))) throw forbidden("You can't move topics to that forum.");
+      if (F.reveals(t, { forum_id: f.int("forum") }) && !f.has("reveal")) throw new HttpError(422, F.REVEALS);
       F.moveTopic(t, f.int("forum"));
     }],
   };
@@ -666,7 +681,7 @@ post("/api/preview", async (c) => {
   if (previews.blocked(key)) throw new HttpError(429, "Please slow down a little.");
   previews.hit(key);
   const body = (await c.form()).text("body");
-  return c.json({ html: F.render(body.slice(0, config.maxPostLength)).html });
+  return c.json({ html: throughUs(F.render(body.slice(0, config.maxPostLength)).html) });
 });
 /** Names while somebody types @. The list of members is public, so this tells nothing new. */
 const lookups = new Limiter(120, MIN);

@@ -147,7 +147,7 @@ export function layout(c: Ctx, p: Page): Raw {
   <header class="top"><div class="wrap">
     <a class="brand" href="/">${logo ? html`<img src="${logo}" alt="${s.name}">` : s.name}</a>
     <nav class="main" aria-label="Main menu">
-      <div class="strip">${items.slice(0, fits).map((x) => link(x))}</div>${fits < items.length && html`<details class="menu more"><summary${items.slice(fits).some((x) => x.on) && raw(' class="on"')}>More</summary><div>${items.slice(fits).map((x) => link(x))}</div></details>`}
+      <div class="strip">${items.slice(0, fits).map((x) => link(x))}</div>${fits < items.length && html`<details class="menu rest"><summary${items.slice(fits).some((x) => x.on) && raw(' class="on"')}>More</summary><div>${items.slice(fits).map((x) => link(x))}</div></details>`}
     </nav>
     <form class="find" action="/search" role="search"><label class="sr" for="q">Search</label>${icon("search")}
       <input id="q" name="q" type="search" placeholder="Search" value="${c.path === "/search" ? c.q("q") : ""}"></form>

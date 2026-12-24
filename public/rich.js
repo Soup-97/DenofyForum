@@ -11,9 +11,17 @@ const empty = () => el("p", {}, el("br"));
 
 /* ---------- Tree to page ---------- */
 
+/** Pictures from other sites come the way the forum wants it: through this server, or directly. */
+const shown = (src) => src.startsWith("https:") ? `/picture?url=${encodeURIComponent(src)}` : src;
+/** And back to the address that belongs into the text, also for pictures copied from a post. */
+function original(src) {
+  const from = /^\/picture\?url=([^&]+)/.exec(src), signed = /^\/picture\/[\w-]+\/([\w-]+)$/.exec(src);
+  try { return from ? decodeURIComponent(from[1]) : signed ? new TextDecoder().decode(Uint8Array.from(atob(signed[1].replaceAll("-", "+").replaceAll("_", "/")), (x) => x.charCodeAt(0))) : src; } catch { return ""; }
+}
+
 function showLine(parts) {
   return parts.map((p) => {
-    let x = p.img ? el("img", { src: p.img, alt: p.alt }) : p.code ? el("code", { textContent: p.s }) : p.s.replace(/ (?= )/g, "\u00a0");
+    let x = p.img ? el("img", { src: shown(p.img), alt: p.alt }) : p.code ? el("code", { textContent: p.s }) : p.s.replace(/ (?= )/g, "\u00a0");
     if (p.img) x.referrerPolicy = "no-referrer";
     if (p.a) { x = el("a", {}, x); x.setAttribute("href", p.a); }
     for (const [k, tag] of [["i", "em"], ["d", "del"], ["b", "strong"]]) if (p[k]) x = el(tag, {}, x);
@@ -74,7 +82,7 @@ function tree(root, paste = false) {
     const tag = n.tagName, x = { ...m };
     if (tag === "BR") { lines.push([]); return; }
     if (tag === "IMG") {
-      const src = address({ getAttribute: () => n.getAttribute("src") });
+      const src = original(address({ getAttribute: () => n.getAttribute("src") }));
       if (/^(https:|\/file\/)/.test(src)) { const { a: _a, code: _c, ...looks } = m; lines.at(-1).push({ img: src, alt: n.alt, ...looks }); }
       return;
     }

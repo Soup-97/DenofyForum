@@ -45,7 +45,7 @@ a { color: var(--accent); text-underline-offset: 3px; text-decoration-thickness:
 .top a { color: inherit; text-decoration: none; } .top { --focus: currentColor; } .top .menu > div { --focus: var(--accent); }
 .brand { font-size: 1.3rem; font-weight: 750; letter-spacing: -.025em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 60px; }
 .main, .strip { display: flex; align-self: stretch; align-items: center; gap: 2px; min-width: 0; } .strip { overflow-x: auto; scrollbar-width: none; }
-.more { flex: none; } .more > summary { display: flex; align-items: center; min-height: 38px; padding: 0 12px; border-radius: var(--small); } .more > summary::after { content: ""; width: 7px; height: 7px; margin: -4px 0 0 8px; border: solid currentColor; border-width: 0 1.8px 1.8px 0; rotate: 45deg; } .more > summary:hover, .more > .on { background: color-mix(in srgb, currentColor 9%, transparent); } .main .more div a { display: flex; }
+.rest { flex: none; } .rest > summary { display: flex; align-items: center; min-height: 38px; padding: 0 12px; border-radius: var(--small); } .rest > summary::after { content: ""; width: 7px; height: 7px; margin: -4px 0 0 8px; border: solid currentColor; border-width: 0 1.8px 1.8px 0; rotate: 45deg; } .rest > summary:hover, .rest > .on { background: color-mix(in srgb, currentColor 9%, transparent); } .main .rest div a { display: flex; }
 @media (min-width: 961px) { [data-layout="top"] .top .wrap { max-width: 1320px; } }
 .main a { display: flex; align-items: center; align-self: center; min-height: 38px; padding: 0 12px; border-radius: var(--small); white-space: nowrap; }
 .main a:hover { background: color-mix(in srgb, currentColor 9%, transparent); } .main a[aria-current] { font-weight: 650; background: color-mix(in srgb, currentColor 11%, transparent); }
@@ -378,3 +378,15 @@ p > a:only-child:not(.btn) { display: inline-block; padding-block: 2px; }
 .answer h2 { font-size: 1.7rem; } .answer.yes h2 { color: light-dark(#1d7a3d, #7fd99b); } .answer.no h2 { color: var(--bad); }
 .why { margin: 0; padding: 0; list-style: none; } .why li { display: flex; gap: 10px; padding: 6px 0; } .why li::before { flex: 0 0 18px; content: "·"; text-align: center; font-weight: 700; } .why .good::before { content: "✓"; color: light-dark(#1d7a3d, #7fd99b); } .why .bad::before { content: "✗"; color: var(--bad); }
 h1.gap { margin-bottom: 14px; }
+
+/* Votes for answers, questions, stops, messages to members */
+.up { display: inline-flex; align-items: center; gap: 5px; } .up .icon { width: 17px; height: 17px; } .up.mine .icon { fill: currentColor; } .content > footer > form:has(.up), .content > footer > .up { margin: 0; }
+.answers { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 18px; margin: 22px 0 12px; } .answers h2, .answers .tabs { margin: 0; }
+.ask { margin: 0 0 16px; padding: 0; border: 0; } .ask legend { padding: 0; margin-bottom: 4px; font-weight: 550; }
+.stop h2 { display: flex; align-items: center; gap: 8px; margin-top: 0; font-size: 1.05rem; } .stop > p { margin: 0 0 8px; }
+.big { font-size: 1.15rem; } .big b { font-size: 1.6rem; letter-spacing: -.02em; } pre.letter { white-space: pre-wrap; overflow-wrap: anywhere; } .check small { color: var(--soft); }
+.long { overflow-wrap: anywhere; }
+ul.points, .points ul { list-style: disc; padding-inline-start: 1.3rem; margin-block: .3rem 1rem; } .panel.points { padding-inline-start: 2.2rem; } .points li + li { margin-top: .3rem; }
+.under { display: block; margin: -.55rem 0 1rem; } progress { accent-color: var(--accent); width: 100%; max-width: 26rem; } .pick + .inline { margin-top: 1rem; }
+.start { margin-block: .8rem 1.2rem; }
+.form h3 + .field { margin-top: 10px; }

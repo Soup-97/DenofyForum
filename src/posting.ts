@@ -7,7 +7,10 @@ import { extraText, MAX_SUMMARY, storedText, type Values } from "./areas.ts";
 import * as F from "./forum.ts";
 import { HttpError } from "./http.ts";
 import { refusal } from "./hooks.ts";
+import { answersProblem, type Question } from "./questions.ts";
 import { checkText, REFUSED } from "./rules.ts";
+import { settings } from "./settings.ts";
+import { stopped, stopText } from "./stops.ts";
 import { REGULAR, trustOf } from "./trust.ts";
 import { Limiter, MIN, plural } from "./util.ts";
 
@@ -19,7 +22,9 @@ export function throttle(a: Access) {
   postLimit.hit(key);
 }
 
-export const mayReply = (a: Access, t: Row) => a.can("reply", t.forum_id) && !t.deleted_at && ((!t.locked && !t.comments_off) || a.can("moderate", t.forum_id));
+export const mayReply = (a: Access, t: Row) => a.can("reply", t.forum_id) && !t.deleted_at && ((!t.locked && !t.comments_off) || a.can("moderate", t.forum_id)) && !stopped(a, t);
+/** Why somebody who could reply elsewhere in the forum can't do it here, for error messages. */
+export const whyNoReply = (a: Access, t: Row): string | undefined => { const s = stopped(a, t); return s ? `${stopText(s)} ${tr`Reason: ${s.reason}`}` : t.locked ? "This topic is locked." : t.comments_off ? "Comments are closed." : undefined; };
 /** Authors decide about comments below their own blog entries. A lock by moderators stays above that. */
 export const maySilence = (a: Access, t: Row) => !!a.user && a.user.id === t.user_id && a.allows("write") && !t.deleted_at && !t.locked && a.nodes.get(t.forum_id)?.kind === "blogs" && a.can("reply", t.forum_id);
 /** Topics in an area for articles, blogs or data have no solution, and their authors can always improve them. */
@@ -30,11 +35,16 @@ const mayTouch = (a: Access, p: Row, t: Row, how: "edit" | "delete") => !!a.user
 export const mayChange = (a: Access, p: Row, t: Row) => mayTouch(a, p, t, "edit");
 /** Wiki posts can be improved by regular members, but only the text. */
 export const mayEdit = (a: Access, p: Row, t: Row) => mayChange(a, p, t) ||
-  (!!a.user && !!p.wiki && !p.deleted_at && !t.deleted_at && !t.locked && a.can("reply", t.forum_id) && trustOf(a.user) >= REGULAR);
+  (!!a.user && !!p.wiki && !p.deleted_at && !t.deleted_at && !t.locked && a.can("reply", t.forum_id) && trustOf(a.user) >= REGULAR && !stopped(a, t));
 export const mayDelete = (a: Access, p: Row, t: Row) => p.id !== t.first_post_id && mayTouch(a, p, t, "delete");
 /** Polls and wishes. */
 export const mayVote = (a: Access, t: Row) => mayReply(a, t) && a.fine("vote", t.forum_id);
 export const maySolve = (a: Access, t: Row) => !!a.user && a.allows("write") && !t.deleted_at && !inArea(a, t) && (a.user.id === t.user_id || a.can("moderate", t.forum_id));
+
+/** Forums for questions, where answers can get votes. */
+export const hasAnswers = (a: Access, t: Row) => { const n = a.nodes.get(t.forum_id); return !!n?.answers && !n.kind; };
+/** Nobody votes for their own answer. There are only votes for, none against: who thinks an answer is wrong helps more by saying why. */
+export const mayVoteFor = (a: Access, p: Row, t: Row) => !!a.user && a.allows("write") && hasAnswers(a, t) && p.id !== t.first_post_id && p.user_id !== a.user.id && !p.deleted_at && !t.deleted_at && !t.locked && a.can("reply", t.forum_id) && a.fine("vote", t.forum_id);
 
 /** Minutes to wait until the next reply in slow mode. */
 export function slowFor(a: Access, t: Row): number {
@@ -44,10 +54,7 @@ export function slowFor(a: Access, t: Row): number {
 }
 export const duration = (min: number) => min < 60 ? plural(min, "minute", "minutes") : plural(Math.ceil(min / 60), "hour", "hours");
 
-export interface Question { text: string; must: boolean }
-/** Questions the administration wants answered in new topics. */
-export const questionsOf = (n?: Row): Question[] => String(n?.questions ?? "").split("\n").filter(Boolean).map((q) => ({ text: q.replace(/\s*\*$/, ""), must: q.endsWith("*") }));
-export const withAnswers = (questions: Question[], answers: string[], body: string) => [...questions.flatMap((q, i) => answers[i] ? [`**${q.text}**\n\n${answers[i]}`] : []), body].join("\n\n");
+export { questionsOf, withAnswers } from "./questions.ts";
 
 /** What the rules say about a text. Regular members only have to follow the strict ones. */
 const refused = (a: Access, text: string) => a.isStaff ? "" : checkText(text) === "refuse" ? REFUSED : refusal(text, a.user!);
@@ -63,7 +70,7 @@ const longSummary = (s = "") => s.length > MAX_SUMMARY ? tr`The summary can have
 export interface NewTopic { forum?: number; title: string; body: string; labels: number[]; answers: string[]; question: string; options: string[]; poll?: F.PollInput; summary?: string; values?: Values }
 export const topicProblem = (a: Access, v: NewTopic, full: string, questions: Question[]): string =>
   F.checkTitle(v.title) || longSummary(v.summary) || F.checkBody(v.body) || F.checkBody(full) || refused(a, allText(v, full)) || (v.poll ? (a.fine("poll", v.forum) ? F.checkPoll(v.poll) : NO_POLL) : "") || filesRefused(a, allText(v, full), v.forum) || tooMany(v.labels)
-  || (questions.some((q, i) => q.must && !v.answers[i]) ? "This forum asks a few questions. Answer them first." : "");
+  || answersProblem(questions, v.answers);
 export const allText = (v: NewTopic, full: string) => `${v.title} ${full} ${v.question} ${v.options.join(" ")} ${extraText(v.summary, v.values)}`;
 
 export function replyProblem(a: Access, t: Row, body: string): string {

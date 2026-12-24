@@ -58,6 +58,13 @@ const defaults = {
   /** Besides images. */
   fileTypes: "pdf, txt, csv, zip, docx, xlsx, odt, ods",
   linkPreviews: "1",
+  /** Members can agree to news by email, see mailings.ts. */
+  news: "0",
+  /** Pictures from other sites through this server, see pictures.ts. Space for the copies in MB. */
+  outsidePictures: "0",
+  pictureCache: "500",
+  pictureSecret: "",
+  mailingRate: "600",
   /** Hide a post after this many reports from regular members. 0 = off. */
   hideReports: "3",
   /** Ask a spam database at sign-up: 0 = no, hold = review the posts of hits, refuse. */

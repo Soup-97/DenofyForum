@@ -704,4 +704,93 @@ export const migrations: string[] = [
   CREATE UNIQUE INDEX fine_rights_place ON fine_rights(group_id, COALESCE(node_id, 0), name);
   CREATE INDEX fine_rights_node ON fine_rights(node_id) WHERE node_id IS NOT NULL;
   `,
+  /* 17: private topics, votes for answers, stops in one topic, messages to many, topics from feeds */
+  `
+  ALTER TABLE nodes ADD COLUMN private_topics INTEGER NOT NULL DEFAULT 0; -- members see only their own, see access.ts
+  CREATE INDEX topics_own ON topics(forum_id, user_id);
+  -- Questions and answers: the best answer first
+  ALTER TABLE nodes ADD COLUMN answers INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE posts ADD COLUMN vote_count INTEGER NOT NULL DEFAULT 0;
+  CREATE TABLE post_votes (
+    post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at INTEGER NOT NULL, PRIMARY KEY (post_id, user_id)
+  ) WITHOUT ROWID;
+  CREATE INDEX post_votes_user ON post_votes(user_id);
+  -- Prepared texts for warnings
+  ALTER TABLE warning_types ADD COLUMN text TEXT NOT NULL DEFAULT '';
+  -- Decisions can now be about replies in one topic, too. The old table only allowed four kinds
+  CREATE TABLE decisions_new (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    token TEXT NOT NULL UNIQUE,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    by_id INTEGER NOT NULL REFERENCES users(id),
+    kind TEXT NOT NULL, -- warning, ban, post, topic, reply
+    reason TEXT NOT NULL,
+    post_id INTEGER REFERENCES posts(id),
+    topic_id INTEGER REFERENCES topics(id),
+    points INTEGER NOT NULL DEFAULT 0,
+    ends_at INTEGER,
+    parent_id INTEGER REFERENCES decisions_new(id) ON DELETE SET NULL,
+    reported INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    read_at INTEGER,
+    objection TEXT NOT NULL DEFAULT '', objected_at INTEGER,
+    answer TEXT NOT NULL DEFAULT '', answered_at INTEGER,
+    withdrawn_at INTEGER
+  );
+  INSERT INTO decisions_new SELECT * FROM decisions ORDER BY id;
+  DROP TABLE decisions;
+  ALTER TABLE decisions_new RENAME TO decisions;
+  CREATE INDEX decisions_user ON decisions(user_id, id);
+  -- Members who can't reply in one topic
+  CREATE TABLE topic_stops (
+    topic_id INTEGER NOT NULL REFERENCES topics(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    by_id INTEGER NOT NULL REFERENCES users(id),
+    decision_id INTEGER, reason TEXT NOT NULL, ends_at INTEGER, created_at INTEGER NOT NULL,
+    PRIMARY KEY (topic_id, user_id)
+  ) WITHOUT ROWID;
+  CREATE INDEX topic_stops_user ON topic_stops(user_id);
+  -- News by email: only with consent, and since when
+  ALTER TABLE users ADD COLUMN news_at INTEGER;
+  CREATE TABLE mailings (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    by_id INTEGER NOT NULL REFERENCES users(id),
+    way TEXT NOT NULL, kind TEXT NOT NULL, -- message or email, news or notice
+    title TEXT NOT NULL, body TEXT NOT NULL,
+    filter TEXT NOT NULL DEFAULT '{}', -- JSON, see mailings.ts
+    state TEXT NOT NULL DEFAULT 'draft', -- draft, sending, stopped, done
+    created_at INTEGER NOT NULL, started_at INTEGER, done_at INTEGER
+  );
+  CREATE TABLE mailing_people (
+    mailing_id INTEGER NOT NULL REFERENCES mailings(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    state INTEGER NOT NULL DEFAULT 0, -- 0 = waits, 1 = sent, 2 = left out
+    sent_at INTEGER,
+    PRIMARY KEY (mailing_id, user_id)
+  ) WITHOUT ROWID;
+  CREATE INDEX mailing_people_waiting ON mailing_people(mailing_id, user_id) WHERE state = 0;
+  ALTER TABLE conversations ADD COLUMN mailing_id INTEGER; -- not listed for the sender until somebody answers
+  -- Topics from RSS and Atom feeds
+  CREATE TABLE feeds (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    url TEXT NOT NULL, forum_id INTEGER NOT NULL REFERENCES nodes(id) ON DELETE CASCADE, user_id INTEGER NOT NULL REFERENCES users(id),
+    prefix TEXT NOT NULL DEFAULT '', whole INTEGER NOT NULL DEFAULT 0, first INTEGER NOT NULL DEFAULT 3, minutes INTEGER NOT NULL DEFAULT 60, active INTEGER NOT NULL DEFAULT 1,
+    etag TEXT NOT NULL DEFAULT '', modified TEXT NOT NULL DEFAULT '',
+    next_at INTEGER NOT NULL DEFAULT 0, read_at INTEGER, error TEXT NOT NULL DEFAULT '', fails INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL
+  );
+  CREATE TABLE feed_entries (
+    feed_id INTEGER NOT NULL REFERENCES feeds(id) ON DELETE CASCADE,
+    hash TEXT NOT NULL, topic_id INTEGER REFERENCES topics(id) ON DELETE SET NULL, seen_at INTEGER NOT NULL,
+    PRIMARY KEY (feed_id, hash)
+  ) WITHOUT ROWID;
+  CREATE INDEX feed_entries_topic ON feed_entries(topic_id) WHERE topic_id IS NOT NULL;
+  -- Copies of pictures from other sites. The files are in the folder for pictures.
+  CREATE TABLE outside_pictures (
+    hash TEXT PRIMARY KEY, ext TEXT NOT NULL DEFAULT '', size INTEGER NOT NULL DEFAULT 0, -- no ext = couldn't be fetched
+    fetched_at INTEGER NOT NULL, used_at INTEGER NOT NULL, fails INTEGER NOT NULL DEFAULT 0
+  ) WITHOUT ROWID;
+  CREATE INDEX outside_pictures_used ON outside_pictures(used_at);
+  `,
 ];

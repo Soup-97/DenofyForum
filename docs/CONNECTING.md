@@ -26,4 +26,4 @@ Also under Admin, Logins. Denofy is a complete OpenID Connect provider: issuer i
 
 ## Own network
 
-Webhooks and login services can't reach addresses on your internal network, so that nobody can use the forum to look around there. If your Keycloak or chat runs next to the forum, start it with `PRIVATE_NETWORK=1`.
+Webhooks, login services and feeds can't reach addresses on your internal network, so that nobody can use the forum to look around there. If your Keycloak or chat runs next to the forum, start it with `PRIVATE_NETWORK=1`.

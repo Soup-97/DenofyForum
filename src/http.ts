@@ -14,6 +14,7 @@ import { guard } from "./guard.ts";
 import { newPlace } from "./old-links.ts";
 import { network } from "./util.ts";
 import { fromBrowser, inLanguage, languages, tr } from "./i18n.ts";
+import { imageSources, throughUs } from "./pictures.ts";
 import { settings } from "./settings.ts";
 import { errorPage } from "./views/layout.ts";
 
@@ -152,7 +153,7 @@ export class Ctx {
   async form(): Promise<Form> { return new Form((await this.raw(400_000)).toString("utf8")); }
 
   html(body: Raw, status = 200): Res {
-    return { status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "private, no-store" }, body: "<!doctype html>" + body.s };
+    return { status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "private, no-store" }, body: "<!doctype html>" + throughUs(body.s) };
   }
   json(data: unknown, status = 200): Res {
     return { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" }, body: JSON.stringify(data) };
@@ -292,7 +293,8 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     }
   }
   if (c && !c.api && req.method === "GET" && out.status === 200 && !c.path.startsWith("/admin") && String(out.headers["Content-Type"]).startsWith("text/html")) countView(!!c.user, String(req.headers["user-agent"] ?? ""));
-  const headers: Record<string, string | string[]> = { ...SECURITY, ...(HTTPS ? { "Strict-Transport-Security": "max-age=15552000" } : {}), ...out.headers };
+  const page = String(out.headers["Content-Type"]).startsWith("text/html") ? { "Content-Security-Policy": SECURITY["Content-Security-Policy"].replace("'self' https: data: blob:", imageSources()) } : {};
+  const headers: Record<string, string | string[]> = { ...SECURITY, ...page, ...(HTTPS ? { "Strict-Transport-Security": "max-age=15552000" } : {}), ...out.headers };
   if (c?.api) headers["Access-Control-Allow-Origin"] = "*";
   if (c?.api && out.status === 401) headers["WWW-Authenticate"] = "Bearer";
   const cookies = c?.cookies ?? [];

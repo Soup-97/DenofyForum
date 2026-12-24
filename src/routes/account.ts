@@ -21,6 +21,8 @@ import { seesProfile } from "../who.ts";
 import { startChallenge } from "../twofactor.ts";
 import { reauth, reauthFields } from "./reauth.ts";
 import { passkeyButton, serviceButtons } from "./connect.ts";
+import { offersNews, setNews } from "../mailings.ts";
+import { newsBox } from "./mailings.ts";
 
 export function signIn(c: Ctx, userId: number) {
   const old = c.cookie("sid");
@@ -75,7 +77,7 @@ const registerPage = (c: Ctx, v = {}, error = "", i?: Row) => layout(c, { title:
     <div class="trap" aria-hidden="true"><label>Leave this field empty <input name="website" tabindex="-1" autocomplete="off"></label></div>
     ${rulesPublished() && html`<label class="check"><input type="checkbox" name="rules" required> I agree to the <a href="/rules" target="_blank">rules</a></label>`}
     ${published().has("privacy") && html`<p class="hint">What we do with your data is in the <a href="/privacy" target="_blank">privacy policy</a>.</p>`}
-    <button class="btn">Create account</button></form>
+    ${newsBox(!!(v as Row).news)}<button class="btn">Create account</button></form>
   <p>Already a member? <a href="/login">Log in</a></p>` });
 
 const CLOSED = () => settings().registration === "invite" ? "You need an invitation from a member to sign up here." : "Registration is currently closed.";
@@ -97,7 +99,7 @@ post("/register", async (c) => {
   const f = await c.form(), i = f.has("invite") ? C.invite(f.str("invite")) : undefined;
   if (f.has("invite") && !i) throw notFound(NOT_OPEN);
   if (settings().registration !== "1" && !(i && settings().registration === "invite")) throw forbidden(CLOSED());
-  const v = { username: f.str("username", 60), email: f.str("email") };
+  const v = { username: f.str("username", 60), email: f.str("email"), news: f.has("news") };
   if (f.str("website")) return c.html(registerPage(c, v, "That didn't work. Try again."), 422);
   const answers = settings().signupAnswer.toLowerCase().split(",").map((a) => a.trim());
   if (settings().signupQuestion && !answers.includes(f.str("answer").toLowerCase())) return c.html(registerPage(c, v, "The answer to the question isn't right."), 422);
@@ -117,6 +119,7 @@ post("/register", async (c) => {
     C.alert(i.user_id, () => tr`${v.username} accepted your invitation`, `/member/${id}`);
   }
   if (suspect) db.run("UPDATE users SET held = 1 WHERE id = ?", id);
+  if (v.news && offersNews()) setNews(id, true);
   signups.hit(c.net);
   if (rulesPublished()) agree(id);
   emit("user.registered", { userId: id });

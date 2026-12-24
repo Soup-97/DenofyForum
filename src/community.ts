@@ -53,10 +53,10 @@ export const bookmark = (userId: number, postId: number, note: string, remindAt:
   "INSERT INTO bookmarks VALUES (?, ?, ?, ?, ?) ON CONFLICT (user_id, post_id) DO UPDATE SET note = excluded.note, remind_at = excluded.remind_at", userId, postId, note, remindAt, Date.now());
 export const bookmarkOf = (userId: number, postId: number) => db.get("SELECT * FROM bookmarks WHERE user_id = ? AND post_id = ?", userId, postId);
 export function remindDue(now = Date.now()) {
-  for (const b of db.all("SELECT b.*, t.title, t.forum_id, p.deleted_at gone, t.deleted_at topic_gone FROM bookmarks b JOIN posts p ON p.id = b.post_id JOIN topics t ON t.id = p.topic_id WHERE b.remind_at <= ? LIMIT 200", now)) {
+  for (const b of db.all("SELECT b.*, t.title, t.forum_id, t.user_id author_id, p.deleted_at gone, t.deleted_at topic_gone FROM bookmarks b JOIN posts p ON p.id = b.post_id JOIN topics t ON t.id = p.topic_id WHERE b.remind_at <= ? LIMIT 200", now)) {
     db.run("UPDATE bookmarks SET remind_at = NULL WHERE user_id = ? AND post_id = ?", b.user_id, b.post_id);
     const u = db.get("SELECT * FROM users WHERE id = ?", b.user_id);
-    if (!b.gone && !b.topic_gone && u && new Access(u).can("view", b.forum_id)) alert(b.user_id, () => tr`Reminder: ${b.title}${b.note ? ` (${b.note})` : ""}`, `/post/${b.post_id}`, "reminder");
+    if (!b.gone && !b.topic_gone && u && new Access(u).sees({ forum_id: b.forum_id, user_id: b.author_id })) alert(b.user_id, () => tr`Reminder: ${b.title}${b.note ? ` (${b.note})` : ""}`, `/post/${b.post_id}`, "reminder");
   }
 }
 

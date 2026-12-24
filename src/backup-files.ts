@@ -102,6 +102,8 @@ export function restore(from: string, target = config.dbPath): string {
   const copy = new DatabaseSync(temp);
   const has = (t: string) => copy.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t);
   for (const t of ["sessions", "login_challenges", "password_resets", "email_tokens", "mail_queue"]) if (has(t)) copy.exec(`DELETE FROM ${t}`);
+  // Since the backup, more people have got them than it knows. An administrator decides about the rest.
+  if (has("mailings")) copy.exec("UPDATE mailings SET state = 'stopped' WHERE state = 'sending'");
   copy.close();
   // Only now touch the live database, when nothing can go wrong with the copy anymore.
   if (existsSync(target)) {

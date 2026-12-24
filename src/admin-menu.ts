@@ -44,11 +44,13 @@ export const MENU: MenuGroup[] = [
     { href: "/admin/permissions/copy", label: "Copy permissions" },
     { href: "/admin/permissions", label: "Explain a permission", area: ["forums", "members"] },
     { href: "/admin/labels", label: "Labels" },
+    { href: "/admin/feeds", label: "Feeds", area: FULL },
   ] },
   { area: "members", label: "Members", pages: [
     { href: "/admin/members", label: "Members" },
     { href: "/admin/groups", label: "Groups", find: ["/admin/groups/2/rights"] },
     { href: "/admin/fields", label: "Profile fields" },
+    { href: "/admin/mailings", label: "Messages", area: FULL },
     { href: "/admin/badges", label: "Badges", also: ["/admin/ranks"] },
   ] },
   { area: "moderation", label: "Moderation", pages: [
@@ -57,6 +59,7 @@ export const MENU: MenuGroup[] = [
     { href: "/admin/announcements", label: "Announcements" },
   ] },
   { area: FULL, label: "Technology", pages: [
+    { href: "/admin/pictures", label: "Pictures" },
     { href: "/admin/logins", label: "Logins" },
     { href: "/admin/webhooks", label: "Webhooks" },
     { href: "/admin/extensions", label: "Extensions" },
