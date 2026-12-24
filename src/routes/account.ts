@@ -6,9 +6,10 @@ import { html, raw } from "../html.ts";
 import { db, type Row } from "../db.ts";
 import { avatar, field, layout, problem, select } from "../views/layout.ts";
 import {
-  SESSION_DAYS, createUser, deviceName, endSession, rememberDevice, login, needsSetup, resetUser, setPassword, signups, startSession, checkAccount, checkPassword,
+  SESSION_DAYS, createUser, deviceName, endSession, rememberDevice, login, needsSetup, resetUser, setPassword, signups, startSession, checkAccount, checkPassword, forgetDevices, otherLogins, removeOtherLogins, setupCode,
 } from "../auth.ts";
 import { emit } from "../hooks.ts";
+import { readImage } from "../images.ts";
 import { hasTheme, themes } from "../themes.ts";
 import { deleteUser, exportUser, isLastAdmin } from "../privacy.ts";
 import { mailEnabled } from "../config.ts";
@@ -45,7 +46,7 @@ get("/login", (c) => {
 post("/login", async (c) => {
   const f = await c.form();
   const next = safePath(f.str("next", 4000));
-  const { user, error, objection } = await login(f.str("name"), f.secret("password"), c.ip);
+  const { user, error, objection } = await login(f.str("name"), f.secret("password"), c.ip, c.cookie("dev"));
   if (!user) return c.html(loginPage(c, next, f.str("name"), error, objection), 422);
   if (user.totp_at) {
     c.setCookie("mfa", startChallenge(user.id), 600);
@@ -99,12 +100,12 @@ post("/register", async (c) => {
   const answers = settings().signupAnswer.toLowerCase().split(",").map((a) => a.trim());
   if (settings().signupQuestion && !answers.includes(f.str("answer").toLowerCase())) return c.html(registerPage(c, v, "The answer to the question isn't right."), 422);
   if (rulesPublished() && !f.has("rules")) return c.html(registerPage(c, v, "Please agree to the rules to sign up."), 422);
-  if (signups.blocked(c.ip)) return c.html(registerPage(c, v, "There were many sign-ups from your connection just now. Try again in an hour."), 429);
+  if (signups.blocked(c.net)) return c.html(registerPage(c, v, "There were many sign-ups from your connection just now. Try again in an hour."), 429);
   const refused = checkSignup(v.username, v.email, c.ip);
   if (refused) return c.html(registerPage(c, v, refused), 422);
   const invalid = checkAccount(v.username, v.email) || checkPassword(f.secret("password"));
   const suspect = !invalid && await knownSpammer(c.ip, v.email);
-  if (suspect && settings().spamDb === "refuse") { signups.hit(c.ip); return c.html(registerPage(c, v, "Your address or connection is listed in a spam database. If you think this is a mistake, use the contact form."), 422); }
+  if (suspect && settings().spamDb === "refuse") { signups.hit(c.net); return c.html(registerPage(c, v, "Your address or connection is listed in a spam database. If you think this is a mistake, use the contact form."), 422); }
   if (i && !C.takeInvite(i.id)) throw notFound(NOT_OPEN);
   const { id, error } = await createUser(v.username, v.email, f.secret("password"));
   if (!id) { if (i) C.giveBackInvite(i.id); return c.html(registerPage(c, v, error, i), 422); }
@@ -114,7 +115,7 @@ post("/register", async (c) => {
     C.alert(i.user_id, () => tr`${v.username} accepted your invitation`, `/member/${id}`);
   }
   if (suspect) db.run("UPDATE users SET held = 1 WHERE id = ?", id);
-  signups.hit(c.ip);
+  signups.hit(c.net);
   if (rulesPublished()) agree(id);
   emit("user.registered", { userId: id });
   sendConfirmation(db.get("SELECT * FROM users WHERE id = ?", id)!);
@@ -122,14 +123,16 @@ post("/register", async (c) => {
   return c.redirect("/", tr`Welcome, ${v.username}!`);
 });
 
-const setupPage = (c: Ctx, v = {}, error = "") => layout(c, { title: tr("Setup"), narrow: true, body: html`
+const setupPage = (c: Ctx, v: { username?: string; email?: string; code?: string } = {}, error = "") => layout(c, { title: tr("Setup"), narrow: true, body: html`
   <h1>Set up forum</h1><p>Create the first account. It will administer the forum.</p>${problem(error)}
-  <form method="post" action="/setup" class="panel form">${accountFields(v)}<button class="btn">Set up forum</button></form>` });
+  <form method="post" action="/setup" class="panel form">${field({ label: tr("Setup code"), name: "code", value: v.code ?? c.q("code"), hint: tr("Shown where the server was started, in the terminal or the log. It proves that this is your forum."), attrs: 'required autocomplete="off" spellcheck="false" maxlength="40"' })}
+    ${accountFields(v)}<button class="btn">Set up forum</button></form>` });
 get("/setup", (c) => { if (!needsSetup()) throw notFound(); return c.html(setupPage(c)); });
 post("/setup", async (c) => {
   if (!needsSetup()) throw notFound();
   const f = await c.form();
-  const v = { username: f.str("username", 60), email: f.str("email") };
+  const v = { username: f.str("username", 60), email: f.str("email"), code: f.str("code", 40) };
+  if (v.code !== setupCode) return c.html(setupPage(c, v, "The setup code isn't right. A new one is made every time the server starts."), 422);
   const { id, error } = await createUser(v.username, v.email, f.secret("password"), true);
   if (!id) return c.html(setupPage(c, v, error), 422);
   sendConfirmation(db.get("SELECT * FROM users WHERE id = ?", id)!);
@@ -137,23 +140,26 @@ post("/setup", async (c) => {
   return c.redirect("/admin/forums", "All set. Now create your first forum.");
 });
 
-const resetPage = (c: Ctx, name: string, error = "") => layout(c, { title: tr("New password"), narrow: true, body: html`
-  <h1>New password for ${name}</h1>${problem(error)}<form method="post" class="panel form">
+const forgetOthers = (u: Row, chosen: boolean) => otherLogins(u.id) && html`<label class="check"><input type="checkbox" name="others"${chosen && raw(" checked")}> Also remove my passkeys and connected accounts. Do this if somebody else could have used your account</label>`;
+const resetPage = (c: Ctx, u: Row, error = "") => layout(c, { title: tr("New password"), narrow: true, body: html`
+  <h1>New password for ${u.username}</h1>${problem(error)}<form method="post" class="panel form">
     ${field({ label: tr("New password"), name: "password", type: "password", hint: tr("At least 10 characters."), attrs: 'required minlength="10" autocomplete="new-password"' })}
-    <button class="btn">Save password</button></form>` });
+    ${forgetOthers(u, true)}<button class="btn">Save password</button></form>` });
 const EXPIRED = "This link has expired or was already used.";
 get("/reset/:token", (c) => {
   const u = resetUser(c.params.token);
   if (!u) throw notFound(EXPIRED);
-  return c.html(resetPage(c, u.username));
+  return c.html(resetPage(c, u));
 });
 post("/reset/:token", async (c) => {
   const u = resetUser(c.params.token);
   if (!u) throw notFound(EXPIRED);
-  const pw = (await c.form()).secret("password");
+  const f = await c.form(), pw = f.secret("password");
   const error = checkPassword(pw);
-  if (error) return c.html(resetPage(c, u.username, error), 422);
+  if (error) return c.html(resetPage(c, u, error), 422);
   await setPassword(u.id, pw);
+  forgetDevices(u.id);
+  if (f.has("others")) removeOtherLogins(u.id);
   sendPasswordChanged(u);
   return c.redirect("/login", "Password saved. Log in with it.");
 });
@@ -201,7 +207,7 @@ const accountPage = (c: Ctx, error = "") => {
   <form method="post" action="/account/password" class="panel form"><h2>${u.no_password ? tr("Choose a password") : tr("Change password")}</h2>
     ${reauthFields(u, "pw")}
     ${field({ label: tr("New password"), name: "password", type: "password", hint: tr("At least 10 characters. Other devices will be logged out."), attrs: 'required minlength="10" autocomplete="new-password"' })}
-    <button class="btn">${u.no_password ? tr("Save password") : tr("Change password")}</button></form>
+    ${!u.no_password && forgetOthers(u, false)}<button class="btn">${u.no_password ? tr("Save password") : tr("Change password")}</button></form>
   <section class="panel form"><h2>Your data</h2><p>Download everything the forum has stored about you as a JSON file.</p>
     <a class="btn quiet" href="/account/data" download>Download data</a></section>
   <form method="post" action="/account/delete" class="panel form" data-confirm="Delete your account permanently?"><h2>Delete account</h2>
@@ -232,6 +238,7 @@ post("/account/password", async (c) => {
   const error = checkPassword(f.secret("password")) || await reauth(u, f);
   if (error) return c.html(accountPage(c, error), 422);
   await setPassword(u.id, f.secret("password"));
+  if (f.has("others")) { removeOtherLogins(u.id); forgetDevices(u.id); }
   sendPasswordChanged(u);
   signIn(c, u.id);
   return c.redirect("/account", "Password changed.");
@@ -253,20 +260,17 @@ post("/account/delete", async (c) => {
   return c.redirect("/", "Your account has been deleted.");
 });
 
-/** Image type from the first bytes, not from what the browser claims. */
-function sniff(b: Buffer): string {
-  if (b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return "image/png";
-  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
-  if (b.toString("latin1", 0, 4) === "RIFF" && b.toString("latin1", 8, 12) === "WEBP") return "image/webp";
-  return "";
+/** Goes by the content, not by what the browser claims, and leaves out where and when a photo was taken. */
+function picture(b: Buffer): { mime: string; data: Buffer } | undefined {
+  try { const x = readImage(b); return x && x.mime !== "image/gif" ? x : undefined; } catch { return undefined; }
 }
+const NO_PICTURE = () => tr("Please choose a PNG, JPEG or WebP image.");
 post("/account/avatar", async (c) => {
   const u = c.need();
-  const data = await c.raw(600_000);
-  const mime = sniff(data);
-  if (!mime) return c.json({ error: "Please choose a PNG, JPEG or WebP image." }, 422);
+  const x = picture(await c.raw(600_000));
+  if (!x) return c.json({ error: NO_PICTURE() }, 422);
   db.tx(() => {
-    db.run("INSERT INTO avatars VALUES (?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET mime = excluded.mime, data = excluded.data", u.id, mime, data);
+    db.run("INSERT INTO avatars VALUES (?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET mime = excluded.mime, data = excluded.data", u.id, x.mime, x.data);
     db.run("UPDATE users SET avatar_at = ? WHERE id = ?", Date.now(), u.id);
   });
   return c.json({ ok: true });
@@ -278,10 +282,10 @@ post("/account/avatar/remove", (c) => {
   return c.redirect("/account", "Avatar removed.");
 });
 post("/account/cover", async (c) => {
-  const u = c.need(), data = await c.raw(1_500_000), mime = sniff(data);
-  if (!mime) return c.json({ error: "Please choose a PNG, JPEG or WebP image." }, 422);
+  const u = c.need(), x = picture(await c.raw(1_500_000));
+  if (!x) return c.json({ error: NO_PICTURE() }, 422);
   db.tx(() => {
-    db.run("INSERT INTO covers VALUES (?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET mime = excluded.mime, data = excluded.data", u.id, mime, data);
+    db.run("INSERT INTO covers VALUES (?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET mime = excluded.mime, data = excluded.data", u.id, x.mime, x.data);
     db.run("UPDATE users SET cover_at = ? WHERE id = ?", Date.now(), u.id);
   });
   return c.json({ ok: true });

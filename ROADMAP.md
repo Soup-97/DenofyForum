@@ -117,6 +117,7 @@ These promises apply to every release and settle arguments about new features.
 - [x] Measured with one million posts, with [published results](docs/PERFORMANCE.md)
 - [x] Search filters: author, date, label, solved, sort order
 - [x] Statistics for administrators, without tracking people
+- [x] Our own security review of all code, with fixes and tests. See [SECURITY.md](SECURITY.md)
 - [ ] Independent security review
 - [x] Tested on Deno, with every change
 - [ ] Trial run with a real community
@@ -126,14 +127,13 @@ These promises apply to every release and settle arguments about new features.
 - [x] Stable interfaces for extensions, themes, webhooks and the API. A test stops every change that would break them
 - [x] Updates from every version since 0.3, tested with every change
 - [x] Complete [manual](docs/MANUAL.md)
-- [ ] What is open under 0.9: the security review and the trial run
+- [ ] What is open under 0.9: the independent security review and the trial run
 
 ## After 1.0: more than a forum
 
 Built-in areas, as people know them from Invision Community. Each can be switched off, uses the same groups, rights, reactions, search, moderation and data export as the forum, and appears only where it is wanted. In this order:
 
 - **1.1 Articles and pages** (built, waiting for 1.0): editorial articles, blogs of members, own pages put together from blocks, simple databases with own fields
-- **1.2 Events:** calendar with sign-up, reminders and calendar feeds
 - **1.3 Gallery and downloads:** albums; files with versions, change notes, ratings and support topic
 - **1.4 Paid memberships:** groups for money through a payment provider, with invoices and cancelling. Needs legal advice first
 

@@ -18,19 +18,22 @@ export const readable = (hash: string) => /^\$[PH]\$[./0-9A-Za-z]{31}$/.test(has
 export async function verifyOld(password: string, stored: string): Promise<boolean> {
   const [, kind, ...rest] = stored.split("$"), p = rest.map((x) => Buffer.from(x, "base64url").toString());
   // phpBB turned special characters into HTML before it made the hash.
-  if (kind === "phpbb") return check(password, p[0]) || (/[&<>"]/.test(password) && check(password.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"), p[0]));
+  if (kind === "phpbb") return await check(password, p[0]) || (/[&<>"]/.test(password) && check(password.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"), p[0]));
   if (kind === "hash") return check(password, p[0]);
   if (kind === "mybb") return same(md5(md5(p[1]).toString("hex") + md5(password).toString("hex")), Buffer.from(p[0], "hex"));
   if (kind === "pbkdf2") return new Promise((ok, fail) => pbkdf2(password, p[1], Number(p[2]), 32, "sha256", (e, k) => (e ? fail(e) : ok(same(k, Buffer.from(p[0], "hex"))))));
   return false;
 }
-const check = (password: string, hash: string) => readable(hash) && (hash.startsWith("$2") ? bcrypt(password, hash) : phpass(password, hash));
+const check = async (password: string, hash: string): Promise<boolean> => readable(hash) && (hash.startsWith("$2") ? bcrypt(password, hash) : phpass(password, hash));
 
-export function phpass(password: string, stored: string): boolean {
+/** These checks take up to seconds. Everybody else gets their turn in between. */
+const others = () => new Promise<void>((ok) => setImmediate(ok));
+
+export async function phpass(password: string, stored: string): Promise<boolean> {
   const rounds = ITOA.indexOf(stored[3]), pw = Buffer.from(password);
   if (rounds < 7 || rounds > 20) return false;
   let h = md5(Buffer.concat([Buffer.from(stored.slice(4, 12)), pw]));
-  for (let i = 2 ** rounds; i > 0; i--) h = md5(Buffer.concat([h, pw]));
+  for (let i = 2 ** rounds; i > 0; i--) { if (i % 4096 === 0) await others(); h = md5(Buffer.concat([h, pw])); }
   let out = "";
   for (let i = 0; i < 16; i += 3) {
     const v = h[i] | (h[i + 1] ?? 0) << 8 | (h[i + 2] ?? 0) << 16;
@@ -54,7 +57,7 @@ function pi(): Int32Array {
   const digits = ((16n * arctan(5n) - 4n * arctan(239n) - 3n * one) >> 64n).toString(16).padStart(words * 8, "0");
   return start = Int32Array.from({ length: words }, (_, i) => parseInt(digits.slice(i * 8, i * 8 + 8), 16) | 0);
 }
-export function bcrypt(password: string, stored: string): boolean {
+export async function bcrypt(password: string, stored: string): Promise<boolean> {
   const cost = Number(stored.slice(4, 6)), salt = Buffer.alloc(16), key = Buffer.concat([Buffer.from(password), Buffer.from([0])]).subarray(0, 72);
   for (let i = 0, bits = 0, n = 0, at = 0; at < 16; i++) { bits = (bits << 6 | BASE.indexOf(stored[7 + i])) & 0xffff; n += 6; if (n >= 8) { n -= 8; salt[at++] = bits >> n & 255; } }
   const t = pi().slice(); // P: 0–17, S: from 18
@@ -79,7 +82,7 @@ export function bcrypt(password: string, stored: string): boolean {
     }
   };
   expand(keyWords, saltWords);
-  for (let i = 2 ** cost; i > 0; i--) { expand(keyWords); expand(saltWords); }
+  for (let i = 2 ** cost; i > 0; i--) { if (i % 64 === 0) await others(); expand(keyWords); expand(saltWords); }
   const out = Buffer.alloc(24), text = Buffer.from("OrpheanBeholderScryDoubt");
   for (let b = 0; b < 24; b += 8) {
     l = text.readInt32BE(b); r = text.readInt32BE(b + 4);

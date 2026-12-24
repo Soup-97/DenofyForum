@@ -654,8 +654,11 @@ get("/search", (c) => {
 
 /* ---------- Endpoints for app.js ---------- */
 
+const previews = new Limiter(30, MIN);
 post("/api/preview", async (c) => {
-  c.need();
+  const key = String(c.need().id);
+  if (previews.blocked(key)) throw new HttpError(429, "Please slow down a little.");
+  previews.hit(key);
   const body = (await c.form()).text("body");
   return c.json({ html: F.render(body.slice(0, config.maxPostLength)).html });
 });

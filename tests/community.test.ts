@@ -214,7 +214,7 @@ test("Badges, ranks and profile fields", async () => {
 });
 
 test("Cover pictures", async () => {
-  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2]);
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
   assert.equal((await b.Anna.send("POST", "/account/cover", Buffer.from("<svg>"))).status, 422);
   assert.equal((await b.Anna.send("POST", "/account/cover", png)).status, 200);
   assert.equal((await guest.get(`/cover/${uid("Anna")}`)).headers["content-type"], "image/png");

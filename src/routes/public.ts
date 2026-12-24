@@ -40,8 +40,8 @@ const person = (c: Ctx, v: Values, required: boolean) => html`${field({ label: t
 
 /** Honeypot, then limits. Returns an error message or an empty string. */
 function limit(c: Ctx, email: string): string {
-  if (perIp.blocked(c.ip) || (email && perEmail.blocked(email.toLowerCase()))) return "You've sent several messages already. Try again later.";
-  perIp.hit(c.ip);
+  if (perIp.blocked(c.net) || (email && perEmail.blocked(email.toLowerCase()))) return "You've sent several messages already. Try again later.";
+  perIp.hit(c.net);
   if (email) perEmail.hit(email.toLowerCase());
   return "";
 }

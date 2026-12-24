@@ -11,6 +11,7 @@ import { keyUser } from "./keys.ts";
 import { logError } from "./errors.ts";
 import { guard } from "./guard.ts";
 import { newPlace } from "./old-links.ts";
+import { network } from "./util.ts";
 import { fromBrowser, inLanguage, languages, tr } from "./i18n.ts";
 import { settings } from "./settings.ts";
 import { errorPage } from "./views/layout.ts";
@@ -87,6 +88,8 @@ export class Ctx {
     this.outCookies.push(`${name}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure}`);
   }
   get cookies() { return this.outCookies; }
+  /** The connection for limits: with IPv6, one visitor has far more than one address. */
+  get net() { return network(this.ip); }
 
   /** The signed-in member, or a redirect to the login page. */
   need(): Row {
@@ -209,6 +212,9 @@ const SECURITY = {
   "Cross-Origin-Opener-Policy": "same-origin",
 };
 
+/** Browsers then never ask without encryption, not even for the first page. Counts for half a year after every visit. */
+const HTTPS = config.baseUrl.startsWith("https:");
+
 async function dispatch(c: Ctx): Promise<Res> {
   const method = c.req.method === "HEAD" ? "GET" : c.req.method;
   const file = STATIC.exec(c.path);
@@ -255,7 +261,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     }
   }
   if (c && !c.api && req.method === "GET" && out.status === 200 && !c.path.startsWith("/admin") && String(out.headers["Content-Type"]).startsWith("text/html")) countView(!!c.user, String(req.headers["user-agent"] ?? ""));
-  const headers: Record<string, string | string[]> = { ...SECURITY, ...out.headers };
+  const headers: Record<string, string | string[]> = { ...SECURITY, ...(HTTPS ? { "Strict-Transport-Security": "max-age=15552000" } : {}), ...out.headers };
   if (c?.api) headers["Access-Control-Allow-Origin"] = "*";
   if (c?.api && out.status === 401) headers["WWW-Authenticate"] = "Bearer";
   const cookies = c?.cookies ?? [];

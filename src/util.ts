@@ -59,6 +59,16 @@ export function ago(t: number, now = Date.now()): string {
   return shortDate(t);
 }
 
+/** One IPv6 connection owns a whole /64 network, so that is what counts. */
+export function network(ip: string): string {
+  const v4 = /^(?:::ffff:)?(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
+  if (v4 || !ip.includes(":")) return v4?.[1] ?? ip;
+  const [front, back] = ip.split("%")[0].toLowerCase().split("::");
+  const a = front ? front.split(":") : [], b = back ? back.split(":") : [];
+  const all = back === undefined ? a : [...a, ...Array(Math.max(0, 8 - a.length - b.length)).fill("0"), ...b];
+  return all.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, "")).join(":") + "::/64";
+}
+
 /** Counts events per key in a time window (in memory, single process). */
 export class Limiter {
   private hits = new Map<string, number[]>();

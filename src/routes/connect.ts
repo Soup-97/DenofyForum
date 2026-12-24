@@ -148,7 +148,7 @@ post("/login/with/finish", async (c) => {
   const f = await c.form(), x = { username: f.str("username", 60), email: f.str("email") };
   const again = (error: string, status = 422) => c.html(finishPage(c, v, s, x, error), status);
   if (rulesPublished() && !f.has("rules")) return again("Please agree to the rules to sign up.");
-  if (signups.blocked(c.ip)) return again("There were many sign-ups from your connection just now. Try again in an hour.", 429);
+  if (signups.blocked(c.net)) return again("There were many sign-ups from your connection just now. Try again in an hour.", 429);
   const problemHere = checkSignup(x.username, x.email, c.ip) || checkAccount(x.username, x.email);
   if (problemHere) return again(problemHere);
   const suspect = await knownSpammer(c.ip, x.email);
@@ -162,7 +162,7 @@ post("/login/with/finish", async (c) => {
   if (failed) logError("Sign-up", failed);
   waiting.delete(c.cookie("visitor"));
   c.setCookie("visitor", "", 0);
-  signups.hit(c.ip);
+  signups.hit(c.net);
   if (rulesPublished()) agree(id);
   emit("user.registered", { userId: id });
   if (!known) sendConfirmation(db.get("SELECT * FROM users WHERE id = ?", id)!);

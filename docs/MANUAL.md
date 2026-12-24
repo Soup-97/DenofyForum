@@ -83,7 +83,7 @@ Warnings carry points that expire. The administrators set how many points lead t
 
 ### The first hour
 
-1. Install the forum as described in [INSTALL.md](INSTALL.md). The first account you create is the administrator.
+1. Install the forum as described in [INSTALL.md](INSTALL.md). The first account you create is the administrator. The setup code for it appears where the server was started.
 2. **Admin → System** checks the server and names what is missing, such as the address of the forum or email.
 3. **Forums:** create a few categories and forums. Few forums with life in them are better than many empty ones.
 4. **Pages:** write rules, privacy policy and imprint. The texts to start with aren't legal advice.
