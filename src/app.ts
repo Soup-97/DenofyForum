@@ -12,6 +12,7 @@ import "./routes/public.ts";
 import "./routes/feeds.ts";
 import "./routes/system.ts";
 import "./routes/mailings.ts";
+import "./routes/incoming.ts";
 import "./routes/writing.ts";
 import "./routes/tools.ts";
 import "./routes/community.ts";

@@ -12,6 +12,7 @@ import * as webhooks from "./webhooks.ts";
 import * as stats from "./stats.ts";
 import * as team from "./team.ts";
 import * as links from "./links.ts";
+import * as incoming from "./incoming.ts";
 import * as mailings from "./mailings.ts";
 import * as stops from "./stops.ts";
 import { expireErrors, logError } from "./errors.ts";
@@ -33,6 +34,7 @@ export function startJobs() {
     try { await pushDue(); } catch (e) { logError("Push messages", e); }
     void runJobs();
     try { await webhooks.deliver(); } catch (e) { logError("Webhooks", e); }
+    void incoming.readDue().catch((e) => logError("Feeds", e));
     try { await links.fetchLinks(renderAgain); } catch (e) { logError("Link previews", e); }
   };
   setInterval(() => void soon(), 5000).unref();

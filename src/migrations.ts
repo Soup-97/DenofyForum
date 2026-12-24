@@ -731,7 +731,7 @@ export const migrations: string[] = [
   CREATE TABLE feeds (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     url TEXT NOT NULL, forum_id INTEGER NOT NULL REFERENCES nodes(id) ON DELETE CASCADE, user_id INTEGER NOT NULL REFERENCES users(id),
-    prefix TEXT NOT NULL DEFAULT '', minutes INTEGER NOT NULL DEFAULT 60, active INTEGER NOT NULL DEFAULT 1,
+    prefix TEXT NOT NULL DEFAULT '', whole INTEGER NOT NULL DEFAULT 0, first INTEGER NOT NULL DEFAULT 3, minutes INTEGER NOT NULL DEFAULT 60, active INTEGER NOT NULL DEFAULT 1,
     etag TEXT NOT NULL DEFAULT '', modified TEXT NOT NULL DEFAULT '',
     next_at INTEGER NOT NULL DEFAULT 0, read_at INTEGER, error TEXT NOT NULL DEFAULT '', fails INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL
   );
@@ -741,5 +741,11 @@ export const migrations: string[] = [
     PRIMARY KEY (feed_id, hash)
   ) WITHOUT ROWID;
   CREATE INDEX feed_entries_topic ON feed_entries(topic_id) WHERE topic_id IS NOT NULL;
+  -- Copies of pictures from other sites. The files are in the folder for pictures.
+  CREATE TABLE outside_pictures (
+    hash TEXT PRIMARY KEY, ext TEXT NOT NULL DEFAULT '', size INTEGER NOT NULL DEFAULT 0, -- no ext = couldn't be fetched
+    fetched_at INTEGER NOT NULL, used_at INTEGER NOT NULL, fails INTEGER NOT NULL DEFAULT 0
+  ) WITHOUT ROWID;
+  CREATE INDEX outside_pictures_used ON outside_pictures(used_at);
   `,
 ];
