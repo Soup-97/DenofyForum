@@ -18,6 +18,19 @@ The first two numbers name the version. The last one is for repairs. Until 1.0 i
 
 - Extensions that show something on the first page (`home.top` and so on) appear at `/forums` as soon as an own page is the first page
 - Extensions with their own CSS for topics: articles have the class `article`, not `post`
+- With an https address, browsers now use only HTTPS for your domain. See [docs/INSTALL.md](docs/INSTALL.md) if something else runs there without it
+
+**Security**
+
+We went through all code and found no way to read or change what somebody has no right to. These weak spots are fixed:
+
+- A new forum could be taken over by whoever opened it first. Setting it up now needs a code that only the server shows
+- With IPv6, limits for logins, sign-ups and messages could be avoided by changing the address
+- Guessing the password of one member from many addresses had no limit. Browsers a member already used still get in, so nobody can lock others out
+- A new password left passkeys and connected accounts in place. Now you can remove them in the same step, and resetting it suggests that
+- Checking passwords imported from other software could stop the whole server for a moment, up to 2.7 seconds in the worst case we measured
+- Profile pictures and covers uploaded without our script kept the place where a photo was taken. Pictures uploaded before are not changed
+- Previews of texts now have a limit
 
 ## 0.9.0
 

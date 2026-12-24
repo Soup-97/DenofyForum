@@ -12,7 +12,7 @@ You need [Node.js](https://nodejs.org) 22.20 or later.
 npm start
 ```
 
-Open <http://localhost:8000> and create the first account. It administers the forum.
+Open the address that appears in the terminal and create the first account. It administers the forum. The code in the address keeps others from being faster than you.
 
 Want sample content first? Run `npm run seed` before the first start. The demo accounts are listed in [src/seed.ts](src/seed.ts). Their password is public, so never use them on a real server.
 

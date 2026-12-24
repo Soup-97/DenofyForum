@@ -168,7 +168,7 @@ test("Other sites can't trigger anything (CSRF), no open redirects", async () =>
 
 test("Avatar: real images only", async () => {
   assert.equal((await anna.send("POST", "/account/avatar", Buffer.from("<svg onload=x>"))).status, 422);
-  assert.equal((await anna.send("POST", "/account/avatar", Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2]))).status, 200);
+  assert.equal((await anna.send("POST", "/account/avatar", Buffer.from("ffd8ffc0000b080001000101011100ffd9", "hex"))).status, 200);
   assert.equal((await guest.get(`/avatar/${uid("Anna")}`)).headers["content-type"], "image/jpeg");
 });
 

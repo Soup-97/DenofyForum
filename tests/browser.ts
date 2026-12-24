@@ -28,5 +28,8 @@ export class Browser {
     });
   }
   get(path: string) { return this.send("GET", path); }
-  post(path: string, body: Record<string, string> = {}, headers = {}) { return this.send("POST", path, body, headers); }
+  async post(path: string, body: Record<string, string> = {}, headers = {}) {
+    if (path === "/setup") body = { code: (await import("../src/auth.ts")).setupCode, ...body };
+    return this.send("POST", path, body, headers);
+  }
 }

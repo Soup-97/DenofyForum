@@ -8,7 +8,7 @@ import { db } from "./db.ts";
 import { html } from "./html.ts";
 import { isBlocked } from "./rules.ts";
 import { settings } from "./settings.ts";
-import { MIN } from "./util.ts";
+import { MIN, network } from "./util.ts";
 
 export const state = {
   /** The server can't keep up. Members come first then. */
@@ -27,15 +27,7 @@ function notice(status: number, title: string, text: string, retry: number): Res
 
 /* ---------- Counting visitors ---------- */
 
-/** One IPv6 connection owns a whole /64 network, so that is what counts. */
-export function network(ip: string): string {
-  const v4 = /^(?:::ffff:)?(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
-  if (v4 || !ip.includes(":")) return v4?.[1] ?? ip;
-  const [front, back] = ip.split("%")[0].toLowerCase().split("::");
-  const a = front ? front.split(":") : [], b = back ? back.split(":") : [];
-  const all = back === undefined ? a : [...a, ...Array(Math.max(0, 8 - a.length - b.length)).fill("0"), ...b];
-  return all.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, "")).join(":") + "::/64";
-}
+export { network };
 const LOCAL = /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|0:0:0:0::|f[cd]|fe80)/;
 
 let counts = new Map<string, number>();

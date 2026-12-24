@@ -25,8 +25,8 @@ get("/forgot", (c) => { if (!mailEnabled) throw notFound(); return c.html(forgot
 post("/forgot", async (c) => {
   if (!mailEnabled) throw notFound();
   const name = (await c.form()).str("name");
-  if (perIp.blocked(c.ip)) return c.html(forgotPage(c, "Too many requests from your connection. Try again in an hour."), 429);
-  perIp.hit(c.ip);
+  if (perIp.blocked(c.net)) return c.html(forgotPage(c, "Too many requests from your connection. Try again in an hour."), 429);
+  perIp.hit(c.net);
   const u = db.get("SELECT * FROM users WHERE (username_key = ? OR email = ?) AND deleted_at IS NULL", nameKey(name), name.toLowerCase());
   if (u && !perAccount.blocked(`reset:${u.id}`)) {
     perAccount.hit(`reset:${u.id}`);

@@ -24,7 +24,11 @@ You need Docker with the Compose plugin. In the folder with the source code:
    docker compose up -d --build
    ```
 
-3. Open `https://forum.example.org` and create the first account. It administers the forum. Do this right away, because the first visitor gets this page.
+3. Open `https://forum.example.org` and create the first account. It administers the forum. The page asks for a setup code, so that nobody else can take over your new forum. This shows it:
+
+   ```bash
+   docker compose logs forum | grep setup
+   ```
 
 Caddy gets the HTTPS certificate on its own. The database and the backups are in the volume `forum`.
 
@@ -83,6 +87,8 @@ You need [Node.js](https://nodejs.org) 22.20 or later. These steps are for a Lin
 
 5. Put a web server with HTTPS in front of it. Denofy only listens on the same machine, port 8000.
 
+6. Open your forum and create the first account. It administers the forum. `sudo journalctl -u denofy | grep setup` shows the setup code that the page asks for. Every start makes a new one, so take the last.
+
 ### Caddy
 
 The whole `/etc/caddy/Caddyfile`:
@@ -123,6 +129,8 @@ server {
 `TRUST_PROXY=1` tells Denofy to believe the last address in `X-Forwarded-For`. Only set it if requests really go through your own proxy, and never make port 8000 reachable from outside. Otherwise anyone can pretend to have any address.
 
 If another service such as a CDN stands in front of your proxy, configure the proxy so that it passes on the visitor's real address. Otherwise all visitors share the CDN's address and its limits.
+
+With `BASE_URL` starting with `https://`, Denofy tells browsers to use only HTTPS for this domain for the next half year. If something else on the same domain still needs plain HTTP, for example on another port, move it first.
 
 ## Before you open
 

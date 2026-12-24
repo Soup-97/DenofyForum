@@ -10,7 +10,7 @@ const { server } = await import("../src/app.ts");
 const { db } = await import("../src/db.ts");
 const { flush } = await import("../src/mail.ts");
 const { base32, codeAt, matchStep, stepAt, unbase32 } = await import("../src/totp.ts");
-const { deviceName } = await import("../src/auth.ts");
+const { deviceName, login, setupCode } = await import("../src/auth.ts");
 
 const PW = "a-long-test-password";
 const guest = new Browser(), admin = new Browser(), mod = new Browser(), anna = new Browser(), ben = new Browser();
@@ -37,6 +37,10 @@ const settings = { name: "Forum", tagline: "", accent: "green", registration: "1
 
 before(async () => {
   await listen(server);
+  // Whoever finds a new forum first must not get it
+  assert.match((await guest.get(`/setup?code=${setupCode}`)).text, new RegExp(`value="${setupCode}"`));
+  assert.doesNotMatch((await guest.get("/setup")).text, new RegExp(setupCode));
+  for (const code of ["", "wrong"]) assert.equal((await guest.post("/setup", { username: "Thief", email: "thief@mail.example", password: PW, code })).status, 422);
   await admin.post("/setup", { username: "Boss", email: "boss@mail.example", password: PW });
   for (const [b, n] of [[mod, "Moni"], [anna, "Anna"], [ben, "Ben"]] as const) await b.post("/register", { username: n, email: `${n}@mail.example`, password: PW });
   db.run("UPDATE users SET email_verified_at = 1");
@@ -242,4 +246,66 @@ test("Export contains the new data and deletion removes it", async () => {
   const id = uid("Ben");
   assert.equal((await ben.post("/account/delete", { confirm: PW })).status, 303);
   for (const t of ["decisions", "sessions", "known_devices", "recovery_codes", "blocks"]) assert.equal(db.value(`SELECT COUNT(*) FROM ${t} WHERE user_id = ?`, id), 0, t);
+});
+
+/* ---------- From the review in December 2026 ---------- */
+
+test("Limits count IPv6 connections, not single addresses", async () => {
+  for (let i = 0; i < 8; i++) assert.match((await login("Anna", "wrong", `2001:db8:1:1::${i}`)).error!, /Wrong name/);
+  assert.match((await login("Anna", PW, "2001:db8:1:1::99")).error!, /Too many failed attempts/);
+  assert.ok((await login("Anna", PW, "2001:db8:1:2::1")).user);
+});
+
+test("Guessing from many addresses is stopped, but the member's own browser gets in", async () => {
+  const b = new Browser();
+  await logIn(b, "Anna");
+  for (const name of ["Anna", "Nobody"]) {
+    // Fills the counter the way 60 attempts would, without calculating 60 times
+    for (let i = 0; i < 60; i += 10) await Promise.all(Array.from({ length: 10 }, (_, k) => login(name, "wrong", `198.51.${i}.${k}`)));
+    assert.match((await login(name, PW, "203.0.113.1")).error!, /many wrong passwords/); // the same for names that don't exist
+  }
+  assert.ok((await login("Anna", PW, "203.0.113.2", b.jar.get("dev"))).user);
+  assert.ok((await login("Anna", PW, "203.0.113.3")).user); // counted from zero again
+});
+
+test("A new password can lock out whoever added a passkey", async () => {
+  const id = uid("Anna"), add = () => {
+    db.run("DELETE FROM passkeys WHERE user_id = ?", id);
+    db.run("INSERT INTO passkeys (user_id, credential_id, public_key, sign_count, name, created_at) VALUES (?, 'x', '{}', 0, 'Thief', 1)", id);
+  };
+  const count = (t: string) => db.value(`SELECT COUNT(*) FROM ${t} WHERE user_id = ?`, id) as number;
+  const link = async () => /\/reset\/[\w-]{20,}/.exec((await admin.post(`/admin/members/${id}/link`)).text)![0];
+  assert.doesNotMatch((await guest.get(await link())).text, /name="others"/); // nothing to remove
+  add();
+  let to = await link();
+  assert.match((await guest.get(to)).text, /name="others" checked/);
+  assert.equal((await guest.post(to, { password: PW })).status, 303);
+  assert.equal(count("passkeys"), 1); // their choice
+  to = await link();
+  assert.equal((await guest.post(to, { password: PW, others: "on" })).status, 303);
+  assert.equal(count("passkeys"), 0); assert.equal(count("known_devices"), 0); assert.equal(count("sessions"), 0);
+  add();
+  await logIn(anna, "Anna");
+  assert.doesNotMatch((await anna.get("/account")).text, /name="others" checked/);
+  assert.equal((await anna.post("/account/password", { current: PW, password: PW, others: "on" })).status, 303);
+  assert.equal(count("passkeys"), 0); assert.equal(count("sessions"), 1);
+});
+
+test("Profile pictures lose the place where they were taken", async () => {
+  const part = (type: string, data: Buffer) => { const n = Buffer.alloc(4); n.writeUInt32BE(data.length); return Buffer.concat([n, Buffer.from(type), data, Buffer.alloc(4)]); };
+  const size = Buffer.from("0000000100000001080600000000".slice(0, 26), "hex");
+  const photo = Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), part("IHDR", size), part("eXIf", Buffer.from("GPS 52.5 13.4")), part("IDAT", Buffer.from("x")), part("IEND", Buffer.alloc(0))]);
+  for (const what of ["avatar", "cover"]) {
+    assert.equal((await anna.send("POST", `/account/${what}`, photo)).status, 200);
+    assert.doesNotMatch((await guest.get(`/${what}/${uid("Anna")}`)).text, /GPS/);
+    for (const bad of ["<svg onload=alert(1)>", "GIF89a123456789", ""]) assert.equal((await anna.send("POST", `/account/${what}`, Buffer.from(bad))).status, 422);
+  }
+});
+
+test("Previews have a limit, because rendering costs time", async () => {
+  const b = new Browser();
+  await logIn(b, "Anna");
+  let last = 0;
+  for (let i = 0; i < 31; i++) last = (await b.post("/api/preview", { body: "x" })).status;
+  assert.equal(last, 429);
 });

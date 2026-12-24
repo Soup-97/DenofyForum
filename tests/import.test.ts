@@ -32,8 +32,8 @@ before(async () => { await listen(server); await admin.post("/setup", { username
 after(() => { server.closeAllConnections(); server.close(); rmSync(dir, { recursive: true, force: true }); });
 
 test("Old passwords are checked the way the other software did", async () => {
-  assert.ok(phpass("test12345", PHPASS)); assert.ok(!phpass("test12346", PHPASS));
-  assert.ok(bcrypt("U*U", BCRYPT)); assert.ok(!bcrypt("U*V", BCRYPT));
+  assert.ok(await phpass("test12345", PHPASS)); assert.ok(!await phpass("test12346", PHPASS));
+  assert.ok(await bcrypt("U*U", BCRYPT)); assert.ok(!await bcrypt("U*V", BCRYPT));
   const md5 = (s: string) => createHash("md5").update(s).digest("hex");
   assert.ok(await verifyOld("geheim", wrapOld("mybb", md5(md5("abc") + md5("geheim")), "abc"))); assert.ok(!await verifyOld("Geheim", wrapOld("mybb", md5(md5("abc") + md5("geheim")), "abc")));
   assert.ok(await verifyOld("x", wrapOld("pbkdf2", pbkdf2Sync("x", "salt", 1000, 32, "sha256").toString("hex"), "salt", "1000")));

@@ -2034,6 +2034,12 @@
   "articles": {
    "one": "Artikel",
    "other": "Artikel"
-  }
+  },
+  "Somebody tried many wrong passwords for this account. Log in from a browser you have used here before, reset your password, or wait an hour.": "Jemand hat viele falsche Passwörter für dieses Konto versucht. Melde dich mit einem Browser an, den du hier schon benutzt hast, setze dein Passwort zurück oder warte eine Stunde.",
+  "Setup code": "Einrichtungscode",
+  "Shown where the server was started, in the terminal or the log. It proves that this is your forum.": "Steht dort, wo der Server gestartet wurde: im Terminal oder im Protokoll. Er beweist, dass dies dein Forum ist.",
+  "The setup code isn't right. A new one is made every time the server starts.": "Der Einrichtungscode stimmt nicht. Bei jedem Start des Servers gibt es einen neuen.",
+  "Also remove my passkeys and connected accounts. Do this if somebody else could have used your account": "Auch meine Passkeys und verbundenen Konten entfernen. Mach das, wenn jemand anderes dein Konto benutzt haben könnte",
+  "Please slow down a little.": "Bitte etwas langsamer."
  }
 }

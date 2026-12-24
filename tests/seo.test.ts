@@ -23,6 +23,9 @@ before(async () => {
   F.createReply(db.get("SELECT * FROM topics WHERE id = ?", t)!, 1, "> old quote\n\nThe answer");
   secret = F.createTopic(hidden, 1, "Secret plan", "Hush");
 });
+test("With https, browsers never ask without encryption again", async () => {
+  assert.match((await guest.get("/")).headers["strict-transport-security"], /^max-age=\d+$/);
+});
 after(() => { server.close(); server.closeAllConnections(); });
 
 test("Text for descriptions", () => {

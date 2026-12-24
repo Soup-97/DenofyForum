@@ -4,7 +4,7 @@ import { ADMIN, MEMBER } from "./access.ts";
 import { sendNewDevice } from "./mails.ts";
 import { count, midnight } from "./stats.ts";
 import { isOld } from "./old-passwords.ts";
-import { DAY, HOUR, Limiter, MIN, hashPassword, newToken, numericDate, sha256, verifyPassword } from "./util.ts";
+import { DAY, HOUR, Limiter, MIN, hashPassword, network, newToken, numericDate, sha256, verifyPassword } from "./util.ts";
 
 export const SESSION_DAYS = 30;
 export const nameKey = (s: string) => s.normalize("NFKC").toLowerCase();
@@ -57,18 +57,26 @@ export const endAllSessions = (userId: number) => db.run("DELETE FROM sessions W
 
 const failures = new Limiter(8, 15 * MIN);
 const ipFailures = new Limiter(40, 15 * MIN);
+/** Against guessing from many addresses at once. Browsers the member has used before still get in, so nobody can lock others out. */
+const accountFailures = new Limiter(60, HOUR);
+const knownDevice = (userId: number, token: string) => !!token && !!db.get("SELECT 1 FROM known_devices WHERE user_id = ? AND token_hash = ?", userId, sha256(token));
 export const signups = new Limiter(5, HOUR);
 const decoy = hashPassword("only-to-equalise-response-times");
 
-export async function login(name: string, password: string, ip: string): Promise<{ user?: Row; error?: string; objection?: string }> {
-  const key = `${ip}|${nameKey(name)}`;
-  if (failures.blocked(key) || ipFailures.blocked(ip)) return { error: "Too many failed attempts. Wait 15 minutes, then try again." };
+export async function login(name: string, password: string, ip: string, device = ""): Promise<{ user?: Row; error?: string; objection?: string }> {
+  const from = network(ip), key = `${from}|${nameKey(name)}`;
+  if (failures.blocked(key) || ipFailures.blocked(from)) return { error: "Too many failed attempts. Wait 15 minutes, then try again." };
   failures.hit(key); // count before checking so parallel attempts can't slip through
-  ipFailures.hit(ip);
+  ipFailures.hit(from);
   const user = db.get("SELECT * FROM users WHERE username_key = ? OR email = ?", nameKey(name), name.toLowerCase());
+  // Names that don't exist count, too. Otherwise the answer would tell which ones do.
+  const account = user ? String(user.id) : nameKey(name);
+  if (accountFailures.blocked(account) && !(user && knownDevice(user.id, device))) return { error: "Somebody tried many wrong passwords for this account. Log in from a browser you have used here before, reset your password, or wait an hour." };
+  accountFailures.hit(account);
   const ok = await verifyPassword(password.slice(0, 200), user?.pass_hash ?? await decoy);
   if (!user || !ok) return { error: "Wrong name or password." };
   failures.clear(key);
+  accountFailures.clear(account);
   if (isOld(user.pass_hash)) db.run("UPDATE users SET pass_hash = ? WHERE id = ? AND pass_hash = ?", await hashPassword(password.slice(0, 200)), user.id, user.pass_hash);
   if (isBanned(user)) {
     const until = user.banned_until ? tr` until ${numericDate(user.banned_until)}` : "";
@@ -95,6 +103,8 @@ export function checkAccount(username: string, email: string): string {
   return checkEmail(email);
 }
 
+/** Shown where the server was started. Without it, whoever finds a new forum first could take it over. */
+export const setupCode = newToken().slice(0, 16);
 export const needsSetup = () => !db.get("SELECT 1 FROM users LIMIT 1");
 
 /** Validates and creates. With `setup` it creates the first account, only while none exists. */
@@ -126,7 +136,13 @@ export async function setPassword(userId: number, password: string) {
     db.run("DELETE FROM login_challenges WHERE user_id = ?", userId);
     endAllSessions(userId);
   });
+  accountFailures.clear(String(userId));
 }
+/** Everything else that opens the account. Somebody who knew the password could have added it. */
+export const otherLogins = (userId: number): boolean => ["passkeys", "identities"].some((t) => db.get(`SELECT 1 FROM ${t} WHERE user_id = ? LIMIT 1`, userId));
+export const removeOtherLogins = (userId: number) => db.tx(() => { for (const t of ["passkeys", "identities"]) db.run(`DELETE FROM ${t} WHERE user_id = ?`, userId); });
+/** Browsers no longer get messages, and the next login from each counts as new. */
+export const forgetDevices = (userId: number) => db.tx(() => { for (const t of ["push_devices", "known_devices"]) db.run(`DELETE FROM ${t} WHERE user_id = ?`, userId); });
 export function createReset(userId: number): string {
   const token = newToken();
   db.run("DELETE FROM password_resets WHERE user_id = ? OR expires_at < ?", userId, Date.now());
