@@ -3,7 +3,7 @@ import { get, post, forbidden, notFound, HttpError, Redirect, type Ctx } from ".
 import { html, raw, esc, type Raw } from "../html.ts";
 import { db, type Row } from "../db.ts";
 import { config } from "../config.ts";
-import { needsSetup } from "../auth.ts";
+import { nameKey, needsSetup } from "../auth.ts";
 import { settings } from "../settings.ts";
 import { Limiter, MIN, fmt, fullDate, plural, url } from "../util.ts";
 import { avatar, editor, field, goneTag, feedLink, forumSign, icon, labelTag, forumsAt, layout, pager, problem, select, topicRows, userLink, when, type Crumb } from "../views/layout.ts";
@@ -664,6 +664,20 @@ post("/api/preview", async (c) => {
   previews.hit(key);
   const body = (await c.form()).text("body");
   return c.json({ html: F.render(body.slice(0, config.maxPostLength)).html });
+});
+/** Names while somebody types @. The list of members is public, so this tells nothing new. */
+const lookups = new Limiter(120, MIN);
+get("/api/members", (c) => {
+  const u = c.need(), key = String(u.id), q = nameKey(c.q("q").trim().slice(0, 24)), topic = Number(c.q("topic")) || 0;
+  if (!q) return c.json([]);
+  if (lookups.blocked(key)) throw new HttpError(429, "Please slow down a little.");
+  lookups.hit(key);
+  const here = topic && db.get(`SELECT 1 FROM topics t WHERE t.id = ? AND ${F.visibleTopics(c.access)}`, topic) ? topic : 0, away = F.blockedBy(u.id);
+  // People from this topic first, then those who were here last, as far as they show it
+  return c.json(db.all(
+    `SELECT u.id, u.username, u.avatar_at, EXISTS (SELECT 1 FROM posts p WHERE p.topic_id = ? AND p.user_id = u.id AND p.deleted_at IS NULL AND p.pending = 0) here FROM users u
+     WHERE u.deleted_at IS NULL AND u.banned_at IS NULL AND u.id <> ? AND u.username_key LIKE ? ESCAPE '\\' ORDER BY here DESC, CASE WHEN ${seesOnlineSql(c.access)} THEN u.last_seen_at ELSE 0 END DESC, u.post_count DESC LIMIT 20`, here, u.id, `${q.replace(/[\\%_]/g, "\\$&")}%`)
+    .filter((x) => !away.has(x.id)).slice(0, 8).map((x) => ({ name: x.username, picture: x.avatar_at ? `/avatar/${x.id}?v=${x.avatar_at}` : [...x.username][0].toUpperCase() })));
 });
 get("/api/status", (c) => {
   const u = c.need();

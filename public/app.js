@@ -28,7 +28,15 @@ document.addEventListener("keydown", (e) => {
   for (const m of $$("details.menu[open]")) { m.open = false; m.querySelector("summary").focus(); }
 });
 
-/* Editor */
+/* Editor. With the finished text on show, public/rich.js takes over and keeps the text field up to date. */
+const writers = new WeakMap(), richOf = (area) => { const w = writers.get(area); return w?.on ? w : null; };
+/** Adds Markdown at the caret, or below everything else. */
+function put(area, text, end = false) {
+  const w = richOf(area), v = area.value, at = end ? v.length : area.selectionStart, before = v.slice(0, at);
+  if (w) return w.add(text, end);
+  insert(area, (end ? before && !before.endsWith("\n\n") ? "\n\n" : "" : "") + text, at, end ? at : area.selectionEnd);
+}
+const showEditor = (area) => (richOf(area)?.el ?? area).scrollIntoView({ block: "center" });
 function insert(area, text, from = area.selectionStart, to = area.selectionEnd) {
   area.focus();
   area.setSelectionRange(from, to);
@@ -48,20 +56,23 @@ const lines = (area, prefix, sample) => {
   insert(area, text.split("\n").map((l) => prefix + l).join("\n"), s, area.selectionEnd);
 };
 const tools = {
-  bold: (a) => wrap(a, "**", "bold"),
-  italic: (a) => wrap(a, "*", "italic"),
-  quote: (a) => lines(a, "> ", "Quote"),
+  bold: (a) => wrap(a, "**", tr("bold text")),
+  italic: (a) => wrap(a, "*", tr("italic text")),
+  quote: (a) => lines(a, "> ", tr("Quote")),
+  strike: (a) => wrap(a, "~~", tr("deleted text")),
+  heading: (a) => lines(a, "# ", tr("Heading")),
+  numbers: (a) => { const s = a.value.lastIndexOf("\n", a.selectionStart - 1) + 1; insert(a, (a.value.slice(s, a.selectionEnd) || tr("Item")).split("\n").map((l, i) => `${i + 1}. ${l}`).join("\n"), s, a.selectionEnd); },
   list: (a) => lines(a, "- ", tr("Item")),
-  code: (a) => a.value.slice(a.selectionStart, a.selectionEnd).includes("\n") ? insert(a, "```\n" + a.value.slice(a.selectionStart, a.selectionEnd) + "\n```") : wrap(a, "`", "Code"),
-  table: (a) => insert(a, `${a.value && !/\n$/.test(a.value.slice(0, a.selectionStart)) ? "\n\n" : ""}| Name | Value |\n| --- | --- |\n| One | 1 |\n| Two | 2 |\n`),
+  code: (a) => a.value.slice(a.selectionStart, a.selectionEnd).includes("\n") ? insert(a, "```\n" + a.value.slice(a.selectionStart, a.selectionEnd) + "\n```") : wrap(a, "`", tr("Code")),
+  table: (a) => insert(a, `${a.value && !/\n$/.test(a.value.slice(0, a.selectionStart)) ? "\n\n" : ""}| ${tr("Name")} | ${tr("Value")} |\n| --- | --- |\n|  |  |\n|  |  |\n`),
   spoiler: (a) => {
     const text = a.value.slice(a.selectionStart, a.selectionEnd) || tr("Hidden text");
     const before = a.value.slice(0, a.selectionStart);
-    insert(a, `${before && !before.endsWith("\n") ? "\n" : ""}::: spoiler Title\n${text}\n:::\n`);
+    insert(a, `${before && !before.endsWith("\n") ? "\n" : ""}::: spoiler ${tr("Spoiler")}\n${text}\n:::\n`);
   },
   link: (a) => {
     const s = a.selectionStart;
-    const text = a.value.slice(s, a.selectionEnd) || "link text";
+    const text = a.value.slice(s, a.selectionEnd) || tr("link text");
     insert(a, `[${text}](https://)`);
     a.setSelectionRange(s + text.length + 11, s + text.length + 11);
   },
@@ -88,7 +99,7 @@ function emojiPicker(ed, area) {
       }
       find.addEventListener("input", () => { for (const b of list.children) b.hidden = !b.title.includes(find.value.trim().toLowerCase()); });
       find.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); list.querySelector("button:not([hidden])")?.click(); } });
-      list.addEventListener("click", (e) => { const b = e.target.closest("button"); if (b && !area.hidden) { close(); insert(area, b.textContent); } });
+      list.addEventListener("click", (e) => { const b = e.target.closest("button"); if (b && !ed.querySelector(".preview:not([hidden])")) { close(); put(area, b.textContent); } });
       box.addEventListener("keydown", (e) => { if (e.key === "Escape") { close(); button.focus(); } });
       box.append(find, list);
       ed.querySelector(".tools").after(box);
@@ -120,25 +131,26 @@ function uploader(ed, area) {
       status.textContent = tr("Uploading {0} ({1} of {2})…", original.name || tr("image"), i + 1, list.length);
       try {
         const file = await smaller(original);
-        if (file.size > limit * 1048576) throw new Error(`“${file.name}” is larger than ${limit} MB.`);
+        if (file.size > limit * 1048576) throw new Error(tr("“{0}” is larger than {1} MB.", file.name, limit));
         const r = await fetch(`/files?name=${encodeURIComponent(file.name || "image.png")}`, { method: "POST", body: file, headers: { Accept: "application/json", "Content-Type": "application/octet-stream" } });
         const answer = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(answer.error || tr("The upload failed."));
-        const at = area.selectionStart, before = area.value.slice(0, at);
-        insert(area, (before && !before.endsWith("\n") ? "\n" : "") + answer.markdown + "\n", at, at);
+        const at = area.selectionStart, before = area.value.slice(0, at), w = richOf(area);
+        if (w) w.add(answer.markdown, false, true); else insert(area, (before && !before.endsWith("\n") ? "\n" : "") + answer.markdown + "\n", at, at);
       } catch (e) { failed = e instanceof TypeError ? tr("The upload failed. Check your connection.") : e.message; }
     }
-    status.textContent = failed || tr("Added to your text. Put a description of the picture between the brackets, for people who can't see it.");
+    status.textContent = failed || (richOf(area) ? tr("Added to your text. Click a picture to describe it for people who can't see it.") : tr("Added to your text. Put a description of the picture between the brackets, for people who can't see it."));
   };
   button.addEventListener("click", () => {
     const pick = Object.assign(document.createElement("input"), { type: "file", multiple: true });
     pick.addEventListener("change", () => add(pick.files));
     pick.click();
   });
-  area.addEventListener("paste", (e) => { if (e.clipboardData.files.length && !e.clipboardData.types.includes("text/plain")) { e.preventDefault(); add([...e.clipboardData.files]); } });
-  area.addEventListener("dragover", (e) => { if (e.dataTransfer.types.includes(tr("Files"))) { e.preventDefault(); ed.classList.add("drop"); } });
-  for (const stop of ["dragleave", "drop"]) area.addEventListener(stop, () => ed.classList.remove("drop"));
-  area.addEventListener("drop", (e) => { if (e.dataTransfer.files.length) { e.preventDefault(); add([...e.dataTransfer.files]); } });
+  // The box around both ways of writing listens, so it doesn't matter which one is on show
+  ed.addEventListener("paste", (e) => { if (e.clipboardData.files.length && !e.clipboardData.types.includes("text/plain")) { e.preventDefault(); add([...e.clipboardData.files]); } });
+  ed.addEventListener("dragover", (e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); ed.classList.add("drop"); } });
+  for (const stop of ["dragleave", "drop"]) ed.addEventListener(stop, () => ed.classList.remove("drop"));
+  ed.addEventListener("drop", (e) => { if (e.dataTransfer.files.length) { e.preventDefault(); add([...e.dataTransfer.files]); } });
 }
 
 /*
@@ -174,7 +186,7 @@ async function drafts(area, status) {
     clearTimeout(timer); clearTimeout(later); write(now()); sessionStorage.setItem("sent", key);
   });
   if (area.value || title?.value) return;
-  const show = (d) => { if (touched || area.value) return; area.value = d?.body ?? ""; if (title && !title.value) title.value = d?.title ?? ""; };
+  const show = (d) => { if (touched || area.value) return; area.value = d?.body ?? ""; if (title && !title.value) title.value = d?.title ?? ""; area.dispatchEvent(new Event("filled")); };
   const mine = read();
   try {
     const r = await fetch(`/api/draft?key=${name}`, { headers: { Accept: "application/json" } });
@@ -191,7 +203,8 @@ for (const ed of $$("[data-editor]")) {
   const preview = ed.querySelector(".preview");
   const toggle = ed.querySelector("[data-preview]");
   ed.querySelector(".tools").hidden = false;
-  for (const b of $$("[data-md]", ed)) b.addEventListener("click", () => { if (!area.hidden) tools[b.dataset.md](area); });
+  for (const b of $$("[data-md]", ed)) b.addEventListener("click", () => { const w = richOf(area); if (w) w.run(b.dataset.md); else if (!area.hidden) tools[b.dataset.md](area); });
+  ed.querySelector(".tools").addEventListener("mousedown", (e) => { if (richOf(area) && e.target.closest("[data-md]")) e.preventDefault(); }); // keeps the selection
   area.addEventListener("keydown", (e) => {
     if (!(e.metaKey || e.ctrlKey)) return;
     const tool = { b: "bold", i: "italic", k: "link" }[e.key.toLowerCase()];
@@ -204,7 +217,7 @@ for (const ed of $$("[data-editor]")) {
       try {
         const r = await fetch("/api/preview", { method: "POST", body: new URLSearchParams({ body: area.value }), headers: { Accept: "application/json" } });
         if (!r.ok) throw new Error();
-        preview.innerHTML = (await r.json()).html || "<p>Nothing written yet.</p>"; // already escaped by the server
+        preview.innerHTML = (await r.json()).html || `<p>${tr("Nothing written yet.")}</p>`; // already escaped by the server
       } catch { preview.textContent = tr("The preview can't be loaded right now."); }
     }
     preview.hidden = !show; area.hidden = show;
@@ -212,6 +225,25 @@ for (const ed of $$("[data-editor]")) {
     toggle.textContent = show ? tr("Keep writing") : tr("Preview");
     if (!show) area.focus();
   });
+
+  const change = ed.querySelector("[data-rich]");
+  const label = () => { const on = !!richOf(area); change.hidden = false; toggle.hidden = on; change.textContent = on ? "Markdown" : tr("Show finished text"); change.title = on ? tr("Write with Markdown signs") : ""; };
+  Promise.all([import("/static/rich.js"), import("/static/suggest.js")]).then(([{ rich }, { suggest }]) => {
+    const w = rich(ed, area, tr);
+    writers.set(area, w);
+    suggest(ed, area, () => w, tr, ed.dataset.editor === "mentions");
+    const busy = document.activeElement === area;
+    if (!store.get("editor:plain") && !(busy && area.selectionEnd < area.value.length) && preview.hidden) { w.turn(true); if (busy && w.on) { w.end(); } }
+    label();
+    change.addEventListener("click", () => {
+      if (!preview.hidden) toggle.click();
+      const to = !w.on;
+      if (!w.turn(to)) { ed.querySelector("[data-status]").textContent = tr("This text has Markdown that can't be shown here without changing it. Please go on this way."); return; }
+      store.set("editor:plain", to ? "" : "1");
+      label(); (to ? w.el : area).focus();
+    });
+    area.addEventListener("filled", label);
+  }, () => { /* an old browser: the text field does everything */ });
 
   emojiPicker(ed, area);
   uploader(ed, area);
@@ -232,8 +264,8 @@ document.addEventListener("click", async (e) => {
     const r = await fetch(`/api/quote/${a.dataset.quote}`, { headers: { Accept: "application/json" } });
     const { text } = await r.json();
     if (!r.ok || !text) throw new Error();
-    insert(area, (area.value && !area.value.endsWith("\n\n") ? "\n\n" : "") + text, area.value.length, area.value.length);
-    area.scrollIntoView({ block: "center" });
+    put(area, text, true);
+    showEditor(area);
   } catch { location.href = a.href; }
 });
 
@@ -255,9 +287,9 @@ if (quoteButton) {
   quoteButton.addEventListener("pointerdown", (e) => e.preventDefault()); // keeps the selection
   quoteButton.addEventListener("click", () => {
     const area = document.querySelector("#reply textarea");
-    insert(area, `${area.value && !area.value.endsWith("\n\n") ? "\n\n" : ""}> @${part.name} [wrote](/post/${part.id}):\n>\n${part.text.split("\n").map((l) => "> " + l).join("\n")}\n\n`, area.value.length, area.value.length);
-    getSelection().removeAllRanges();
-    area.scrollIntoView({ block: "center" });
+    put(area, `> @${part.name} [wrote](/post/${part.id}):\n>\n${part.text.split("\n").map((l) => "> " + l).join("\n")}\n\n`, true);
+    if (!richOf(area)) getSelection().removeAllRanges();
+    showEditor(area);
   });
 }
 
