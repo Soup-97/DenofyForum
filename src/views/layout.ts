@@ -21,8 +21,8 @@ export { icon } from "../icons.ts";
 export const when = (t: number) => html`<time datetime="${new Date(t).toISOString()}" title="${fullDate(t)}">${ago(t)}</time>`;
 
 export function avatar(u: { id: number; username: string; avatar_at?: number | null }, size = "m"): Raw {
-  if (u.avatar_at) return html`<img class="av av-${size}" src="/avatar/${u.id}?v=${u.avatar_at}" alt="" loading="lazy">`;
-  return html`<span class="av av-${size} av-c${u.id % 6}" aria-hidden="true">${[...u.username].slice(0, 2).join("").toUpperCase()}</span>`;
+  if (u.avatar_at) return html`<img class="av av-${size}" data-m="${u.id}" src="/avatar/${u.id}?v=${u.avatar_at}" alt="" loading="lazy">`;
+  return html`<span class="av av-${size} av-c${u.id % 6}" data-m="${u.id}" aria-hidden="true">${[...u.username].slice(0, 2).join("").toUpperCase()}</span>`;
 }
 /** The symbol of a forum. */
 export const forumSign = (n: Row) => html`<span class="sign-f" aria-hidden="true">${symbol(n.icon || "chat")}</span>`;

@@ -5,7 +5,9 @@ import { waitingCount } from "./cases.ts";
 import { isBanned } from "./auth.ts";
 import { db, type Row } from "./db.ts";
 import { hide, logAction, setPostDeleted, setTopicDeleted } from "./forum.ts";
+import { tellUser } from "./live.ts";
 import { sendAnswer, sendDecision } from "./mails.ts";
+import { wants } from "./notices.ts";
 import { languageOf, settings } from "./settings.ts";
 import { REGULAR, trustOf } from "./trust.ts";
 import { DAY, longDate, newToken, plural, url } from "./util.ts";
@@ -32,6 +34,7 @@ function decide(d: NewDecision): number {
   const row = db.get("SELECT * FROM decisions WHERE id = ?", id)!;
   const u = db.get("SELECT * FROM users WHERE id = ?", d.userId)!;
   sendDecision(u, row, inLanguage(languageOf(u), () => what(row)));
+  tellUser(u.id, wants(u, "push", "decision"));
   return id;
 }
 const closeReports = (where: string, id: number, byId: number) =>
@@ -178,6 +181,7 @@ export function answer(d: Row, byId: number, withdraw: boolean, text: string) {
     }
     logAction(byId, withdraw ? "Objection accepted" : "Objection rejected", u.username, profile(u));
     sendAnswer(u, d, withdraw, text);
+    tellUser(u.id, wants(u, "push", "decision"));
   });
 }
 

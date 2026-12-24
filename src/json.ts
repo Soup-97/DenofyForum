@@ -4,8 +4,9 @@ import { fieldsOf, optionsOf, valuesOf } from "./areas.ts";
 import { db, type Row } from "./db.ts";
 import { labelsOf } from "./forum.ts";
 import { questionsOf } from "./posting.ts";
-import { absolute } from "./seo.ts";
+import { absolute, guest } from "./seo.ts";
 import { url } from "./util.ts";
+import { seesProfile } from "./who.ts";
 
 export const iso = (t: number | null | undefined) => (t ? new Date(t).toISOString() : null);
 const person = (id: number, name?: string) => ({ id, name: name ?? (db.value("SELECT username FROM users WHERE id = ?", id) as string) });
@@ -34,7 +35,8 @@ export function postJson(p: Row, userId = 0) {
     reactions: Object.fromEntries(reactions.map((r) => [r.type, r.n])), my_reaction: reactions.find((r) => r.mine)?.type ?? null, state: state(p), url: absolute(`/post/${p.id}`),
   };
 }
-export const memberJson = (u: Row) => ({
-  id: u.id, name: u.username, title: u.title, location: u.location, about: u.bio, group: db.value("SELECT name FROM groups WHERE id = ?", u.group_id) as string,
+/** Without `a`, what guests may see. */
+export const memberJson = (u: Row, a = guest(), all = seesProfile(a, u)) => ({
+  id: u.id, name: u.username, title: u.title, location: all ? u.location : "", about: all ? u.bio : "", group: db.value("SELECT name FROM groups WHERE id = ?", u.group_id) as string,
   posts: u.post_count, joined_at: iso(u.created_at), avatar: u.avatar_at ? absolute(`/avatar/${u.id}?v=${u.avatar_at}`) : null, url: absolute(url("member", u.id, u.username)),
 });

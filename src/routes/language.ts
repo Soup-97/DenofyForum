@@ -4,8 +4,9 @@ import { get, notFound, post, safePath } from "../http.ts";
 import { db } from "../db.ts";
 import { languages } from "../i18n.ts";
 
-/** Every text the browser script asks for. */
-export const scriptTexts = [...new Set([...readFileSync(new URL("../../public/app.js", import.meta.url), "utf8").matchAll(/\btr\("((?:[^"\\]|\\.)*)"/g)].map((m) => JSON.parse(`"${m[1]}"`) as string))];
+const SCRIPTS = ["app", "card"];
+/** Every text the scripts in the browser ask for. */
+export const scriptTexts = [...new Set([...SCRIPTS.map((f) => readFileSync(new URL(`../../public/${f}.js`, import.meta.url), "utf8")).join("\n").matchAll(/\btr\("((?:[^"\\]|\\.)*)"/g)].map((m) => JSON.parse(`"${m[1]}"`) as string))];
 
 get("/words/:file", (c) => {
   const l = languages.get(c.params.file.replace(/\.js$/, ""));

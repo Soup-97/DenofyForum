@@ -38,6 +38,10 @@ get("/admin", (c) => {
       ${select(tr("Who can invite others"), "invites", [["staff", tr("Only the team")], ["regular", tr("The team and regular members")], ["members", tr("All members")]], s.invites)}
       <div class="field"><label for="f-welcomeText">Greeting for new members</label><textarea id="f-welcomeText" name="welcomeText" rows="3" maxlength="600" aria-describedby="h-welcomeText">${"\n"}${s.welcomeText}</textarea><small id="h-welcomeText">Shown on the first page with a few first steps, until they close it.</small></div>
       ${select(tr("Forum for introductions"), "introForum", [["0", tr("None")], ...[...c.access.nodes.values()].filter((n) => n.type === "forum").map((n): [number, string] => [n.id, n.title])], s.introForum)}
+      ${select(tr("Members can change their name themselves"), "nameChange", [["0", tr("No, only administrators change names")], ["1", tr("Yes")]], s.nameChange)}
+      ${select(tr("Time between two changes of a name"), "nameWait", [["0", tr("None")], ...[7, 30, 90, 180, 365].map((n): [number, string] => [n, plural(n, "day", "days")])], s.nameWait)}
+      ${select(tr("Show an earlier name on the profile"), "nameShow", [["0", tr("Never, only the team sees it")], ...[30, 90, 180, 365].map((n): [number, string] => [n, tr`For ${plural(n, "day", "days")}`]), ["36500", tr("Always")]], s.nameShow)}
+      <p class="hint">Earlier names stay reserved for the member in any case, and the log says who changed what.</p>
       ${select(tr("Approve new members' posts"), "approval", [["0", tr("Off: everything appears right away")], ["1", tr("First post is reviewed")], ["3", tr("First 3 posts are reviewed")], ["10", tr("First 10 posts are reviewed")]], s.approval)}
       ${select(tr("Links from new members"), "holdLinks", [["0", tr("Appear right away")], ["1", tr("Reviewed until the first post is up")], ["3", tr("Reviewed during the first 3 posts")], ["10", tr("Reviewed during the first 10 posts")]], s.holdLinks)}
       ${select(tr("Hide a post until a moderator decides"), "hideReports", [["0", tr("Never automatically")], ["2", tr("After 2 reports by regular members")], ["3", tr("After 3 reports by regular members")], ["5", tr("After 5 reports by regular members")]], s.hideReports)}
@@ -68,6 +72,7 @@ post("/admin", async (c) => {
     name: f.str("name", 40) || "Denofy", tagline: f.str("tagline", 120),
     registration: ["0", "invite"].includes(f.str("registration")) ? f.str("registration") : "1",
     ...(f.has("invites") ? { invites: ["members", "regular"].includes(f.str("invites")) ? f.str("invites") : "staff", welcomeText: f.text("welcomeText").slice(0, 600), introForum: String(f.int("introForum")) } : {}),
+    ...(f.has("nameChange") ? { nameChange: f.str("nameChange") === "1" ? "1" : "0", nameWait: String(Math.min(Math.max(0, f.int("nameWait")), 3650)), nameShow: String(Math.min(Math.max(0, f.int("nameShow")), 36500)) } : {}),
     ...(languages.has(f.str("language")) ? { language: f.str("language") } : {}),
     ...(f.has("confirmEmail") ? { confirmEmail: f.str("confirmEmail") === "0" ? "0" : "1" } : {}),
     signupQuestion: f.str("signupQuestion", 150), signupAnswer: f.str("signupAnswer"),
@@ -188,7 +193,7 @@ function memberPage(c: Ctx, link = "") {
     ${link && html`<div class="note ok"><p><b>Password reset link</b>, valid for 24 hours. It is only shown this once.</p><p><code>${link}</code></p></div>`}
     <form class="panel form inline" action="/admin/members">${field({ label: tr("Name or email"), name: "name", type: "search", value: q })}<button class="btn">Search</button></form>
     <div class="panel scroll"><table><thead><tr><th>Name</th><th>Email</th><th>Joined</th><th>Group</th><th>Password</th><th>Two-factor</th></tr></thead><tbody>${list.map((u) => html`<tr>
-      <td>${userLink(u.id, u.username)}</td><td>${u.email}</td><td>${shortDate(u.created_at)}</td>
+      <td>${userLink(u.id, u.username)} <a class="hint" href="/admin/members/${u.id}/name">Change<span class="sr"> the name of ${u.username}</span></a></td><td>${u.email}</td><td>${shortDate(u.created_at)}</td>
       <td>${u.id === c.user!.id ? tr(groups.find((g) => g.id === u.group_id)?.name ?? "") : html`<form method="post" action="/admin/members/${u.id}/group" class="row"><select name="group" aria-label="Group of ${u.username}">${groups.map((g) =>
         html`<option value="${g.id}"${g.id === u.group_id && raw(" selected")}>${tr(g.name)}</option>`)}</select><button class="btn quiet small">Change</button></form>`}</td>
       <td><form method="post" action="/admin/members/${u.id}/link"><button class="btn quiet small">Create link</button></form></td>

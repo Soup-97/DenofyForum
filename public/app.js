@@ -533,3 +533,13 @@ for (const chart of $$("[data-chart]")) {
   chart.addEventListener("pointerover", (e) => { out.textContent = e.target.closest("[data-tip]")?.dataset.tip ?? usual; });
   chart.addEventListener("pointerleave", () => { out.textContent = usual; });
 }
+
+/* A card with details at the names and pictures of members */
+{
+  const first = (e) => {
+    if (!e.target.closest?.('a[href^="/member/"], [data-m]') || (e.type === "pointerover" ? e.pointerType !== "mouse" : !e.target.matches(":focus-visible"))) return;
+    for (const type of ["pointerover", "focusin"]) document.removeEventListener(type, first);
+    import("/static/card.js").then((m) => m.start(tr, e)).catch(() => { /* the link leads to the profile */ });
+  };
+  for (const type of ["pointerover", "focusin"]) document.addEventListener(type, first);
+}

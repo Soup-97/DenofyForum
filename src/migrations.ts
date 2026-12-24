@@ -659,4 +659,36 @@ export const migrations: string[] = [
   ALTER TABLE file_uses ADD COLUMN page_id INTEGER REFERENCES own_pages(id) ON DELETE CASCADE;
   CREATE INDEX file_uses_page ON file_uses(page_id) WHERE page_id IS NOT NULL;
   `,
+  /* 15: names, choices for every kind of notification, privacy, filters for topics */
+  `
+  -- Names members had before. Nobody else can take them while the account exists
+  CREATE TABLE old_names (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL, name_key TEXT NOT NULL,
+    by_id INTEGER, -- the administrator who changed it, empty = the member
+    changed_at INTEGER NOT NULL
+  );
+  CREATE INDEX old_names_key ON old_names(name_key);
+  CREATE INDEX old_names_user ON old_names(user_id);
+  -- What to hear about, see notices.ts. One choice covered several kinds before, and everything was shown and pushed
+  ALTER TABLE users ADD COLUMN mail_solutions INTEGER NOT NULL DEFAULT 1;
+  ALTER TABLE users ADD COLUMN mail_reminders INTEGER NOT NULL DEFAULT 1;
+  ALTER TABLE users ADD COLUMN mail_groups INTEGER NOT NULL DEFAULT 1;
+  ALTER TABLE users ADD COLUMN mail_reactions INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE users ADD COLUMN mail_badges INTEGER NOT NULL DEFAULT 0;
+  UPDATE users SET mail_solutions = mail_mentions, mail_reminders = mail_mentions, mail_groups = mail_mentions;
+  ALTER TABLE users ADD COLUMN here_off TEXT NOT NULL DEFAULT ''; -- kinds with spaces between them
+  ALTER TABLE users ADD COLUMN push_off TEXT NOT NULL DEFAULT 'decision';
+  -- Only there for an email or a message from the browser, not shown on the site
+  ALTER TABLE notifications ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE alerts ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE alerts ADD COLUMN kind TEXT NOT NULL DEFAULT 'group';
+  -- all, members, follow (whom the member follows) or nobody
+  ALTER TABLE users ADD COLUMN see_profile TEXT NOT NULL DEFAULT 'all';
+  ALTER TABLE users ADD COLUMN see_online TEXT NOT NULL DEFAULT 'all';
+  ALTER TABLE users ADD COLUMN may_write TEXT NOT NULL DEFAULT 'members';
+  -- Holds all that counting, filtering and sorting the topics of a forum asks for
+  CREATE INDEX topics_facts ON topics(forum_id, last_post_id DESC, deleted_at, merged_into, pinned, last_post_at, user_id, reply_count, vote_count, solution_id);
+  `,
 ];

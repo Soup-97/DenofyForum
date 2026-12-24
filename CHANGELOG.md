@@ -12,11 +12,15 @@ The first two numbers name the version. The last one is for repairs. Until 1.0 i
 - **Blogs:** members write under their own name, decide about comments below their entries, and have a page with everything they wrote
 - **Databases:** entries with fields of your own, as a table or cards, to sort, search and narrow down
 - **Own pages** put together from blocks: text, banner, latest topics or articles, links, forums, numbers. One of them can be the first page of the site
+- **Members:** a card with the most important facts when pointing at a name, choices for every kind of notification (here, by email, on the device), and privacy settings for the profile, being online and private messages. Everybody's choices about emails stay as they were
+- **Names** can be changed by administrators, and by members if you allow it under **Admin → General**. Old names stay reserved
+- **Filters** for the topics of a forum: last post, author, unanswered or solved, order
 - All of it uses the groups, permissions, reactions, search, moderation, feeds, API and data export of the forum. Nothing appears until you create it
 
 **Please check**
 
 - Extensions that show something on the first page (`home.top` and so on) appear at `/forums` as soon as an own page is the first page
+- Extensions that use `alert()` can give the kind of news as the fourth parameter, for example `"badge"`. Without it, the news counts as “everything else”
 - Extensions with their own CSS for topics: articles have the class `article`, not `post`
 - With an https address, browsers now use only HTTPS for your domain. See [docs/INSTALL.md](docs/INSTALL.md) if something else runs there without it
 
