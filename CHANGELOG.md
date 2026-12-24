@@ -19,6 +19,8 @@ The first two numbers name the version. The last one is for repairs. Until 1.0 i
 - **Members:** a card with the most important facts when pointing at a name, choices for every kind of notification (here, by email, on the device), and privacy settings for the profile, being online and private messages. Everybody's choices about emails stay as they were
 - **Names** can be changed by administrators, and by members if you allow it under **Admin → General**. Old names stay reserved
 - **Filters** for the topics of a forum: last post, author, unanswered or solved, order
+- **The theme “Modern” looks fresher:** white cards on a soft background, a banner in colour, and coloured covers for articles without a picture
+- **Menu at the top or at the left**, whatever the theme has: **Admin → Style**. What doesn't fit at the top is under “More”
 - **Administration:** a menu sorted by topic, a search across all settings, and first steps after setting up
 - **Limited administrators** who only look after some areas, for example the design but not the members
 - **Finer permissions** for own posts, files, polls, votes, reactions and private messages, per group and per forum. Copy the permissions of a forum to others, and see why somebody may do something or not
