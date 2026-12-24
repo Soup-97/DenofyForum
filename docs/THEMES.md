@@ -8,7 +8,7 @@ Small changes don't need a theme. Under Admin, Style you change colours, fonts, 
 
 ## Your own theme
 
-`npm run denofy -- theme:new my-theme` copies the theme in use to `themes/my-theme/`. Then open Admin, Themes and try it out. Reload that page after every change.
+`npm run denofy -- theme:new my-theme` copies the theme in use to `own/themes/my-theme/`, or to `themes/my-theme/` if there is no folder `own/`. Then open Admin, Themes and try it out. Reload that page after every change.
 
 ```
 themes/my-theme/

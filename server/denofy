@@ -1,0 +1,56 @@
+#!/bin/sh
+# The command "denofy" on a server set up by install.sh. Everything about the forum runs as the user of the forum.
+set -eu
+
+here=$(dirname "$(readlink -f "$0")")
+app=$(cd "$here/../../.." && pwd)
+node="$app/current/node/bin/node"
+quiet=--disable-warning=ExperimentalWarning
+service=$(sed -n 's/.*"service": *"\([^"]*\)".*/\1/p' "$app/install.json")
+
+usage() {
+  cat <<'TEXT'
+Usage: denofy <command>
+
+  update               Install the newest version
+  restore [file]       Stop the forum, restore a backup, start it again. Without a file: list them
+  log                  What the forum says, the newest last
+  start, stop, restart
+
+Everything else is passed on to the forum:
+
+TEXT
+}
+run() { "$node" "$quiet" "$app/current/server/run.ts" "$@"; }
+
+case ${1:-help} in
+  help | --help | -h) usage; run src/cli.ts help | sed 1,2d; exit ;;
+esac
+if [ "$(id -u)" != 0 ] && [ -z "${DENOFY_TEST:-}" ]; then
+  echo "This needs root: sudo denofy $*" >&2
+  exit 1
+fi
+case $1 in
+  update)
+    shift
+    exec "$node" "$quiet" "$app/current/server/update.ts" "$@" ;;
+  restore)
+    shift
+    [ $# -gt 0 ] || { run src/restore.ts || true; exit 0; }
+    systemctl stop "$service"
+    code=0
+    run src/restore.ts "$1" || code=$?
+    systemctl start "$service"
+    exit "$code" ;;
+  log)
+    exec journalctl -u "$service" -n 200 -f ;;
+  start | stop | restart)
+    exec systemctl "$1" "$service" ;;
+  extension:new | theme:new | language)
+    # These write into $app/own, where the forum itself must not write. They need nothing from the database.
+    umask 022
+    if [ "$1" = theme:new ] && [ $# = 2 ]; then set -- "$@" "$(run src/cli.ts settings theme)"; fi
+    FORUM_DB=:memory: FILES_DIR=/tmp FORUM_OWN="$app/own" exec "$node" "$quiet" "$app/current/src/cli.ts" "$@" ;;
+  *)
+    run src/cli.ts "$@" ;;
+esac

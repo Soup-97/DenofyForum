@@ -1,13 +1,15 @@
 /** The command line for administrators. Usage: npm run denofy -- <command> */
+import "./cli-update.ts";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
-import { checkName, checkPassword, createUser, nameKey, setPassword } from "./auth.ts";
+import { checkName, checkPassword, createUser, nameKey, needsSetup, setPassword } from "./auth.ts";
 import { backup } from "./backup.ts";
-import { config, VERSION } from "./config.ts";
+import { VERSION } from "./config.ts";
 import { db, type Row } from "./db.ts";
 import { render, logAction, searchable } from "./forum.ts";
+import { newFolder } from "./own-folder.ts";
 import { rename } from "./names.ts";
 import { isLastAdmin } from "./privacy.ts";
 import { settings, saveSettings } from "./settings.ts";
@@ -62,12 +64,13 @@ const commands: Record<string, Command> = {
     table(["Id", "Name", "Email", "Group", "Posts", "Last seen", ""], db.all(`SELECT u.*, g.name group_name FROM users u JOIN groups g ON g.id = u.group_id WHERE u.deleted_at IS NULL AND (instr(u.username_key, ?1) OR instr(u.email, ?1)) AND (?2 = '' OR g.name = ?2 COLLATE NOCASE) ORDER BY u.id LIMIT 200`, nameKey(q), String(o.group ?? ""))
       .map((u) => [u.id, u.username, u.email, u.group_name, u.post_count, fullDate(u.last_seen_at), u.banned_at ? "banned" : ""]));
   } },
-  "member:add": { usage: "member:add <name> <email> [--group name]", text: "Create an account. Asks for the password", options: { group: { type: "string" } }, async run([name, email], o) {
+  "member:add": { usage: "member:add <name> <email> [--group name]", text: "Create an account. Asks for the password. The first one administers the forum", options: { group: { type: "string" } }, async run([name, email], o) {
     if (!name || !email) throw new Wrong("Name and email address are needed.");
-    const g = o.group ? group(String(o.group)) : undefined, { id, error } = await createUser(name, email, await secret("Password"));
+    const first = needsSetup(), g = o.group && !first ? group(String(o.group)) : undefined, { id, error } = await createUser(name, email, await secret("Password"), first);
     if (!id) throw new Wrong(error!);
     db.run("UPDATE users SET email_verified_at = ? WHERE id = ?", Date.now(), id);
     if (g) db.run("UPDATE users SET group_id = ? WHERE id = ?", g.id, id);
+    if (first) { saveSettings({ guide: "open" }); return out(`Created ${name}, who administers the forum.`); }
     note("Member created", name, `/member/${id}`); out(`Created ${name}${g ? ` in the group ${g.name}` : ""}.`);
   } },
   "member:rename": { usage: "member:rename <name> <new name>", text: "Give a member another name", run([name, to = ""]) {
@@ -114,6 +117,7 @@ const commands: Record<string, Command> = {
     if (to !== "on" && to !== "off") throw new Wrong("Say on or off.");
     saveSettings({ maintenance: to === "on" ? "1" : "0", ...(text ? { maintenanceText: text } : {}) }); note(`Maintenance mode ${to}`, ""); out(`Maintenance mode is ${to}.`);
   } },
+  update: { usage: "update", text: "Install the newest version, or say how", run() { /* cli-update.ts, before the database is opened */ } },
   backup: { usage: "backup", text: "Make a backup now, also while the forum is running", async run() { out(`Saved and checked: ${await backup("manual")}`); } },
   check: { usage: "check", text: "Look for damage in the database", run() {
     const bad = db.all("PRAGMA integrity_check").map((r) => String(Object.values(r)[0])).filter((x) => x !== "ok"), lost = db.all("PRAGMA foreign_key_check");
@@ -140,9 +144,9 @@ const commands: Record<string, Command> = {
   language: { usage: "language <code> [name]", text: "Create or update a translation, see docs/TRANSLATING.md", async run([code = "", title]) {
     if (!/^[a-z]{2,3}(-[A-Za-z]{2,4})?$/.test(code) || code === "en") throw new Wrong("Give a language code, for example: language fr \"Français\"");
     const { prepare, review } = await import("./texts.ts");
-    prepare(code, title);
+    const file = prepare(code, title);
     const { missing, broken } = review(code);
-    out(`languages/${code}.json: ${missing.length ? `${fmt(missing.length)} texts are still missing.` : "complete."}`);
+    out(`${file}: ${missing.length ? `${fmt(missing.length)} texts are still missing.` : "complete."}`);
     for (const t of broken) out(`Placeholders don't match: ${t}`);
   } },
   extensions: { usage: "extensions", text: "List all extensions", async run() {
@@ -157,7 +161,7 @@ const commands: Record<string, Command> = {
   } },
   "extension:new": { usage: "extension:new <folder>", text: "Create an extension to start from, see docs/EXTENSIONS.md", run([id = ""]) {
     if (!/^[a-z][a-z0-9-]*$/.test(id)) throw new Wrong("Use small letters, digits and hyphens, for example: extension:new my-extension");
-    const to = join(config.extensionsDir, id);
+    const to = newFolder("extensions", id);
     if (existsSync(to)) throw new Wrong(`${to} already exists.`);
     mkdirSync(to, { recursive: true });
     writeFileSync(join(to, "extension.json"), JSON.stringify({ denofy: 1, name: id, description: "", version: "0.1.0", author: "" }, null, 2) + "\n");
@@ -170,10 +174,11 @@ const commands: Record<string, Command> = {
     if (!hasTheme(id)) throw new Wrong(`There is no theme “${id}”.`);
     saveSettings({ theme: id }); note("Theme changed", id); out(`The forum uses ${id} now.`);
   } },
-  "theme:new": { usage: "theme:new <folder>", text: "Copy the theme in use to a new folder, see docs/THEMES.md", async run([id = ""]) {
-    const { theme } = await import("./themes.ts");
+  "theme:new": { usage: "theme:new <folder> [name]", text: "Copy a theme, or the one in use, to a new folder, see docs/THEMES.md", async run([id = "", from = settings().theme]) {
+    const { hasTheme, theme } = await import("./themes.ts");
     if (!/^[a-z][a-z0-9-]*$/.test(id)) throw new Wrong("Use small letters, digits and hyphens, for example: theme:new my-theme");
-    const to = join(config.themesDir, id), { css, ...t } = theme(settings().theme);
+    if (!hasTheme(from)) throw new Wrong(`There is no theme “${from}”.`);
+    const to = newFolder("themes", id), { css, ...t } = theme(from);
     if (existsSync(to)) throw new Wrong(`${to} already exists.`);
     mkdirSync(to, { recursive: true });
     writeFileSync(join(to, "theme.json"), JSON.stringify({ denofy: 1, ...t, name: id, description: "", author: "", version: "0.1.0" }, null, 2) + "\n");

@@ -2,11 +2,23 @@
 
 Free forum software, written from scratch in TypeScript. One process, one SQLite file, no dependencies, no build step.
 
-**Status:** early version, shortly before 0.3. It has what a small public forum needs, but no real community has used it yet, and the Docker image has not been tried on a server. See [What's missing](#whats-missing).
+**Status:** version 0.9, and 1.1 is in the works. It has what a public forum needs, but no real community has used it yet, and neither the installer nor the Docker image has been tried on a public server. See [What's missing](#whats-missing).
 
 ## Getting started
 
-You need [Node.js](https://nodejs.org) 22.20 or later.
+**On a server** with Linux and a domain:
+
+```bash
+git clone https://github.com/Soup-97/DenofyForum
+```
+
+```bash
+sudo sh DenofyForum/install.sh
+```
+
+It asks a few questions and shows what it will do before it does it. With Docker: `sh DenofyForum/install.sh --docker`. More in [docs/INSTALL.md](docs/INSTALL.md).
+
+**On your own computer**, to try it: you need [Node.js](https://nodejs.org) 22.20 or later. In the folder with the source code:
 
 ```bash
 npm start
@@ -60,7 +72,7 @@ Denofy also runs on [Deno](https://deno.com) 2.9 or later: `deno task start`, an
 - **Statistics:** how fast questions get replies, whether new members stay, activity over time. Page views only as totals per day, nobody is tracked
 - **Legal pages:** rules with consent, privacy policy and imprint with starting texts, contact form, reports of illegal content without an account
 - **Findable:** descriptions, sitemap, structured data and link previews for public topics, Atom feeds for the forum, every forum and every topic
-- **Operation:** daily backups that are checked, maintenance mode, error log, health check, limits for crawlers
+- **Operation:** installer, updates from the administration, daily backups that are checked, maintenance mode, error log, health check, limits for crawlers
 - **Accessible:** checked against WCAG 2.2 AA, see [docs/ACCESSIBILITY.md](docs/ACCESSIBILITY.md)
 - **Open to other software:** documented REST API with personal keys, signed webhooks for programs, Discord and Slack, see [docs/CONNECTING.md](docs/CONNECTING.md)
 - **Logging in:** passkeys, accounts from other services (OpenID Connect), and this forum as the login for your other sites
@@ -81,15 +93,17 @@ Denofy also runs on [Deno](https://deno.com) 2.9 or later: `deno task start`, an
 | `TRUST_PROXY` | `1` if your own proxy sets `X-Forwarded-For` | off |
 | `FORUM_DB` | Path of the database | `data/forum.db` |
 | `FILES_DIR` | Folder for uploaded files | `files/` next to the database |
+| `FORUM_OWN` | Folder for your own `extensions/`, `themes/` and `languages/`. Updates leave it alone | `own/` |
 | `FORUM_EXTENSIONS` | Folder with extensions | `extensions/` |
 | `FORUM_THEMES` | Folder with themes | `themes/` |
 | `SAFE_MODE` | `1` starts without extensions, themes and own CSS, to repair something | off |
 | `BACKUP_DIR` | Folder for the daily backups, `off` for none | `backups/` next to the database |
 | `PRIVATE_NETWORK` | `1` lets webhooks, login services and feeds reach addresses on your internal network | off |
 | `GUEST_LIMIT` | Pages per minute for a visitor without an account, `0` for no limit | `120` |
+| `RELEASES_URL`, `RELEASE_KEY` | For your own releases, see [docs/RELEASING.md](docs/RELEASING.md) | those of Denofy |
 | `NODE_ENV` | `production` disables sample data and enables caching | empty |
 
-For a real server, follow [docs/INSTALL.md](docs/INSTALL.md): with Docker, or with systemd and Caddy or nginx. Backups and updates are described in [docs/BACKUPS.md](docs/BACKUPS.md).
+For a real server, follow [docs/INSTALL.md](docs/INSTALL.md): with the installer, with Docker, or by hand. Backups and updates are described in [docs/BACKUPS.md](docs/BACKUPS.md).
 
 ### Email
 

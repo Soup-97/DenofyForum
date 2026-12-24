@@ -10,7 +10,7 @@ const { server } = await import("../src/app.ts");
 const { db } = await import("../src/db.ts");
 const { flush } = await import("../src/mail.ts");
 const { base32, codeAt, matchStep, stepAt, unbase32 } = await import("../src/totp.ts");
-const { deviceName, login, setupCode } = await import("../src/auth.ts");
+const { deviceName, login } = await import("../src/auth.ts");
 
 const PW = "a-long-test-password";
 const guest = new Browser(), admin = new Browser(), mod = new Browser(), anna = new Browser(), ben = new Browser();
@@ -37,11 +37,10 @@ const settings = { name: "Forum", tagline: "", accent: "green", registration: "1
 
 before(async () => {
   await listen(server);
-  // Whoever finds a new forum first must not get it
-  assert.match((await guest.get(`/setup?code=${setupCode}`)).text, new RegExp(`value="${setupCode}"`));
-  assert.doesNotMatch((await guest.get("/setup")).text, new RegExp(setupCode));
-  for (const code of ["", "wrong"]) assert.equal((await guest.post("/setup", { username: "Thief", email: "thief@mail.example", password: PW, code })).status, 422);
-  await admin.post("/setup", { username: "Boss", email: "boss@mail.example", password: PW });
+  assert.equal((await admin.post("/setup", { username: "Boss", email: "boss@mail.example", password: PW })).status, 303);
+  // There is only one first account
+  assert.equal((await guest.get("/setup")).status, 404);
+  assert.equal((await guest.post("/setup", { username: "Thief", email: "thief@mail.example", password: PW })).status, 404);
   for (const [b, n] of [[mod, "Moni"], [anna, "Anna"], [ben, "Ben"]] as const) await b.post("/register", { username: n, email: `${n}@mail.example`, password: PW });
   db.run("UPDATE users SET email_verified_at = 1");
   await admin.post(`/admin/members/${uid("Moni")}/group`, { group: "3" });

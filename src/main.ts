@@ -8,7 +8,7 @@ import { logError } from "./errors.ts";
 import { queueDigests } from "./mails.ts";
 import { closeAll } from "./live.ts";
 import { flush } from "./stats.ts";
-import { needsSetup, setupCode } from "./auth.ts";
+import { needsSetup } from "./auth.ts";
 
 server.listen(config.port, config.host, () => {
   const at = `http://${config.host === "127.0.0.1" ? "localhost" : config.host}:${config.port}`;
@@ -16,7 +16,7 @@ server.listen(config.port, config.host, () => {
   startMailer(queueDigests);
   startJobs();
   watchLoad();
-  if (needsSetup()) console.log(`No account yet. Set up your forum: ${at}/setup?code=${setupCode}`);
+  if (needsSetup()) console.log(`No account yet. Create the first one now, it administers the forum: ${at}/setup`);
 });
 // After an unexpected error the state is unknown. Note it and stop; systemd or Docker starts a fresh process.
 process.on("uncaughtException", (e) => { logError("Crash", e); process.exit(1); });

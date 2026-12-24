@@ -16,6 +16,7 @@ import * as pictures from "./pictures.ts";
 import * as incoming from "./incoming.ts";
 import * as mailings from "./mailings.ts";
 import * as stops from "./stops.ts";
+import * as updates from "./updates.ts";
 import { expireErrors, logError } from "./errors.ts";
 import { MIN } from "./util.ts";
 
@@ -25,6 +26,7 @@ export function startJobs() {
     try { cleanUp(); expireErrors(); drafts.cleanUp(); files.cleanUp(); links.cleanUp(); team.cleanUp(); webhooks.cleanUp(); community.cleanUp(); stops.cleanUp(); pictures.cleanUp(); } catch (e) { logError("Cleaning up", e); }
     try { community.promote(); community.awardBadges(); } catch (e) { logError("Groups and badges", e); }
     try { queueWeekly(); } catch (e) { logError("Weekly letter", e); }
+    try { await updates.daily(); } catch (e) { logError("Looking for a new version", e); }
     try { await dailyBackup(); } catch (e) { logError("Daily backup", e); }
   };
   const soon = async () => {

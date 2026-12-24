@@ -172,6 +172,11 @@ We worked through a demo of XenForo 2.3 and of WoltLab Suite 6.2 as administrato
 - [x] Topics from RSS feeds
 - [x] Pictures from other sites through our server, so those sites don't see who reads
 
+**Running it**
+- [x] An installer that asks a few questions, for Linux with systemd and for Docker
+- [x] Updates from the administration, signed, with a backup and a way back
+- [ ] The first signed release. The owner of the project has to make the key, see [docs/RELEASING.md](docs/RELEASING.md)
+
 **Not planned:** making disliked members' pages slow or broken on purpose (XenForo's "discouragement"). It contradicts what we promise: whoever is restricted learns why.
 
 ## Later, or as an extension

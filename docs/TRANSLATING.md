@@ -1,6 +1,6 @@
 # Translating
 
-The forum comes in English and German. English lives in the code, every other language is one file in `languages/`, named after its [language code](https://www.w3.org/International/articles/language-tags/), for example `fr.json` or `pt-BR.json`.
+The forum comes in English and German. English lives in the code, every other language is one file in `languages/`, named after its [language code](https://www.w3.org/International/articles/language-tags/), for example `fr.json` or `pt-BR.json`. On your server, use the folder `own/languages/`: updates leave it alone, and a file there can also change single texts of a language that is included.
 
 ```bash
 npm run denofy -- language fr "Français"

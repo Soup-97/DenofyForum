@@ -2,13 +2,14 @@
  * Themes: colours, fonts, corners, layout and CSS under one name. They contain no code, so trying one is safe.
  * They come from the folder themes/, from a file an administrator uploaded, or from an extension.
  */
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { config } from "./config.ts";
 import { db } from "./db.ts";
 import { logError } from "./errors.ts";
 import type { Undo } from "./hooks.ts";
 import { tr } from "./i18n.ts";
+import { folderOf, foldersIn } from "./own-folder.ts";
 
 export const THEME_FORMAT = 1;
 export const DEFAULT_THEME = "modern";
@@ -82,10 +83,10 @@ export function reloadThemes() {
   const add = (id: string, source: Source, read: () => unknown) => {
     try { if (!all.has(id)) all.set(id, { theme: parseTheme(read()), source }); } catch (e) { themeErrors.set(id, (e as Error).message); logError(`Theme ${id}`, e); }
   };
-  const folders = existsSync(config.themesDir) ? readdirSync(config.themesDir, { withFileTypes: true }).filter((d) => d.isDirectory() && /^[a-z][a-z0-9-]*$/.test(d.name)).map((d) => d.name).sort((a, b) => Number(b === DEFAULT_THEME) - Number(a === DEFAULT_THEME) || (a < b ? -1 : 1)) : [];
+  const folders = foldersIn("themes").sort((a, b) => Number(b === DEFAULT_THEME) - Number(a === DEFAULT_THEME) || (a < b ? -1 : 1));
   for (const id of folders) {
-    const file = join(config.themesDir, id, "theme.json"), css = join(config.themesDir, id, "theme.css");
-    if (existsSync(file)) add(id, "folder", () => ({ ...JSON.parse(readFileSync(file, "utf8")), ...(existsSync(css) ? { css: readFileSync(css, "utf8") } : {}) }));
+    const file = join(folderOf("themes", id), "theme.json"), css = join(folderOf("themes", id), "theme.css");
+    add(id, "folder", () => ({ ...JSON.parse(readFileSync(file, "utf8")), ...(existsSync(css) ? { css: readFileSync(css, "utf8") } : {}) }));
   }
   for (const r of db.all("SELECT id, data FROM themes ORDER BY created_at")) add(r.id, "upload", () => JSON.parse(r.data));
 }

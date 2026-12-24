@@ -6,7 +6,7 @@ import { html, raw } from "../html.ts";
 import { db, type Row } from "../db.ts";
 import { avatar, field, layout, problem, select } from "../views/layout.ts";
 import {
-  SESSION_DAYS, createUser, deviceName, endSession, rememberDevice, login, needsSetup, resetUser, setPassword, signups, startSession, checkAccount, checkPassword, forgetDevices, otherLogins, removeOtherLogins, setupCode, confirmAdmin,
+  SESSION_DAYS, createUser, deviceName, endSession, rememberDevice, login, needsSetup, resetUser, setPassword, signups, startSession, checkAccount, checkPassword, forgetDevices, otherLogins, removeOtherLogins, confirmAdmin,
 } from "../auth.ts";
 import { emit } from "../hooks.ts";
 import { readImage } from "../images.ts";
@@ -128,16 +128,14 @@ post("/register", async (c) => {
   return c.redirect("/", tr`Welcome, ${v.username}!`);
 });
 
-const setupPage = (c: Ctx, v: { username?: string; email?: string; code?: string } = {}, error = "") => layout(c, { title: tr("Setup"), narrow: true, body: html`
+const setupPage = (c: Ctx, v: { username?: string; email?: string } = {}, error = "") => layout(c, { title: tr("Setup"), narrow: true, body: html`
   <h1>Set up forum</h1><p>Create the first account. It will administer the forum.</p>${problem(error)}
-  <form method="post" action="/setup" class="panel form">${field({ label: tr("Setup code"), name: "code", value: v.code ?? c.q("code"), hint: tr("Shown where the server was started, in the terminal or the log. It proves that this is your forum."), attrs: 'required autocomplete="off" spellcheck="false" maxlength="40"' })}
-    ${accountFields(v)}<button class="btn">Set up forum</button></form>` });
+  <form method="post" action="/setup" class="panel form">${accountFields(v)}<button class="btn">Set up forum</button></form>` });
 get("/setup", (c) => { if (!needsSetup()) throw notFound(); return c.html(setupPage(c)); });
 post("/setup", async (c) => {
   if (!needsSetup()) throw notFound();
   const f = await c.form();
-  const v = { username: f.str("username", 60), email: f.str("email"), code: f.str("code", 40) };
-  if (v.code !== setupCode) return c.html(setupPage(c, v, "The setup code isn't right. A new one is made every time the server starts."), 422);
+  const v = { username: f.str("username", 60), email: f.str("email") };
   const { id, error } = await createUser(v.username, v.email, f.secret("password"), true);
   if (!id) return c.html(setupPage(c, v, error), 422);
   sendConfirmation(db.get("SELECT * FROM users WHERE id = ?", id)!);

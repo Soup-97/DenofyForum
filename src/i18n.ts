@@ -5,6 +5,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { config } from "./config.ts";
 
 /** Several forms, for words that depend on a number: {"one": …, "few": …, "other": …}. */
 type Entry = string | Record<string, string>;
@@ -12,9 +13,11 @@ export interface Language { code: string; name: string; words: Record<string, En
 
 export const languageFolder = fileURLToPath(new URL("../languages/", import.meta.url));
 export const languages = new Map<string, Language>([["en", { code: "en", name: "English", words: {} }]]);
-for (const f of readdirSync(languageFolder).filter((f) => /^[a-z]{2,3}(-[A-Za-z]{2,4})?\.json$/.test(f)).sort()) {
-  const code = f.slice(0, -5), { name, words } = JSON.parse(readFileSync(languageFolder + f, "utf8"));
-  languages.set(code, { code, name, words });
+/** Own translations, see own-folder.ts. They come before those of Denofy, text by text. */
+export const ownLanguages = `${config.ownDir}/languages/`;
+for (const folder of [languageFolder, ownLanguages]) for (const f of (existsSync(folder) ? readdirSync(folder) : []).filter((f) => /^[a-z]{2,3}(-[A-Za-z]{2,4})?\.json$/.test(f)).sort()) {
+  const code = f.slice(0, -5), { name, words } = JSON.parse(readFileSync(folder + f, "utf8")), filled: Record<string, Entry> = Object.fromEntries(Object.entries(words as Record<string, Entry>).filter(([, t]) => typeof t === "string" ? t : Object.values(t).some(Boolean)));
+  languages.set(code, { code, name, words: { ...languages.get(code)?.words, ...filled } });
 }
 
 /** Templates that are already translated, per language. */

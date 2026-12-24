@@ -54,21 +54,33 @@ export async function fetchFile(address: string, o: FetchRules & { max: number; 
 }
 
 export interface Reply { status: number; body: string }
+interface Request { method?: string; headers?: Record<string, string>; body?: string; max?: number; minutes?: number }
 /** One request to an address the administration has entered. Never follows redirects. */
-export function send(address: string, o: { method?: string; headers?: Record<string, string>; body?: string; max?: number } = {}): Promise<Reply> {
+export const send = async (address: string, o: Request = {}): Promise<Reply> => { const r = await ask(address, o); return { status: r.status, body: r.body.toString("utf8") }; };
+/** A file, also from behind a few redirects. Every one of them is checked like the first address, and the way back to http is closed. */
+export async function download(address: string, o: { max?: number; minutes?: number } = {}): Promise<{ status: number; body: Buffer }> {
+  for (let left = 5; ; left--) {
+    const r = await ask(address, { ...o, headers: { Accept: "*/*" } });
+    if (![301, 302, 303, 307, 308].includes(r.status) || !r.location) return r;
+    const to = new URL(r.location, address);
+    if (!left || (address.startsWith("https:") && to.protocol !== "https:")) throw new Error("Too many redirects, or one without encryption");
+    address = to.href;
+  }
+}
+function ask(address: string, o: Request): Promise<{ status: number; body: Buffer; location: string }> {
   const allowed = config.privateNetwork ? () => true : publicAddress;
   return new Promise((ok, fail) => {
     const u = new URL(address), host = u.hostname.replace(/^\[|\]$/g, "");
     if (!/^https?:$/.test(u.protocol)) return fail(new Error("Only http and https addresses are possible"));
     if (isIP(host) && !allowed(host)) return fail(new Error("Address not allowed"));
     const req = (u.protocol === "https:" ? https : http)(u, {
-      method: o.method ?? "GET", lookup: guarded(allowed), agent: false, signal: AbortSignal.timeout(10_000),
+      method: o.method ?? "GET", lookup: guarded(allowed), agent: false, signal: AbortSignal.timeout(o.minutes ? o.minutes * 60_000 : 10_000),
       headers: { "User-Agent": "Denofy", Accept: "application/json", ...o.headers, ...(o.body === undefined ? {} : { "Content-Length": String(Buffer.byteLength(o.body)) }) },
     }, (res) => {
       const chunks: Buffer[] = [];
       let size = 0;
       res.on("data", (d: Buffer) => { size += d.length; if (size > (o.max ?? 500_000)) req.destroy(new Error("The answer is too large")); else chunks.push(d); });
-      res.on("end", () => ok({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString("utf8") })).on("error", fail);
+      res.on("end", () => ok({ status: res.statusCode ?? 0, body: Buffer.concat(chunks), location: res.headers.location ?? "" })).on("error", fail);
     });
     req.on("error", fail).end(o.body);
   });

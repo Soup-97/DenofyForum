@@ -120,8 +120,7 @@ export const checkAccount = (username: string, email: string) => checkName(usern
 export const byLogin = (name: string) => db.get("SELECT * FROM users WHERE username_key = ? OR email = ?", nameKey(name), name.toLowerCase())
   ?? db.get("SELECT u.* FROM old_names o JOIN users u ON u.id = o.user_id WHERE o.name_key = ? AND u.deleted_at IS NULL LIMIT 1", nameKey(name));
 
-/** Shown where the server was started. Without it, whoever finds a new forum first could take it over. */
-export const setupCode = newToken().slice(0, 16);
+/** Then the page /setup is open to whoever comes first. install.sh makes the account before the forum can be reached. */
 export const needsSetup = () => !db.get("SELECT 1 FROM users LIMIT 1");
 
 /** Validates and creates. With `setup` it creates the first account, only while none exists. */

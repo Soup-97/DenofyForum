@@ -12,6 +12,8 @@ Glad you want to help! For larger changes, please open an issue first so nobody 
 | `src/routes/` | Pages and forms |
 | `src/views/layout.ts` | Page frame and shared components |
 | `src/migrations.ts` | Database schema |
+| `server/`, `install.sh` | Installer and updater, run as root |
+| `tools/release.ts` | Builds and signs releases, see [docs/RELEASING.md](docs/RELEASING.md) |
 | `public/` | CSS and the small browser script |
 
 ## Rules

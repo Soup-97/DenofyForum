@@ -2,6 +2,8 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { RELEASE_KEYS } from "./release-key.ts";
+import { RELEASES_URL } from "./release.ts";
 
 const env = process.env;
 export const VERSION: string = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
@@ -33,6 +35,13 @@ export const config = {
   /** Start without extensions, themes and own CSS, to repair a forum that no longer works. */
   safeMode: env.SAFE_MODE === "1",
   themesDir: env.FORUM_THEMES ?? fileURLToPath(new URL("../themes/", import.meta.url)),
+  /** Your own extensions, themes and languages, in folders of these names. Unlike the ones above, an update never touches it. */
+  ownDir: env.FORUM_OWN ?? fileURLToPath(new URL("../own", import.meta.url)),
+  /** Set by install.sh: where the forum asks for an update and reads how it went, see server/update.ts. */
+  updateDir: env.UPDATE_DIR ?? "",
+  /** For those who make releases of their own, see docs/RELEASING.md. */
+  releasesUrl: (env.RELEASES_URL || RELEASES_URL).replace(/\/+$/, ""),
+  releaseKeys: env.RELEASE_KEY ? [env.RELEASE_KEY] : RELEASE_KEYS,
   production: env.NODE_ENV === "production",
   postsPerPage: 20,
   topicsPerPage: 25,

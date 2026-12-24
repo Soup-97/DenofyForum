@@ -580,6 +580,21 @@ for (const chart of $$("[data-chart]")) {
   chart.addEventListener("pointerleave", () => { out.textContent = usual; });
 }
 
+/* An update of the forum: the page follows it, also while the server is gone for a moment */
+if (document.querySelector("[data-updating]")) {
+  const follow = () => setTimeout(async () => {
+    try {
+      const r = await fetch("/admin/system"), fresh = r.ok && new DOMParser().parseFromString(await r.text(), "text/html").querySelector("#update");
+      if (fresh) {
+        if (!fresh.querySelector("[data-updating]")) return location.reload();
+        document.querySelector("#update").replaceWith(fresh);
+      }
+    } catch { /* not back yet */ }
+    follow();
+  }, 2000);
+  follow();
+}
+
 /* A card with details at the names and pictures of members */
 {
   const first = (e) => {

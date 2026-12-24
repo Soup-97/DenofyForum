@@ -2,8 +2,8 @@
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { Browser, listen } from "./browser.ts";
-import { renderMarkdown } from "../src/markdown.ts";
-process.env.FORUM_DB = ":memory:";
+process.env.FORUM_DB = ":memory:"; // before anything of the forum is loaded
+const { renderMarkdown } = await import("../src/markdown.ts");
 const { server } = await import("../src/app.ts");
 const { db } = await import("../src/db.ts");
 const F = await import("../src/forum.ts");

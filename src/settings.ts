@@ -84,6 +84,14 @@ const defaults = {
   pushKey: "",
   /** Signs logins for other sites. Created when needed. */
   oidcKey: "",
+  /** Ask once a day whether there is a new version: "" = nobody has decided yet, then nothing is asked. */
+  updateCheck: "",
+  /** The newest version found (JSON, see updates.ts), when it was looked for, and why that failed. */
+  updateFound: "",
+  updateAt: "0",
+  updateError: "",
+  /** Administrators have been told about this version. */
+  updateTold: "",
   maintenance: "0",
   maintenanceText: "",
   extensions: "[]",

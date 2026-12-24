@@ -391,6 +391,9 @@ ul.points, .points ul { list-style: disc; padding-inline-start: 1.3rem; margin-b
 .start { margin-block: .8rem 1.2rem; }
 .form h3 + .field { margin-top: 10px; }
 
+/* Updates */
+form.gap { margin-top: 18px; } .stages { list-style: none; margin: 10px 0; padding: 0; color: var(--soft); } .stages li { padding: 3px 0 3px 24px; position: relative; } .stages li::before { content: "·"; position: absolute; left: 7px; } .stages .done::before { content: "✓"; left: 3px; color: var(--accent); } .stages [aria-current] { color: var(--ink); font-weight: 600; } .stages [aria-current]::before { content: "›"; color: var(--accent); }
+#update h3 { margin: 14px 0 6px; font-size: 1rem; } #update pre { padding: 12px 14px; border-radius: var(--small); background: var(--sunk); overflow-x: auto; }
 /* ---------- Blocks, columns and the user's column: how lists, posts and the administration are built ---------- */
 body { font-size: .9375rem; } h1 { font-size: 1.65rem; letter-spacing: -.025em; } h2 { font-size: 1.1rem; margin: 28px 0 12px; }
 .btn { border-radius: 6px; padding: 8px 15px; } .head, .intro { margin-bottom: 16px; }

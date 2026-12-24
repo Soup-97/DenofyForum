@@ -7,6 +7,9 @@ export async function listen(server: Server, wanted = 0) {
   port = (server.address() as AddressInfo).port;
 }
 
+/** For a forum that runs in a process of its own. */
+export const usePort = (p: number) => { port = p; };
+
 export interface Answer { status: number; location: string; text: string; headers: Record<string, any> }
 /** A tiny browser: keeps cookies and sends forms like a real one. */
 export class Browser {
@@ -38,7 +41,6 @@ export class Browser {
     return answer.status === 303 ? once() : r;
   }
   async post(path: string, body: Record<string, string> = {}, headers = {}) {
-    if (path === "/setup") body = { code: (await import("../src/auth.ts")).setupCode, ...body };
     if (body.password) this.password = body.password;
     return this.again(await this.send("POST", path, body, headers), () => this.send("POST", path, body, headers));
   }

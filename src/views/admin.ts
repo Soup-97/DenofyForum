@@ -6,11 +6,12 @@ import { tr } from "../i18n.ts";
 import { layoutOf } from "../style.ts";
 import { theme } from "../themes.ts";
 import { icon, layout, themeOf } from "./layout.ts";
+import { isSymbol, symbol } from "../icons.ts";
 
 const find = (c: Ctx, id: string) => html`<form action="/admin/search" role="search" class="find-in"><label class="sr" for="${id}">Find a setting</label>${icon("search")}<input id="${id}" name="q" type="search" placeholder="Find a setting" maxlength="80" value="${c.path === "/admin/search" ? c.q("q") : ""}"></form>`;
 const sections = (c: Ctx) => {
   const now = pageAt(c.path)?.page;
-  return html`${menu().map((g) => { const pages = g.pages.filter((p) => c.access.mayAdmin(areasFor(g, p))); return pages.length > 0 && html`<section><h2>${icon(g.icon)}${tr(g.label)}</h2><ul>${pages.map((p) =>
+  return html`${menu().map((g) => { const pages = g.pages.filter((p) => c.access.mayAdmin(areasFor(g, p))); return pages.length > 0 && html`<section><h2>${(isSymbol(g.icon) ? symbol(g.icon) : icon(g.icon))}${tr(g.label)}</h2><ul>${pages.map((p) =>
     html`<li><a href="${p.href}"${p === now && raw(' aria-current="page"')}>${tr(p.label)}</a></li>`)}</ul></section>`; })}`;
 };
 

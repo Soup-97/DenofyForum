@@ -11,6 +11,7 @@ import { AREAS, areasFor, isArea, menu } from "../admin-menu.ts";
 import { openCases } from "../moderation.ts";
 import { logged } from "./people.ts";
 import { avatar, field, icon, pager, userLink, when } from "../views/layout.ts";
+import { isSymbol, symbol } from "../icons.ts";
 
 const cache = new Map<string, { at: number; stats: S.Stats }>();
 const stats = (range: string): S.Stats => {
@@ -82,7 +83,7 @@ get("/admin", (c: Ctx) => {
     <div class="duo"><section class="panel box"><h2>Newest members</h2><ul class="brief">${fresh.map((u) => html`<li>${avatar(u as any, "s")}<p>${userLink(u.id, u.username)}<span>${tr(u.group_name)}, ${when(u.created_at)}</span></p></li>`)}</ul></section>
       <section class="panel box"><h2>Latest actions of the team</h2>${log.length ? html`<ul class="brief plainlist">${log.map((l) => html`<li><p><b>${l.username}</b>: ${logged(l.action)} ${l.link ? html`<a href="${l.link}">${tr(l.target)}</a>` : l.target}<span>${when(l.created_at)}</span></p></li>`)}</ul>` : html`<p class="hint">Nothing yet.</p>`}</section></div>
     <h2>Everything in the administration</h2>
-    <ul class="areas">${menu().map((g) => { const pages = g.pages.filter((p) => p.href !== "/admin" && c.access.mayAdmin(areasFor(g, p))); return pages.length > 0 && html`<li class="panel"><span class="kpi-sign">${icon(g.icon)}</span><div><h3>${tr(g.label)}</h3>
+    <ul class="areas">${menu().map((g) => { const pages = g.pages.filter((p) => p.href !== "/admin" && c.access.mayAdmin(areasFor(g, p))); return pages.length > 0 && html`<li class="panel"><span class="kpi-sign">${(isSymbol(g.icon) ? symbol(g.icon) : icon(g.icon))}</span><div><h3>${tr(g.label)}</h3>
       ${isArea(g.area) && html`<p class="hint">${tr(AREAS[g.area][1])}</p>`}<p class="kids">${pages.map((p) => html`<a href="${p.href}">${tr(p.label)}</a>`)}</p></div></li>`; })}</ul>
     <p class="hint">Denofy ${VERSION}</p>`));
 });

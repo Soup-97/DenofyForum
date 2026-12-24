@@ -462,3 +462,7 @@ test("Managing: several members at once, address and deleting, groups, logs, a p
   await boss.post(`/admin/forums/${ids[2]}/move`, { place: "9999" }); assert.deepEqual(order(), [ids[0], ids[1], ids[2]], "past the end is the end");
   db.run(`DELETE FROM nodes WHERE id IN (${ids.join(",")})`);
 });
+
+test("Every group of the menu has a symbol that exists", async () => {
+  for (const path of ["/admin", "/admin/settings"]) assert.doesNotMatch((await boss.get(path)).text, /undefined/);
+});
