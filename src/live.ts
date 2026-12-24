@@ -22,9 +22,9 @@ export const tellTopic = (topicId: number) => tell((c) => c.topicId === topicId,
 
 /** Members who got something new, for push messages. */
 export const news = new Map<number, number>();
-export function tellUser(userId: number) {
+export function tellUser(userId: number, push = true) {
   tell((c) => c.userId === userId, "status");
-  if (!news.has(userId)) news.set(userId, Date.now());
+  if (push && !news.has(userId)) news.set(userId, Date.now());
 }
 
 export function connect(res: ServerResponse, userId: number, topicId: number) {

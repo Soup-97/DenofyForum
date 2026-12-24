@@ -17,6 +17,8 @@ For everyone who uses, looks after or runs a forum with Denofy. The names in **b
 - **Follow** a topic, forum, label or member to hear about new things. Forums, labels and members can also be left out: their topics then disappear from your lists.
 - **Bookmark** below a post keeps it for you, with a reminder if you like.
 - The search understands “exact phrases” in quotes and a minus in front of words you don't want. **Filters** limit it to a forum, an author, a label, a time or solved topics.
+- **Filter and order** above the topics of a forum narrows them down by the last post, the author and whether they are answered or solved, and sorts them. The address of the page contains the choice, so you can share or bookmark it.
+- Point at a name or a picture to see the most important facts about a member. With the keyboard, stay on a name for a moment: Tab leads into the card, Escape closes it. On a phone, a tap opens the profile.
 
 ### Writing
 
@@ -46,7 +48,9 @@ Nobody has to apply for these. They follow from what you do:
 Under **Settings**:
 
 - picture, cover, profile, text size, light or dark, language, and a theme if the forum offers a choice
-- which emails you get, among them an optional weekly letter, and messages from the browser
+- **Notifications:** for every kind of news, whether you hear about it here, by email or as a message on your device. There is also an optional weekly letter
+- **Privacy:** who sees the details on your profile, who sees when you are online, and who may write private messages to you. The team always sees everything, and the page says what else can't be hidden
+- **Name:** change it, if the administrators allow that. Your old name stays reserved for you, mentions of it still lead to you, and your profile shows it for a while
 - **Security:** two-factor login, passkeys, and all devices on which you are logged in
 - **API keys** for your own programs, see [CONNECTING.md](CONNECTING.md)
 - **Download data** gives you everything the forum has stored about you. **Delete account** removes your name, address and profile at once. Your posts stay without your name, or you have their text removed too.
@@ -148,6 +152,8 @@ If spam comes in waves: turn on the question at sign-up, review the links of new
 ### Members
 
 **Members** finds people by name or email, changes the main group and creates links for new passwords. **Profile fields**, **Labels** and **Badges** shape profiles and topics.
+
+**Change** next to a name gives a member another one. The page also lists earlier names. They stay reserved until you choose **Forget**. Under **General** you decide whether members may change their name themselves (off at first), how long they wait between two changes, and how long profiles show the old name. Every change is in the log.
 
 If somebody lost their second factor, or you locked yourself out, use the [command line](COMMAND-LINE.md): `member:reset-2fa`, `member:password`.
 

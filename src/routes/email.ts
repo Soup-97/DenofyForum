@@ -4,7 +4,7 @@ import { get, post, notFound, HttpError, type Ctx } from "../http.ts";
 import { html } from "../html.ts";
 import { mailEnabled } from "../config.ts";
 import { db } from "../db.ts";
-import { checkEmail, nameKey } from "../auth.ts";
+import { byLogin, checkEmail } from "../auth.ts";
 import { checkMail } from "../rules.ts";
 import { reauth } from "./reauth.ts";
 import { HOUR, Limiter } from "../util.ts";
@@ -27,8 +27,8 @@ post("/forgot", async (c) => {
   const name = (await c.form()).str("name");
   if (perIp.blocked(c.net)) return c.html(forgotPage(c, "Too many requests from your connection. Try again in an hour."), 429);
   perIp.hit(c.net);
-  const u = db.get("SELECT * FROM users WHERE (username_key = ? OR email = ?) AND deleted_at IS NULL", nameKey(name), name.toLowerCase());
-  if (u && !perAccount.blocked(`reset:${u.id}`)) {
+  const u = byLogin(name);
+  if (u && !u.deleted_at && !perAccount.blocked(`reset:${u.id}`)) {
     perAccount.hit(`reset:${u.id}`);
     sendReset(u);
   }
@@ -76,14 +76,6 @@ post("/account/email", async (c) => {
   perAccount.hit(`confirm:${u.id}`);
   sendConfirmation(u, email);
   return c.redirect("/account", tr`We've sent a link to ${email}. The change takes effect once you confirm it.`);
-});
-post("/account/notifications", async (c) => {
-  const u = c.need();
-  const f = await c.form();
-  const on = (k: string) => (f.has(k) ? 1 : 0);
-  // The first weekly letter comes a week after somebody asked for it.
-  db.run("UPDATE users SET mail_mentions = ?, mail_replies = ?, mail_messages = ?, mail_topics = ?, mail_weekly = ?, weekly_at = CASE WHEN mail_weekly = 0 THEN ? ELSE weekly_at END WHERE id = ?", on("mentions"), on("replies"), on("messages"), on("topics"), on("weekly"), Date.now(), u.id);
-  return c.redirect("/account", "Email settings saved.");
 });
 
 /* ---------- Unsubscribing without logging in ---------- */

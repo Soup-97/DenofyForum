@@ -7,6 +7,7 @@ Run `npm run denofy` without a command for the list. Most commands work while th
 | `status`, `check` | Numbers about the forum; look for damage in the database |
 | `members [search] [--group name]` | List members |
 | `member:add <name> <email> [--group name]` | Create an account |
+| `member:rename <name> <new name>` | Give a member another name. The old one stays reserved |
 | `member:password <name>` | Set a new password |
 | `member:group <name> <group>` | Change the main group |
 | `member:logout <name>` | Log out everywhere and delete API keys |

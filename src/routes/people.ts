@@ -4,7 +4,7 @@ import { get, post, forbidden, notFound, HttpError, type Ctx } from "../http.ts"
 import { block } from "../hooks.ts";
 import { html, raw, type Raw } from "../html.ts";
 import { db, type Row } from "../db.ts";
-import { idList } from "../access.ts";
+import { type Access, idList } from "../access.ts";
 import { symbol } from "../icons.ts";
 import { isBanned } from "../auth.ts";
 import { Limiter, HOUR, fmt, plural, shortDate, url } from "../util.ts";
@@ -17,6 +17,8 @@ import { badgeView, fieldValue, peopleTabs, watchMenu } from "./community.ts";
 import * as C from "../community.ts";
 import { memberTools, teamBox, workloadView } from "./tools.ts";
 import { checkText, REFUSED } from "../rules.ts";
+import * as W from "../who.ts";
+import { formerly, reactionsOf, solutionsOf } from "./members.ts";
 import { LEVELS, NEW, nextLevel, trustOf } from "../trust.ts";
 
 get("/members", (c) => {
@@ -37,31 +39,31 @@ get("/member/:id", (c) => {
   const u = db.get("SELECT u.*, g.name group_name, g.is_staff FROM users u JOIN groups g ON g.id = u.group_id WHERE u.id = ?", c.id);
   if (!u) throw notFound("This member doesn't exist.");
   if (u.deleted_at) throw notFound("This account was deleted.");
-  const recent = db.all(
+  const recent = !W.seesProfile(c.access, u) ? [] : db.all(
     `SELECT p.id, p.body, p.created_at, t.title FROM posts p JOIN topics t ON t.id = p.topic_id
      WHERE p.user_id = ? AND p.deleted_at IS NULL AND ${F.visibleTopics(c.access)} ORDER BY p.id DESC LIMIT 10`, u.id);
-  const got: number = db.value("SELECT COUNT(*) FROM reactions r JOIN posts p ON p.id = r.post_id WHERE p.user_id = ? AND p.deleted_at IS NULL", u.id);
-  const solved: number = db.value("SELECT COUNT(*) FROM topics t JOIN posts p ON p.id = t.solution_id WHERE p.user_id = ? AND t.deleted_at IS NULL", u.id);
+  const all = W.seesProfile(c.access, u), online = W.seesOnline(c.access, u);
   const banned = isBanned(u);
   const blocked = c.user ? !!db.get("SELECT 1 FROM blocks WHERE user_id = ? AND blocked_id = ?", c.user.id, u.id) : false;
   const history = c.access.isStaff ? db.all("SELECT * FROM decisions WHERE user_id = ? ORDER BY id DESC LIMIT 20", u.id) : [];
   const mayBan = c.access.isStaff && c.user!.id !== u.id && (!u.is_staff || c.access.isAdmin);
-  const title = u.title || C.rankFor(C.ranks(), u.post_count), values = C.valuesFor(c.access, u.id), groups = C.groupsOf(u.id);
+  const title = u.title || C.rankFor(C.ranks(), u.post_count), values = C.valuesFor(c.access, u.id), groups = all ? C.groupsOf(u.id) : [];
   const blogs = [...c.access.nodes.values()].filter((n) => n.kind === "blogs" && c.access.can("view", n.id) && db.get("SELECT 1 FROM topics WHERE forum_id = ? AND user_id = ? AND deleted_at IS NULL LIMIT 1", n.id, u.id));
   const by = c.access.isStaff && u.invited_by && db.get("SELECT id, username FROM users WHERE id = ?", u.invited_by);
   return c.html(layout(c, { title: u.username, body: html`
-    ${u.cover_at && html`<img class="cover" src="/cover/${u.id}?v=${u.cover_at}" alt="" width="1200" height="300">`}<div class="profile panel">${avatar(u as any, "xl")}<div><h1>${u.username}</h1>
+    ${u.cover_at && all && html`<img class="cover" src="/cover/${u.id}?v=${u.cover_at}" alt="" width="1200" height="300">`}<div class="profile panel">${avatar(u as any, "xl")}<div><h1>${u.username}</h1>
       <p>${title}${u.is_staff ? html` <span class="tag team">${tr(u.group_name)}</span>` : ""}${groups.map((g) => html` <span class="tag">${g.name}</span>`)}${banned && html` <span class="tag bad">Banned</span>`}</p>
-      <p class="hint">${u.location && `${u.location}. `}Joined ${shortDate(u.created_at)}, last seen: ${when(u.last_seen_at)}${by && html`. Invited by ${userLink(by.id, by.username)}`}</p></div>
-      ${c.user && c.user.id !== u.id ? html`<a class="btn" href="/messages/new?to=${encodeURIComponent(u.username)}">Send message</a>
+      ${formerly(c, u)}<p class="hint">${all && u.location && `${u.location}. `}Joined ${shortDate(u.created_at)}${online && html`, last seen: ${when(u.last_seen_at)}`}${by && html`. Invited by ${userLink(by.id, by.username)}`}</p></div>
+      ${c.user && c.user.id !== u.id ? html`${W.mayWrite(c.access, u) && html`<a class="btn" href="/messages/new?to=${encodeURIComponent(u.username)}">Send message</a>`}
         ${(blocked || !u.is_staff) && html`<form method="post" action="/member/${u.id}/block"><button class="btn quiet" name="on" value="${blocked ? 0 : 1}">${blocked ? tr("Unblock") : tr("Block")}</button></form>`}${watchMenu(c, "member", u.id, u.username)}` : ""}
       ${blogs.map((n) => html`<a class="btn quiet" href="${url("forum", n.id, n.title)}?by=${u.id}">${symbol(n.icon || "book")}${n.title}</a>`)}
       ${c.user?.id === u.id ? html`<a class="btn quiet" href="/account">Edit profile</a>` : ""}</div>
-    <dl class="stats"><div><dt>Posts</dt><dd>${fmt(u.post_count)}</dd></div><div><dt>Reactions received</dt><dd>${fmt(got)}</dd></div><div><dt>Solutions</dt><dd>${fmt(solved)}</dd></div></dl>
-    ${u.bio && html`<section><h2>About me</h2><div class="panel form prose">${raw(F.render(u.bio).html)}</div></section>`}
-    ${values.length > 0 && html`<section><h2>Profile</h2><dl class="panel facts">${values.map((f) => html`<div><dt>${f.title}</dt><dd>${fieldValue(f)}</dd></div>`)}</dl></section>`}${badgeView(c, u)}
-    <section><h2>Recent posts</h2>${recent.length ? html`<ul class="hits panel">${recent.map((p) => html`<li><h3><a href="/post/${p.id}">${p.title}</a></h3>
-      <p>${p.body.slice(0, 200)}${p.body.length > 200 ? "…" : ""}</p><p class="hint">${when(p.created_at)}</p></li>`)}</ul>` : html`<p class="empty panel">No posts yet.</p>`}</section>
+    ${c.access.isStaff && c.user!.id !== u.id && (u.see_profile !== "all" || u.see_online !== "all") && html`<p class="note">You see more here than others because you're in the team. This member shows ${u.see_profile === "all" ? tr("the last visit") : u.see_online === "all" ? tr("the details") : tr("the details and the last visit")} only to some people.</p>`}
+    <dl class="stats"><div><dt>Posts</dt><dd>${fmt(u.post_count)}</dd></div>${all && html`<div><dt>Reactions received</dt><dd>${fmt(reactionsOf(u.id))}</dd></div><div><dt>Solutions</dt><dd>${fmt(solutionsOf(u.id))}</dd></div>`}</dl>
+    ${!all && html`<p class="empty panel">${tr`${u.username} shows more only to some people.`}</p>`}${u.bio && all && html`<section><h2>About me</h2><div class="panel form prose">${raw(F.render(u.bio).html)}</div></section>`}
+    ${values.length > 0 && html`<section><h2>Profile</h2><dl class="panel facts">${values.map((f) => html`<div><dt>${f.title}</dt><dd>${fieldValue(f)}</dd></div>`)}</dl></section>`}${all && badgeView(c, u)}
+    ${all && html`<section><h2>Recent posts</h2>${recent.length ? html`<ul class="hits panel">${recent.map((p) => html`<li><h3><a href="/post/${p.id}">${p.title}</a></h3>
+      <p>${p.body.slice(0, 200)}${p.body.length > 200 ? "…" : ""}</p><p class="hint">${when(p.created_at)}</p></li>`)}</ul>` : html`<p class="empty panel">No posts yet.</p>`}</section>`}
     ${mayBan && html`<section><h2>Moderation</h2>
       <p>${plural(M.activePoints(u.id), "warning point", "warning points")}. <a href="/member/${u.id}/warn">Warn ${u.username}</a></p>
       ${history.length > 0 && html`<div class="panel scroll"><table><tbody>${history.map((d) => html`<tr><td>${when(d.created_at)}</td><td>${({ warning: tr`Warning, ${plural(d.points, "point", "points")}`, ban: tr("Ban"), post: tr("Post removed"), topic: tr("Topic removed") } as Record<string, string>)[d.kind]}${d.withdrawn_at && html` <span class="tag">Withdrawn</span>`}</td><td>${d.reason}</td></tr>`)}</tbody></table></div>`}
@@ -85,15 +87,15 @@ const logged = (action: string) => { const i = action.indexOf(": "); return i < 
 get("/notifications", (c) => {
   c.need();
   const list = F.notices(c.access);
-  const alerts = db.all("SELECT * FROM alerts WHERE user_id = ? ORDER BY id DESC LIMIT 30", c.user!.id);
+  const alerts = db.all("SELECT * FROM alerts WHERE user_id = ? AND hidden = 0 ORDER BY id DESC LIMIT 30", c.user!.id);
   const activity = [...list.map((n) => ({ at: n.created_at as number, view: html`<li${!n.read_at && raw(' class="fresh"')}>${avatar({ id: n.actor_id, username: n.username, avatar_at: n.avatar_at })}
       <p><a href="/notification/${n.id}">${NOTICE[n.type](n.username, n.title)}</a><span>${when(n.created_at)}</span></p></li>` })),
     ...alerts.map((a) => ({ at: a.created_at as number, view: html`<li${!a.read_at && raw(' class="fresh"')}><p><a href="/alert/${a.id}"><b>${a.text}</b></a><span>${when(a.created_at)}</span></p></li>` }))].sort((a, b) => b.at - a.at);
   const decisions = db.all("SELECT * FROM decisions WHERE user_id = ? ORDER BY id DESC LIMIT 20", c.user!.id);
   const waiting = db.all("SELECT p.id, p.pending, t.pending topic_pending, t.title FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.user_id = ? AND (p.pending > 0 OR (t.pending > 0 AND t.first_post_id = p.id)) ORDER BY p.id DESC LIMIT 20", c.user!.id);
   const reports = db.all("SELECT r.*, t.title FROM reports r JOIN posts p ON p.id = r.post_id JOIN topics t ON t.id = p.topic_id WHERE r.user_id = ? AND r.outcome <> '' ORDER BY r.handled_at DESC LIMIT 10", c.user!.id);
-  return c.html(layout(c, { title: tr("Notifications"), narrow: true, body: html`<div class="head"><h1>Notifications</h1>
-    ${(list.some((n) => !n.read_at) || alerts.some((a) => !a.read_at) || decisions.some((d) => !d.read_at) || reports.some((r) => !r.seen_at)) && html`<form method="post" action="/notifications/read"><button class="btn quiet">Mark all as read</button></form>`}</div>
+  return c.html(layout(c, { title: tr("Notifications"), narrow: true, body: html`<div class="head"><h1>Notifications</h1><div class="row"><a class="btn quiet" href="/account/notifications">Settings</a>
+    ${(list.some((n) => !n.read_at) || alerts.some((a) => !a.read_at) || decisions.some((d) => !d.read_at) || reports.some((r) => !r.seen_at)) && html`<form method="post" action="/notifications/read"><button class="btn quiet">Mark all as read</button></form>`}</div></div>
     ${waiting.length > 0 && html`<h2>Waiting for a moderator</h2><ul class="people one panel">${waiting.map((w) => html`<li><p><a href="/post/${w.id}"><b>${w.title}</b></a><span>${Math.max(w.pending, w.topic_pending) === 2 ? tr("Hidden after several reports until a moderator has decided") : tr("Will appear once a moderator has approved it")}</span></p></li>`)}</ul>`}
     ${decisions.length > 0 && html`<h2>From the moderators</h2><ul class="people one panel">${decisions.map((d) => html`<li${!d.read_at && raw(' class="fresh"')}><p><a href="/decision/${d.id}"><b>${M.what(d)}</b></a>${d.withdrawn_at && html` <span class="tag good">Withdrawn</span>`}${d.answered_at && html` <span class="tag">Answered</span>`}<span>${when(d.created_at)}: ${d.reason.slice(0, 120)}</span></p></li>`)}</ul>`}
     ${reports.length > 0 && html`<h2>Your reports</h2><ul class="people one panel">${reports.map((r) => html`<li${!r.seen_at && raw(' class="fresh"')}><p><b>${r.outcome === "removed" ? tr("The post you reported was removed") : tr("We looked at your report and left the post online")}</b><span>${r.title}, ${when(r.handled_at)}${r.note && html`: ${r.note}`}</span></p></li>`)}</ul>`}
@@ -116,17 +118,14 @@ get("/alert/:id", (c) => {
 });
 /** The newest thing nobody has looked at, for a message from the browser. */
 get("/api/news", (c) => {
-  const u = c.need(), n = F.notices(c.access).find((x) => !x.read_at), a = db.get("SELECT * FROM alerts WHERE user_id = ? AND read_at IS NULL ORDER BY id DESC LIMIT 1", u.id);
-  const m = db.get(`SELECT c.id, c.title, x.created_at, w.username FROM conversation_members m JOIN conversations c ON c.id = m.conversation_id JOIN messages x ON x.id = c.last_message_id JOIN users w ON w.id = x.user_id
-    WHERE m.user_id = ? AND x.id > m.last_read_id AND x.user_id <> m.user_id ORDER BY x.id DESC LIMIT 1`, u.id);
-  const all = [...(n ? [{ at: n.created_at, title: LINE[n.type](n.username, n.title), url: `/notification/${n.id}` }] : []), ...(a ? [{ at: a.created_at, title: a.text, url: `/alert/${a.id}` }] : []),
-    ...(m ? [{ at: m.created_at, title: tr`${m.username} sent you a message: ${m.title}`, url: `/messages/${m.id}` }] : [])].sort((x, y) => y.at - x.at);
-  const more = F.unreadNotices(c.access) + F.unreadConversations(u.id) - 1;
-  return c.json({ title: all[0]?.title ?? "Something new on the forum", url: all[0]?.url ?? "/notifications", body: more > 0 ? tr`and ${more} more` : "" });
+  c.need();
+  const [x, ...more] = F.newsToPush(c.access);
+  const title = !x ? tr("Something new on the forum") : x.source === "notice" ? LINE[x.type](x.username, x.title) : x.source === "decision" ? M.what(x) : x.source === "message" ? tr`${x.username} sent you a message: ${x.title}` : x.title;
+  return c.json({ title, url: x ? `/${x.source === "message" ? "messages" : x.source === "notice" ? "notification" : x.source}/${x.id}` : "/notifications", body: more.length ? tr`and ${more.length} more` : "" });
 });
 post("/notifications/read", (c) => {
   const u = c.need();
-  for (const table of ["notifications", "decisions", "alerts"]) db.run(`UPDATE ${table} SET read_at = ? WHERE user_id = ? AND read_at IS NULL`, Date.now(), u.id);
+  for (const table of ["notifications", "decisions", "alerts"]) db.run(`UPDATE ${table} SET read_at = ? WHERE user_id = ? AND read_at IS NULL${table === "decisions" ? "" : " AND hidden = 0"}`, Date.now(), u.id);
   db.run("UPDATE reports SET seen_at = ? WHERE user_id = ? AND outcome <> '' AND seen_at IS NULL", Date.now(), u.id);
   return c.redirect("/notifications");
 });
@@ -135,8 +134,8 @@ post("/notifications/read", (c) => {
 
 const pmLimit = new Limiter(30, HOUR), pmLimitNew = new Limiter(10, HOUR);
 const refused = (c: Ctx, text: string) => !c.access.isStaff && checkText(text) === "refuse" ? REFUSED : "";
-/** The name of a recipient who has blocked the sender, if any. */
-const refusing = (from: number, to: number[]) => to.filter((id) => F.blockedBy(id).has(from)).map((id) => db.value("SELECT username FROM users WHERE id = ?", id))[0];
+/** The name of a recipient who has blocked the sender or only takes messages from others, if any. */
+const refusing = (a: Access, to: number[]) => to.map((id) => db.get("SELECT id, username, may_write FROM users WHERE id = ?", id)!).find((u) => F.blockedBy(u.id).has(a.user!.id) || !W.mayWrite(a, u))?.username as string | undefined;
 function pmThrottle(c: Ctx) {
   c.needConfirmed();
   if (c.access.isStaff) return;
@@ -173,7 +172,7 @@ post("/messages/new", async (c) => {
   const missing = found.filter(([, x]) => !x).map(([n]) => n);
   const ids = found.flatMap(([, x]) => (x && x.id !== u.id ? [x.id] : []));
   const error = missing.length ? tr`No member named ${missing.join(", ")}.` : !ids.length ? "Enter at least one other member."
-    : refusing(u.id, ids) ? tr`${refusing(u.id, ids)} doesn't accept messages from you.`
+    : refusing(c.access, ids) ? tr`${refusing(c.access, ids)} doesn't accept messages from you.`
     : ids.length > 10 ? "Ten recipients at most." : F.checkTitle(v.title) || F.checkBody(v.body) || refused(c, `${v.title} ${v.body}`);
   if (error) return c.html(newPage(c, v, error), 422);
   pmThrottle(c);
@@ -213,7 +212,9 @@ post("/messages/:id", async (c) => {
 });
 function messageProblem(c: Ctx, x: Row, body: string): string {
   const others = members(x.id).filter((m) => m.id !== c.user!.id);
-  const blocker = others.length === 1 && refusing(c.user!.id, [others[0].id]);
+  // Whoever wrote here before wants an answer, whatever their settings say. A block still counts.
+  const [other] = others, talks = () => !!db.get("SELECT 1 FROM messages WHERE conversation_id = ? AND user_id = ? LIMIT 1", x.id, other.id);
+  const blocker = others.length === 1 && (F.blockedBy(other.id).has(c.user!.id) ? other.username : !talks() && refusing(c.access, [other.id]));
   return blocker ? tr`${blocker} doesn't accept messages from you.` : F.checkBody(body) || refused(c, body);
 }
 /** The same for the API. Returns the number of the new message. */

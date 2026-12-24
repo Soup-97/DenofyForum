@@ -374,7 +374,7 @@ post("/account/push", async (c) => {
   P.addDevice(u.id, endpoint, deviceName(String(c.req.headers["user-agent"] ?? "")) || "Browser");
   return c.json({ ok: true });
 });
-post("/account/push/:id/delete", (c) => { db.run("DELETE FROM push_devices WHERE id = ? AND user_id = ?", c.id, c.need().id); return c.redirect("/account#push", "This browser won't get any more messages."); });
+post("/account/push/:id/delete", (c) => { db.run("DELETE FROM push_devices WHERE id = ? AND user_id = ?", c.id, c.need().id); return c.redirect("/account/notifications#push", "This browser won't get any more messages."); });
 export const pushSection = (u: Row) => { const list = P.devices(u.id); return html`<section class="panel form" id="push"><h2>Messages from the browser</h2><p>Hear about replies and messages even when the forum is closed. The message service of your browser only learns that there is something new, not what.</p>
   <p data-push="${P.publicKey()}" hidden><button type="button" class="btn quiet">Turn on in this browser</button> <span role="status"></span></p><noscript><p>This needs JavaScript.</p></noscript>
   ${list.length > 0 && html`<ul class="devices">${list.map((d) => html`<li><p>${d.device}<span class="hint">Since ${shortDate(d.created_at)}</span></p><form method="post" action="/account/push/${d.id}/delete"><button class="btn quiet small">Turn off<span class="sr"> for ${d.device}</span></button></form></li>`)}</ul>`}</section>`; };

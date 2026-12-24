@@ -100,6 +100,8 @@ test("Names after @: members only, people from the topic first, nobody who is go
   assert.equal(await inTopic(open), "Anton");
   F.createReply(db.get("SELECT * FROM topics WHERE id = ?", secret)!, uid("Anton"), "Text");
   assert.notEqual(await inTopic(secret), "Anton", "says nothing about topics one can't see");
+  db.run("UPDATE users SET last_seen_at = 9e12, see_online = 'nobody' WHERE username = 'Anke'"); db.run("UPDATE users SET last_seen_at = 8e12 WHERE username = 'Andi'");
+  assert.equal((await names("an"))[0], "Andi", "the order doesn't tell who is online but hides it");
   db.run("INSERT INTO blocks (user_id, blocked_id) VALUES (?, ?)", uid("Anna"), uid("Andi"));
   db.run("UPDATE users SET banned_at = 1 WHERE username = 'Anke'"); db.run("UPDATE users SET deleted_at = 1 WHERE username = 'Anton'");
   assert.deepEqual(await names("an"), ["An_dy"]);

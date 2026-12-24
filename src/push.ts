@@ -6,7 +6,7 @@ import { createPrivateKey, generateKeyPairSync, sign } from "node:crypto";
 import { Access } from "./access.ts";
 import { config } from "./config.ts";
 import { db } from "./db.ts";
-import { unreadConversations, unreadNotices } from "./forum.ts";
+import { newsToPush } from "./forum.ts";
 import { news } from "./live.ts";
 import { saveSettings, settings } from "./settings.ts";
 
@@ -51,7 +51,7 @@ export async function pushDue(now = Date.now(), via: Send = send) {
     if (now - since < DELAY || now - (lastSent.get(userId) ?? 0) < PAUSE) continue;
     news.delete(userId);
     const list = devices(userId), user = list.length && db.get("SELECT * FROM users WHERE id = ? AND deleted_at IS NULL", userId);
-    if (!user || unreadNotices(new Access(user)) + unreadConversations(userId) === 0) continue;
+    if (!user || !newsToPush(new Access(user)).length) continue;
     lastSent.set(userId, now);
     await Promise.all(list.map(async (d) => {
       try {

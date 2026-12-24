@@ -101,14 +101,14 @@ const one = (c: Ctx, id: number) => F.topicList(c.access, `t.id = ${Math.trunc(i
 /* ---------- Forum and member ---------- */
 
 call({ method: "GET", path: "", about: "Name and version of this forum", gives: "name, tagline, api_version, url", fn: () => ({ name: settings().name, tagline: settings().tagline, api_version: API_VERSION, url: config.siteUrl }) });
-call({ method: "GET", path: "/me", scope: "read", about: "The member this key belongs to", gives: "A member, with email and what the key may do", fn: (c) => ({ ...memberJson(c.user!), email: c.user!.email, scopes: [...c.access.scopes!], unread: { notifications: F.unreadNotices(c.access), messages: c.access.allows("messages") ? F.unreadConversations(member(c)) : null } }) });
+call({ method: "GET", path: "/me", scope: "read", about: "The member this key belongs to", gives: "A member, with email and what the key may do", fn: (c) => ({ ...memberJson(c.user!, c.access), email: c.user!.email, scopes: [...c.access.scopes!], unread: { notifications: F.unreadNotices(c.access), messages: c.access.allows("messages") ? F.unreadConversations(member(c)) : null } }) });
 call({ method: "GET", path: "/forums", about: "All categories and forums you can see", gives: "forums", fn: (c) => {
   const seen = new Set(c.access.forums());
   return { forums: [...c.access.nodes.values()].filter((n) => seen.has(n.id) || (n.type === "category" && [...seen].some((id) => c.access.nodes.get(id)!.parent_id === n.id))).map((n) => forumJson(n, c.access)) };
 } });
 call({ method: "GET", path: "/forums/:id", about: "One forum", gives: "A forum", fn: (c) => { if (!c.access.can("view", c.id)) throw notFound("This forum doesn't exist, or you're not allowed to see it."); return forumJson(c.access.nodes.get(c.id)!, c.access); } });
 call({ method: "GET", path: "/labels", about: "All labels", gives: "labels", fn: () => ({ labels: F.labels().map((l) => ({ id: l.id, name: l.name })) }) });
-call({ method: "GET", path: "/members/:id", about: "One member", gives: "A member", fn: (c) => { const u = db.get("SELECT * FROM users WHERE id = ? AND deleted_at IS NULL", c.id); if (!u) throw notFound("This member doesn't exist."); return memberJson(u); } });
+call({ method: "GET", path: "/members/:id", about: "One member", gives: "A member", fn: (c) => { const u = db.get("SELECT * FROM users WHERE id = ? AND deleted_at IS NULL", c.id); if (!u) throw notFound("This member doesn't exist."); return memberJson(u, c.access); } });
 
 /* ---------- Topics ---------- */
 
@@ -237,7 +237,7 @@ call({ method: "GET", path: "/search", about: "Search in titles and texts", quer
 /* ---------- Personal ---------- */
 
 call({ method: "GET", path: "/notifications", scope: "read", about: "Your notifications, newest first", gives: "notifications", fn: (c) => ({ notifications: F.notices(c.access).map((n) => ({ id: n.id, type: n.type, by: { id: n.actor_id, name: n.username }, topic: n.title, post_id: n.post_id, created_at: iso(n.created_at), read: !!n.read_at, url: absolute(`/notification/${n.id}`) })) }) });
-call({ method: "POST", path: "/notifications/read", scope: "write", about: "Mark all notifications as read", gives: "", fn: (c) => { db.run("UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL", Date.now(), member(c)); } });
+call({ method: "POST", path: "/notifications/read", scope: "write", about: "Mark all notifications as read", gives: "", fn: (c) => { db.run("UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL AND hidden = 0", Date.now(), member(c)); } });
 const conversation = (c: Ctx): Row => {
   const x = db.get("SELECT c.* FROM conversations c JOIN conversation_members m ON m.conversation_id = c.id WHERE c.id = ? AND m.user_id = ?", c.id, member(c));
   if (!x) throw notFound("This conversation doesn't exist, or you're not part of it.");
