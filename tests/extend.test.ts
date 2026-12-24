@@ -208,7 +208,7 @@ test("Style editor: colours, fonts, own CSS, logo", async () => {
   await admin.post("/admin/style/css", { css: ".mine { top: 0 }" });
   assert.match(await css(guest), /\.mine/); assert.doesNotMatch(await css(admin, "/admin/style"), /\.mine/);
   const mine = T.parseTheme(JSON.parse((await admin.get("/admin/style/file")).text));
-  assert.deepEqual([mine.header, mine.corners, mine.light.accent, mine.css], ["color", 0, day, ".mine { top: 0 }"]);
+  assert.deepEqual([mine.header, mine.corners, mine.light.accent, mine.css.endsWith("\n.mine { top: 0 }")], ["color", 0, day, true]);
   const send = (name: string, data: Buffer) => admin.send("POST", `/admin/style/${name}`, data, { accept: "application/json" });
   assert.equal((await send("logo", Buffer.from("<html><svg></svg></html>"))).status, 422);
   assert.equal((await send("logo", Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>1</script></svg>'))).status, 200);
@@ -218,21 +218,25 @@ test("Style editor: colours, fonts, own CSS, logo", async () => {
   await admin.post("/admin/style", {}); await admin.post("/admin/style/css", { css: "" });
 });
 
-test("Forums have an emoji or their first letter", async () => {
-  assert.equal(db.value("SELECT icon FROM nodes WHERE title = 'Kitchen'"), "🍳");
-  await admin.post("/admin/forums/new", { type: "forum", title: "<b>", icon: "<script>", "r-1-view": "on" });
-  assert.match((await guest.get("/")).text, /class="sign-f"[^>]*>🍳<\/span>[\s\S]*class="sign-f"[^>]*>&lt;<\/span>/);
+test("Forums have a symbol, and an earlier emoji stays until another is chosen", async () => {
+  const id = db.value("SELECT id FROM nodes WHERE title = 'Kitchen'"), icon = () => db.value("SELECT icon FROM nodes WHERE id = ?", id);
+  db.run("UPDATE nodes SET icon = '🍳' WHERE id = ?", id);
+  await admin.post(`/admin/forums/${id}`, { type: "forum", title: "Kitchen", icon: "🍳", "r-1-view": "on", "r-2-view": "on", "r-2-topic": "on", "r-2-reply": "on" }); assert.equal(icon(), "🍳");
+  assert.match((await guest.get("/")).text, /class="sign-f"[^>]*>🍳<\/span>/); assert.match((await admin.get(`/admin/forums/${id}`)).text, /value="🍳" checked/);
+  await admin.post("/admin/forums/new", { type: "forum", title: "<b>", icon: "<script>", "r-1-view": "on" }); assert.equal(db.value("SELECT icon FROM nodes WHERE title = '<b>'"), "");
+  await admin.post(`/admin/forums/${id}`, { type: "forum", title: "Kitchen", icon: "coffee", "r-1-view": "on", "r-2-view": "on", "r-2-topic": "on", "r-2-reply": "on" }); assert.equal(icon(), "coffee");
+  assert.match((await guest.get("/")).text, /class="sign-f" aria-hidden="true"><svg class="icon"/);
 });
 
 test("First page: picture, news, own menu entries, colours of groups", async () => {
   assert.equal((await anna.get("/admin/home")).status, 403); assert.equal((await anna.post("/admin/home", { tagline: "x" })).status, 403);
   const save = (more: Record<string, string>) => admin.post("/admin/home", { tagline: "Hello", bannerText: "Come in", newsForum: "1", menuLinks: "", ...more });
-  for (const bad of ["Play", "Play | javascript:alert(1)", "Play | //evil.example", "Play | data:text/html,x", "| /rules", "Play | /\\\\evil.example"]) assert.equal((await save({ menuLinks: bad })).status, 422, bad);
-  assert.equal((await save({ menuLinks: "🎮 Play <b> | https://play.example\nRules | /rules" })).status, 303);
+  for (const bad of ["Play", "Play | javascript:alert(1)", "Play | //evil.example", "Play | data:text/html,x", "| /rules", "Play | /\\\\evil.example", "Play | /x | nosuch"]) assert.equal((await save({ menuLinks: bad })).status, 422, bad);
+  assert.equal((await save({ menuLinks: "Play <b> | https://play.example | game\nRules | /rules", footerText: "Made <by> us", footerLinks: "Wiki | https://wiki.example", socialLinks: "https://discord.gg/abc\nhttps://social.example/@us" })).status, 303);
   await anna.post("/new-topic", { forum: "1", title: "With <picture>", body: "![A view](https://pics.example/a.png?x=1&y=2)" });
   const home = (await guest.get("/")).text;
-  assert.match(home, /<a href="https:\/\/play\.example"><span class="sign" aria-hidden="true">🎮<\/span><span>Play &lt;b&gt;<\/span>/); assert.match(home, /class="tiles"><li><img src="https:\/\/pics\.example\/a\.png\?x=1&amp;y=2" alt="" loading="lazy"><div><h3><a [^>]*>With &lt;picture&gt;/); assert.match(home, /Come in/); assert.doesNotMatch(home, /class="intro hero"/);
-  await anna.post("/new-topic", { forum: "1", title: "Secret ending", body: "Look:\n\n>! ![x](https://pics.example/spoiler.png)" }); assert.doesNotMatch((await guest.get("/")).text, /spoiler\.png/);
+  assert.match(home, /<a href="https:\/\/play\.example"><svg class="icon"[^]*?<\/svg><span>Play &lt;b&gt;<\/span>/); assert.match(home, /Made &lt;by&gt; us[^]*href="https:\/\/discord\.gg\/abc" rel="me noopener" aria-label="Discord"[^]*aria-label="social\.example"[^]*href="https:\/\/wiki\.example">Wiki</); assert.equal((await save({ socialLinks: "javascript:alert(1)" })).status, 422); assert.match(home, /class="tiles"><li><img src="https:\/\/pics\.example\/a\.png\?x=1&amp;y=2" alt="" loading="lazy"><div><h3><a [^>]*>With &lt;picture&gt;/); assert.match(home, /Come in/); assert.doesNotMatch(home, /class="intro hero"/);
+  await anna.post("/new-topic", { forum: "1", title: "Secret ending", body: "Look:\n\n:::spoiler End\n![x](https://pics.example/spoiler.png)\n:::" }); assert.doesNotMatch((await guest.get("/")).text, /spoiler\.png/);
   const secret = (await admin.post("/admin/forums/new", { type: "forum", title: "Hidden" })).status; assert.equal(secret, 303);
   const id = db.value("SELECT id FROM nodes WHERE title = 'Hidden'"); await admin.post("/new-topic", { forum: String(id), title: "Only for us", body: "Text" });
   await save({ newsForum: String(id) }); assert.doesNotMatch((await guest.get("/")).text, /Only for us|class="tiles"/); assert.match((await admin.get("/")).text, /class="tiles"/);

@@ -40,7 +40,7 @@ export function palette(bar: string, accent: string, t?: Pick<Theme, "light" | "
 /** Fonts that devices bring along, so nothing has to be loaded from anywhere. */
 export const FONTS: Record<string, [label: string, stack: string]> = {
   "": ["As the theme has it", ""],
-  standard: ["Standard", '"Avenir Next", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif'],
+  standard: ["Standard", 'Geist, "Segoe UI", system-ui, sans-serif'],
   system: ["The device's own", "system-ui, sans-serif"],
   classic: ["Classic", 'Helvetica, Arial, "Liberation Sans", sans-serif'],
   wide: ["Wide", 'Verdana, "DejaVu Sans", sans-serif'],

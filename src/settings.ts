@@ -23,8 +23,12 @@ const defaults = {
   bannerText: "",
   /** The latest topics of this forum are shown as tiles on the first page. 0 = none. */
   newsForum: "0",
-  /** More entries for the menu, one per line: 🎮 Label | https://… */
+  /** More entries for the menu, one per line: Label | https://… | symbol */
   menuLinks: "",
+  /** Footer: a few words about the forum, more links (as in the menu), and profiles elsewhere, one address per line. */
+  footerText: "",
+  footerLinks: "",
+  socialLinks: "",
   registration: "1",
   /** How many approved posts a member needs before new ones appear right away. 0 = off. */
   approval: "0",

@@ -197,8 +197,8 @@ function sameOrigin(req: IncomingMessage): boolean {
   try { return new URL(origin).host === req.headers.host; } catch { return false; }
 }
 
-const MIME: Record<string, string> = { ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png" };
-const STATIC = /^\/static\/([\w-]+\.(?:css|js|svg|png))$/;
+const MIME: Record<string, string> = { ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2" };
+const STATIC = /^\/static\/([\w-]+\.(?:css|js|svg|png|woff2))$/;
 
 const SECURITY = {
   "Content-Security-Policy":

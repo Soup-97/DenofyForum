@@ -1,3 +1,7 @@
+/* Forums as rows of a table. */
+.forums { display: block; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+.forums > li { border: 0; border-radius: 0; background: none; box-shadow: none; } .forums > li + li { border-top: 1px solid var(--line); }
+@media (min-width: 901px) { .forums > li { grid-template-columns: 44px minmax(0, 1fr) 92px 220px; align-items: center; } .forums > li > .num, .forums > li > .recent { grid-column: auto; margin: 0; padding: 0; } .forums > li > .num { display: grid; gap: 0; } .forums > li > .what { min-height: 0; } }
 /* Members stand in a column beside their posts. */
 @media (min-width: 701px) {
   .post { grid-template-columns: 170px minmax(0, 1fr); column-gap: 0; padding: 0; }

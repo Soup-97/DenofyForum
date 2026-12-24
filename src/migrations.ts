@@ -609,6 +609,7 @@ export const migrations: string[] = [
   `,
   /* 12: speed, colours of groups */
   `
+  UPDATE badges SET icon = CASE icon WHEN '🌱' THEN 'plant' WHEN '💬' THEN 'chat' WHEN '🔧' THEN 'wrench' WHEN '🎓' THEN 'study' WHEN '⭐' THEN 'starred' WHEN '🎂' THEN 'calendar' WHEN '🏅' THEN 'medal' ELSE icon END;
   CREATE INDEX topics_pending ON topics(id) WHERE pending = 1;
   CREATE INDEX topics_alone ON topics(created_at) WHERE reply_count = 0 AND locked = 0;
   CREATE INDEX topics_unread ON topics(forum_id, last_post_id DESC);

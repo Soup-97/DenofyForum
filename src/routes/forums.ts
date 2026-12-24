@@ -14,6 +14,7 @@ import { bulkBar, mayMakeWiki } from "./tools.ts";
 import { isNewcomer, listTabs, support, watchMenu, welcome } from "./community.ts";
 import * as C from "../community.ts";
 import { block, emit } from "../hooks.ts";
+import { symbol } from "../icons.ts";
 import { asset } from "../style.ts";
 import { dropDraft, schedule } from "../drafts.ts";
 import { ofPost } from "../files.ts";
@@ -33,11 +34,11 @@ function forumRow(c: Ctx, n: Row, unread: Set<number>, last: Map<number, Row>): 
   const kids = [...c.access.nodes.values()].filter((k) => k.parent_id === n.id && c.access.can("view", k.id));
   const t = last.get(n.last_topic_id);
   const fresh = [n, ...kids].some((k) => unread.has(k.id));
-  return html`<li class="forum${fresh ? " fresh" : ""}">${forumSign(n)}
+  return html`<li class="forum panel${fresh ? " fresh" : ""}">${forumSign(n)}
     <div class="what"><h3><a href="${url("forum", n.id, n.title)}">${n.title}</a>${fresh && html`<span class="new">new</span>`}</h3>
       ${n.description && html`<p>${n.description}</p>`}
-      ${kids.length > 0 && html`<p class="kids">${kids.map((k) => html`<a href="${url("forum", k.id, k.title)}">${k.title}</a>`)}</p>`}</div>
-    <p class="num"><b>${fmt(n.topic_count)}</b> ${counted(n.topic_count, "topic", "topics")}<br><b>${fmt(n.post_count)}</b> ${counted(n.post_count, "post", "posts")}</p>
+      ${kids.length > 0 && html`<p class="kids">${kids.map((k) => html`<a href="${url("forum", k.id, k.title)}">${symbol(k.icon || "chat")}${k.title}</a>`)}</p>`}</div>
+    <p class="num"><span><b>${fmt(n.topic_count)}</b> ${counted(n.topic_count, "topic", "topics")}</span> <span><b>${fmt(n.post_count)}</b> ${counted(n.post_count, "post", "posts")}</span></p>
     ${t ? html`<div class="recent">${avatar({ id: t.last_user_id, username: t.username, avatar_at: t.avatar_at }, "s")}
       <p><a href="/post/${t.last_post_id}">${t.title}</a><span>${t.username}, ${when(t.last_post_at)}</span></p></div>` : html`<p class="recent quiet">Nothing posted yet</p>`}</li>`;
 }
@@ -47,7 +48,7 @@ function forumRows(c: Ctx, nodes: Row[], unread: Set<number>): Raw {
     const t = n.last_topic_id && db.get("SELECT t.*, u.username, u.avatar_at FROM topics t JOIN users u ON u.id = t.last_user_id WHERE t.id = ?", n.last_topic_id);
     if (t) last.set(t.id, t);
   }
-  return html`<ul class="forums panel">${nodes.map((n) => forumRow(c, n, unread, last))}</ul>`;
+  return html`<ul class="forums">${nodes.map((n) => forumRow(c, n, unread, last))}</ul>`;
 }
 
 /** The latest topics of one forum with their first picture. */
@@ -57,7 +58,7 @@ function newsTiles(c: Ctx, forum: number): Raw {
   if (!list.length) return html``;
   return html`<section class="news"><h2><a href="${url("forum", n.id, n.title)}">${n.title}</a></h2><ul class="tiles">${list.map((t) => {
     const markup: string = db.value("SELECT html FROM posts WHERE id = ? AND deleted_at IS NULL", t.first_post_id) ?? "", picture = pictureOf(markup);
-    return html`<li${!picture && raw(' class="plain"')}>${picture && html`<img src="${picture}" alt="" loading="lazy">`}<div><h3><a href="${url("topic", t.id, t.title)}">${t.title}</a></h3>${!picture && html`<p class="start">${shorten(plain(markup), 300)}</p>`}<p>${t.username}, ${when(t.created_at)}</p></div></li>`; })}</ul></section>`;
+    return html`<li${!picture && raw(' class="words"')}>${picture && html`<img src="${picture}" alt="" loading="lazy">`}<div><h3><a href="${url("topic", t.id, t.title)}">${t.title}</a></h3>${!picture && html`<p class="start">${shorten(plain(markup).replace(/ (?=[.,;:!?)])/g, ""), 300)}</p>`}<p>${t.username}, ${when(t.created_at)}</p></div></li>`; })}</ul></section>`;
 }
 
 get("/", (c) => {
@@ -239,7 +240,7 @@ function reactionBar(c: Ctx, p: Row, list: Row[]): Raw {
   const body = html`${used.map(([k, r]) => {
     const who = list.filter((x) => x.type === k);
     return pill(k, html`<span aria-hidden="true">${r.icon}</span> ${tr(r.label)} <b>${who.length}</b>`, who.slice(0, 12).map((x) => x.username).join(", "));
-  })}${can && html`<details class="menu react"><summary class="act">React</summary><div>${Object.entries(F.REACTIONS).map(([k, r]) =>
+  })}${can && html`<details class="menu react"><summary class="act">${icon("react")}<span>React</span></summary><div>${Object.entries(F.REACTIONS).map(([k, r]) =>
     html`<button name="type" value="${k}" class="plain"><span aria-hidden="true">${r.icon}</span> ${tr(r.label)}</button>`)}</div></details>`}`;
   return can ? html`<form method="post" action="/post/${p.id}/react" class="reactions">${body}</form>` : html`<div class="reactions">${body}</div>`;
 }
