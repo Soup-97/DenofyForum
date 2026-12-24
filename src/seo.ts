@@ -30,6 +30,8 @@ export function shorten(s: string, max = 160): string {
   const cut = s.slice(0, max - 1);
   return cut.slice(0, cut.lastIndexOf(" ") > max / 2 ? cut.lastIndexOf(" ") : max - 1).replace(/[\s,;:.–-]+$/, "").toWellFormed() + "…";
 }
+/** The first picture of a post that isn't inside a spoiler. */
+export const pictureOf = (markup: string): string | undefined => /<img src="([^"]+)"/.exec(markup.replace(/<details class="spoiler">[\s\S]*?<\/details>/g, ""))?.[1]?.replaceAll("&amp;", "&");
 export const absolute = (path: string) => config.siteUrl + path;
 /** Data inside a script element: no sequence may end the element early. */
 const embed = (data: unknown) => raw(JSON.stringify(data).replace(/[<>&\u2028\u2029]/g, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0")));
@@ -55,7 +57,7 @@ const likes = (n: number) => n ? { interactionStatistic: { "@type": "Interaction
 export function topicMeta(t: Row, first: Row, shown: Row[], page: number, likesOf: (id: number) => number, crumbs: [string, string][]): Meta {
   const path = url("topic", t.id, t.title);
   const text = plain(first.html);
-  const src = /<img src="([^"]+)"/.exec(first.html.replace(/<details class="spoiler">[\s\S]*?<\/details>/g, ""))?.[1]?.replaceAll("&amp;", "&");
+  const src = pictureOf(first.html);
   const image = src?.startsWith("/") ? absolute(src) : src;
   const at = (p: Row) => absolute(path + (page > 1 ? `?page=${page}` : "") + `#p${p.id}`);
   return {

@@ -13,7 +13,7 @@ import { field, layout, pager, problem, select, userLink } from "../views/layout
 import { labels, logAction } from "../forum.ts";
 import { labelTag } from "../views/layout.ts";
 
-const TABS = [["/admin", "General"], ["/admin/themes", "Themes"], ["/admin/style", "Style"], ["/admin/forums", "Forums"], ["/admin/members", "Members"], ["/admin/groups", "Groups"], ["/admin/labels", "Labels"], ["/admin/fields", "Profile fields"], ["/admin/badges", "Badges"], ["/admin/warnings", "Warnings"], ["/admin/rules", "Rules"], ["/admin/announcements", "Announcements"], ["/admin/pages", "Pages"], ["/admin/logins", "Logins"], ["/admin/webhooks", "Webhooks"], ["/admin/extensions", "Extensions"], ["/admin/system", "System"]];
+const TABS = [["/admin", "General"], ["/admin/home", "First page"], ["/admin/themes", "Themes"], ["/admin/style", "Style"], ["/admin/forums", "Forums"], ["/admin/members", "Members"], ["/admin/groups", "Groups"], ["/admin/labels", "Labels"], ["/admin/fields", "Profile fields"], ["/admin/badges", "Badges"], ["/admin/warnings", "Warnings"], ["/admin/rules", "Rules"], ["/admin/announcements", "Announcements"], ["/admin/pages", "Pages"], ["/admin/logins", "Logins"], ["/admin/webhooks", "Webhooks"], ["/admin/extensions", "Extensions"], ["/admin/system", "System"]];
 export function adminPage(c: Ctx, title: string, body: Raw) {
   return layout(c, { title: tr`Admin: ${tr(title)}`, body: html`<h1>Admin</h1><nav class="tabs" aria-label="Admin sections">${TABS.map(([h, l]) =>
     html`<a href="${h}"${(h === "/admin" ? c.path === h : c.path.startsWith(h)) && raw(' aria-current="page"')}>${tr(l)}</a>`)}</nav>${body}` });
@@ -27,7 +27,7 @@ get("/admin", (c) => {
   const week = Date.now() - 7 * 86400_000;
   const stats: [string, number][] = [
     ["Members", db.value("SELECT COUNT(*) FROM users WHERE deleted_at IS NULL")], ["Topics", db.value("SELECT COUNT(*) FROM topics WHERE deleted_at IS NULL")],
-    ["Posts", db.value("SELECT COUNT(*) FROM posts WHERE deleted_at IS NULL")], ["Posts in 7 days", db.value("SELECT COUNT(*) FROM posts WHERE deleted_at IS NULL AND created_at > ?", week)]];
+    ["Posts", db.value("SELECT COUNT(*) FROM posts INDEXED BY posts_light WHERE deleted_at IS NULL")], ["Posts in 7 days", db.value("SELECT COUNT(*) FROM posts INDEXED BY posts_light WHERE deleted_at IS NULL AND created_at > ?", week)]];
   return c.html(adminPage(c, tr("General"), html`<dl class="stats">${stats.map(([l, n]) => html`<div><dt>${tr(l)}</dt><dd>${fmt(n)}</dd></div>`)}</dl>
     <form method="post" class="panel form"><h2>Settings</h2>
       ${field({ label: tr("Forum name"), name: "name", value: s.name, attrs: 'required maxlength="40"' })}
@@ -220,8 +220,9 @@ post("/admin/members/:id/2fa", (c) => {
 
 /* ---------- Groups ---------- */
 
-const groupPage = (c: Ctx, error = "") => adminPage(c, tr("Groups"), html`${problem(error)}<div class="panel scroll"><table><thead><tr><th>Group</th><th>Members</th><th>Staff</th><th>Upload limits</th><th><span class="sr">Actions</span></th></tr></thead><tbody>
-  ${db.all("SELECT g.*, (SELECT COUNT(*) FROM users WHERE group_id = g.id AND deleted_at IS NULL) + (SELECT COUNT(*) FROM user_groups WHERE group_id = g.id) n FROM groups g ORDER BY id").map((g) => html`<tr><td>${g.builtin ? tr(g.name) : html`<a href="/admin/groups/${g.id}">${g.name}</a>`}</td><td>${g.id === GUEST ? "–" : fmt(g.n)}</td><td>${g.is_staff ? tr("Yes") : tr("No")}</td><td>${g.id === GUEST ? "–" : html`<form method="post" action="/admin/groups/${g.id}/limits" class="limits"><label>MB per file <input name="file" type="number" min="0" max="500" value="${g.file_mb}"></label><label>MB in total <input name="quota" type="number" min="0" max="1000000" value="${g.quota_mb}"></label><button class="btn quiet small">Save<span class="sr"> limits for ${tr(g.name)}</span></button></form>`}</td>
+const GROUP_COLORS = ["None", "Red", "Orange", "Green", "Teal", "Blue", "Violet"];
+const groupPage = (c: Ctx, error = "") => adminPage(c, tr("Groups"), html`${problem(error)}<div class="panel scroll"><table><thead><tr><th>Group</th><th>Members</th><th>Staff</th><th>Settings</th><th><span class="sr">Actions</span></th></tr></thead><tbody>
+  ${db.all("SELECT g.*, (SELECT COUNT(*) FROM users WHERE group_id = g.id AND deleted_at IS NULL) + (SELECT COUNT(*) FROM user_groups WHERE group_id = g.id) n FROM groups g ORDER BY id").map((g) => html`<tr><td>${g.builtin ? tr(g.name) : html`<a href="/admin/groups/${g.id}">${g.name}</a>`}</td><td>${g.id === GUEST ? "–" : fmt(g.n)}</td><td>${g.is_staff ? tr("Yes") : tr("No")}</td><td>${g.id === GUEST ? "–" : html`<form method="post" action="/admin/groups/${g.id}/limits" class="limits"><label>Name colour <select name="color">${GROUP_COLORS.map((x, i) => html`<option value="${i}"${i === g.color && raw(" selected")}>${tr(x)}</option>`)}</select></label> <label>MB per file <input name="file" type="number" min="0" max="500" value="${g.file_mb}"></label><label>MB in total <input name="quota" type="number" min="0" max="1000000" value="${g.quota_mb}"></label><button class="btn quiet small">Save<span class="sr"> limits for ${tr(g.name)}</span></button></form>`}</td>
     <td>${!g.builtin && html`<form method="post" action="/admin/groups/${g.id}/delete" data-confirm="Delete group “${g.name}”?"><button class="btn quiet small">Delete</button></form>`}</td></tr>`)}</tbody></table></div>
   <form method="post" class="panel form"><h2>New group</h2>${field({ label: tr("Name"), name: "name", attrs: 'required maxlength="40"' })}
     <label class="check"><input type="checkbox" name="staff"> Staff: can ban members and moderates every forum that isn't set up differently</label>
@@ -244,7 +245,7 @@ post("/admin/groups/:id/limits", async (c) => {
   if (!g || g.id === GUEST) throw notFound();
   const f = await c.form();
   const at = (n: string, max: number) => Math.min(Math.max(0, f.int(n)), max);
-  db.run("UPDATE groups SET file_mb = ?, quota_mb = ? WHERE id = ?", at("file", 500), at("quota", 1e6), g.id);
+  db.run("UPDATE groups SET file_mb = ?, quota_mb = ?, color = ? WHERE id = ?", at("file", 500), at("quota", 1e6), f.has("color") ? at("color", GROUP_COLORS.length - 1) : g.color, g.id);
   logAction(me.id, "Upload limits changed", `${g.name}: ${at("file", 500)} MB per file, ${at("quota", 1e6)} MB in total`, "/admin/groups");
   return c.redirect("/admin/groups", "Limits saved.");
 });

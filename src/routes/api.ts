@@ -210,9 +210,9 @@ for (const [method, on] of [["PUT", true], ["DELETE", false]] as const) {
       return topicJson(one(c, t.id));
     } });
 }
-call({ method: "GET", path: "/search", about: "Search in titles and texts", query: { q: ["string", "What to look for", true], forum: ["integer", "Only in this forum"], ...PAGING }, gives: "total, hits, page, more",
-  fn: (c) => { const n = perPage(c), r = F.search(c.access, c.q("q").slice(0, 200), Number(c.q("forum")) || 0, n, (c.page - 1) * n);
-    return { total: r.total, hits: r.hits.map((h) => ({ post_id: h.id, title: h.title, forum_id: h.forum_id, author: h.username, created_at: iso(h.created_at), excerpt: h.snippet.replace(/[\x01\x02]/g, ""), url: absolute(`/post/${h.id}`) })), page: c.page, more: r.total > c.page * n }; } });
+call({ method: "GET", path: "/search", about: "Search in titles and texts", query: { q: ["string", "What to look for. Can be left out if you name an author"], forum: ["integer", "Only in this forum and those below it"], author: ["string", "Name of the member who wrote it"], label: ["integer", "Only topics with this label"], from: ["string", "First day, as 2026-12-24"], to: ["string", "Last day"], state: ["string", F.SEARCH_STATE.join(", ")], within: ["string", F.SEARCH_WITHIN.join(", ")], sort: ["string", F.SEARCH_SORT.join(", ")], ...PAGING }, gives: "total (at most 10,000, then more_than_total is true), hits, page, more",
+  fn: (c) => { const n = perPage(c), r = F.search(c.access, { q: c.q("q").slice(0, 200), forum: Number(c.q("forum")) || 0, author: c.q("author"), label: Number(c.q("label")) || 0, from: c.q("from"), to: c.q("to"), state: c.q("state"), within: c.q("within"), sort: c.q("sort") }, n, (c.page - 1) * n);
+    return { total: r.total, more_than_total: r.more, hits: r.hits.map((h) => ({ post_id: h.id, title: h.title, forum_id: h.forum_id, author: h.username, created_at: iso(h.created_at), excerpt: h.snippet.replace(/[\x01\x02]/g, ""), url: absolute(`/post/${h.id}`) })), page: c.page, more: r.total > c.page * n }; } });
 
 /* ---------- Personal ---------- */
 

@@ -4,7 +4,7 @@ import { counted, language, languages, tr } from "../i18n.ts";
 import { mayInvite } from "../community.ts";
 import { current } from "../announcements.ts";
 import type { Ctx } from "../http.ts";
-import type { Row } from "../db.ts";
+import { db, type Row } from "../db.ts";
 import { html, raw, type Raw } from "../html.ts";
 import { config, mailEnabled } from "../config.ts";
 import { settings } from "../settings.ts";
@@ -33,6 +33,7 @@ const PATHS: Record<string, string> = {
   star: "M6 4h12v16l-6-4-6 4z",
   more: "M5 12h.01M12 12h.01M19 12h.01",
   dot: "M12 8v8M8 12h8",
+  out: "M8 6h10v10M18 6 6 18",
 };
 export const icon = (name: string) =>
   raw(`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[name]}"/></svg>`);
@@ -45,7 +46,8 @@ export function avatar(u: { id: number; username: string; avatar_at?: number | n
 }
 /** The sign of a forum: its emoji, or the first letter of its name. */
 export const forumSign = (n: Row) => n.icon ? html`<span class="sign-f" aria-hidden="true">${n.icon}</span>` : html`<span class="sign-f av-c${n.id % 6}" aria-hidden="true">${([...String(n.title)][0] ?? "").toUpperCase()}</span>`;
-export const userLink = (id: number, name: string) => html`<a class="user" href="${url("member", id, name)}">${name}</a>`;
+/** A group can give its members' names a colour. */
+export const userLink = (id: number, name: string) => { const color = db.value("SELECT g.color FROM users u JOIN groups g ON g.id = u.group_id WHERE u.id = ?", id); return html`<a class="user${color ? ` gc-${color}` : ""}" href="${url("member", id, name)}">${name}</a>`; };
 
 /** Tally marks: show how much is new to this member. Groups of five, a plus above ten. */
 export function tally(n: number): Raw {
@@ -92,14 +94,22 @@ export function themeOf(c: Ctx): string {
   return [trying, own, s.theme].find((x) => x && hasTheme(x)) ?? DEFAULT_THEME;
 }
 
-interface Item { href: string; label: string; icon: string; on: boolean; text?: string }
+interface Item { href: string; label: string; icon: string; on: boolean; text?: string; sign?: string }
+/** The administrators' own entries for the menu. */
+export const ownLinks = (text: string): Item[] => text.split("\n").flatMap((line) => {
+  const [label, href] = [line.slice(0, line.lastIndexOf("|")).trim(), line.slice(line.lastIndexOf("|") + 1).trim()];
+  if (!line.includes("|") || !label || !/^(https?:\/\/[^\s"<>]+|\/(?!\/)[^\s"<>\\]*)$/.test(href)) return [];
+  const sign = /^(\p{Extended_Pictographic}\S*)\s+(.+)$/u.exec(label);
+  return [{ href, label: (sign?.[2] ?? label).slice(0, 40), sign: sign?.[1], icon: href.startsWith("/") ? "dot" : "out", on: false }];
+}).slice(0, 12);
+const itemSign = (x: Item) => x.sign ? html`<span class="sign" aria-hidden="true">${x.sign}</span>` : icon(x.icon);
 /** Menu and forums at the side. */
 function sidebar(c: Ctx, items: Item[], crumbs: Crumb[] = []): Raw {
   const all = [...c.access.nodes.values()], here = /^\/forum\/(\d+)/.exec(c.path)?.[1] ?? /^\/forum\/(\d+)/.exec(crumbs.at(-1)?.[0] ?? "")?.[1];
   const inside = (parent: number | null) => all.filter((n) => n.parent_id === parent && n.type === "forum" && c.access.can("view", n.id));
   const list = (forums: Row[]): Raw => html`<ul>${forums.map((n) => { const kids = inside(n.id); return html`<li><a href="${url("forum", n.id, n.title)}"${String(n.id) === here && raw(' aria-current="page"')}>${forumSign(n)}<span>${n.title}</span></a>${kids.length > 0 && list(kids)}</li>`; })}</ul>`;
   const loose = inside(null);
-  return html`<nav class="side" aria-label="Menu and forums"><ul>${items.map((x) => html`<li><a href="${x.href}"${x.on && !(here && x.href === "/") && raw(' aria-current="page"')}>${icon(x.icon)}<span>${x.text ?? x.label}</span></a></li>`)}</ul>
+  return html`<nav class="side" aria-label="Menu and forums"><ul>${items.map((x) => html`<li><a href="${x.href}"${x.on && !(here && x.href === "/") && raw(' aria-current="page"')}>${itemSign(x)}<span>${x.text ?? x.label}</span></a></li>`)}</ul>
     ${loose.length > 0 && list(loose)}${all.filter((n) => n.type === "category").map((n) => { const f = inside(n.id); return f.length > 0 && html`<h2>${n.title}</h2>${list(f)}`; })}${block("side", c, {})}</nav>`;
 }
 
@@ -116,10 +126,11 @@ export function layout(c: Ctx, p: Page): Raw {
     { href: "/new", label: u ? tr("New") : tr("Latest"), icon: "news", on: ["/new", "/unanswered", "/highlights"].includes(c.path) },
     { href: "/members", label: tr("Members"), icon: "people", on: c.path.startsWith("/member") || c.path === "/groups" },
     ...navLinks.map((l) => ({ href: l.href, label: tr(l.label), icon: "dot", on: c.path === l.href || c.path.startsWith(l.href + "/") })),
+    ...ownLinks(s.menuLinks).map((x) => ({ ...x, on: c.path === x.href })),
     ...(u && c.access.moderatesAny ? [{ href: "/mod", label: cases ? tr`Moderation (${cases})` : tr("Moderation"), icon: "shield", on: c.path.startsWith("/mod") }] : []),
     ...(c.access.isAdmin ? [{ href: "/admin", label: tr("Admin"), icon: "gear", on: c.path.startsWith("/admin") }] : []),
   ];
-  const link = (x: Item, withIcon = false) => html`<a href="${x.href}"${x.on && raw(' aria-current="page"')}>${withIcon && icon(x.icon)}${x.label}</a>`;
+  const link = (x: Item, withIcon = false) => html`<a href="${x.href}"${x.on && raw(' aria-current="page"')}>${withIcon && itemSign(x)}${x.label}</a>`;
   return html`<html lang="${language()}" data-accent="${s.accent}" data-theme="${u?.theme ?? "auto"}" data-size="${u?.font_size ?? "m"}">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">

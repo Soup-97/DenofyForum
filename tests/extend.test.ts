@@ -139,7 +139,7 @@ test("Start: those that are needed come first, and one that took the server down
 
 test("Themes that come with Denofy are complete and easy to read", () => {
   const all = T.themes().filter((x) => x.source === "folder");
-  assert.deepEqual(all.map((x) => x.id), ["modern", "classic", "night", "paper"]);
+  assert.deepEqual(all.map((x) => x.id), ["modern", "arcade", "classic", "night", "paper"]);
   for (const { id, theme } of all) {
     assert.deepEqual(S.weakSpots(theme), [], id); assert.ok(theme.description && theme.version, id);
     assert.ok(!theme.font || S.FONTS[theme.font], id);
@@ -224,6 +224,26 @@ test("Forums have an emoji or their first letter", async () => {
   assert.match((await guest.get("/")).text, /class="sign-f"[^>]*>🍳<\/span>[\s\S]*class="sign-f"[^>]*>&lt;<\/span>/);
 });
 
+test("First page: picture, news, own menu entries, colours of groups", async () => {
+  assert.equal((await anna.get("/admin/home")).status, 403); assert.equal((await anna.post("/admin/home", { tagline: "x" })).status, 403);
+  const save = (more: Record<string, string>) => admin.post("/admin/home", { tagline: "Hello", bannerText: "Come in", newsForum: "1", menuLinks: "", ...more });
+  for (const bad of ["Play", "Play | javascript:alert(1)", "Play | //evil.example", "Play | data:text/html,x", "| /rules", "Play | /\\\\evil.example"]) assert.equal((await save({ menuLinks: bad })).status, 422, bad);
+  assert.equal((await save({ menuLinks: "🎮 Play <b> | https://play.example\nRules | /rules" })).status, 303);
+  await anna.post("/new-topic", { forum: "1", title: "With <picture>", body: "![A view](https://pics.example/a.png?x=1&y=2)" });
+  const home = (await guest.get("/")).text;
+  assert.match(home, /<a href="https:\/\/play\.example"><span class="sign" aria-hidden="true">🎮<\/span><span>Play &lt;b&gt;<\/span>/); assert.match(home, /class="tiles"><li><img src="https:\/\/pics\.example\/a\.png\?x=1&amp;y=2" alt="" loading="lazy"><div><h3><a [^>]*>With &lt;picture&gt;/); assert.match(home, /Come in/); assert.doesNotMatch(home, /class="intro hero"/);
+  await anna.post("/new-topic", { forum: "1", title: "Secret ending", body: "Look:\n\n>! ![x](https://pics.example/spoiler.png)" }); assert.doesNotMatch((await guest.get("/")).text, /spoiler\.png/);
+  const secret = (await admin.post("/admin/forums/new", { type: "forum", title: "Hidden" })).status; assert.equal(secret, 303);
+  const id = db.value("SELECT id FROM nodes WHERE title = 'Hidden'"); await admin.post("/new-topic", { forum: String(id), title: "Only for us", body: "Text" });
+  await save({ newsForum: String(id) }); assert.doesNotMatch((await guest.get("/")).text, /Only for us|class="tiles"/); assert.match((await admin.get("/")).text, /class="tiles"/);
+  const png = Buffer.from("89504e470d0a1a0a0000", "hex");
+  assert.equal((await anna.send("POST", "/admin/style/banner", png)).status, 403);
+  assert.equal((await admin.send("POST", "/admin/style/banner", png, { accept: "application/json" })).status, 200); assert.match((await guest.get("/")).text, /class="intro hero"><img src="\/asset\/banner\?v=\d+" alt="">/);
+  assert.equal((await admin.post("/admin/style/banner/remove")).location, "/admin/home");
+  const group = db.value("SELECT group_id FROM users WHERE id = ?", uid("Boss")); await admin.post(`/admin/groups/${group}/limits`, { file: "8", quota: "200", color: "5" });
+  assert.match((await guest.get("/")).text, /class="user gc-5"[^>]*>Boss/); await admin.post(`/admin/groups/${group}/limits`, { file: "8", quota: "200", color: "99" }); assert.equal(db.value("SELECT color FROM groups WHERE id = ?", group), 6);
+});
+
 test("Safe mode starts without extensions, themes and own CSS", () => {
   const code = `const { loadExtensions, listExtensions, setEnabled } = await import(${JSON.stringify(API)}); const { saveSettings } = await import(${JSON.stringify(new URL("../src/settings.ts", import.meta.url).href)}); const { styleSheet } = await import(${JSON.stringify(new URL("../src/style.ts", import.meta.url).href)});
     saveSettings({ extensions: '["full"]', css: "x{}", theme: "night" }); await loadExtensions(); console.log(JSON.stringify([listExtensions().some((x) => x.running), styleSheet(), (await setEnabled("full", true)).slice(0, 13), await setEnabled("full", false), listExtensions().some((x) => x.enabled)]));`;
@@ -235,7 +255,7 @@ test("Safe mode starts without extensions, themes and own CSS", () => {
 test("Published steps of the database never change", async () => {
   // Forums that already took these steps would miss whatever is added to them. Add a new step instead, and raise the number here with the next release.
   const { migrations } = await import("../src/migrations.ts");
-  assert.equal(createHash("sha256").update(migrations.slice(0, 10).join("\n--\n")).digest("hex").slice(0, 16), "51eaeb5c7179918c");
+  assert.equal(createHash("sha256").update(migrations.slice(0, 11).join("\n--\n")).digest("hex").slice(0, 16), "8faa6af3c2df5ea8");
 });
 
 test("A chosen theme is part of the personal data, and goes with the account", async () => {

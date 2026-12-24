@@ -8,7 +8,7 @@ import { saveSettings, settings } from "../settings.ts";
 import { accents, asset, ASSETS, barColor, CORNERS, FONTS, isColor, kindOf, lookCss, styleSheet, themeCss, type Look } from "../style.ts";
 import { cssProblem, hasTheme, theme } from "../themes.ts";
 import { fmt } from "../util.ts";
-import { problem, select, themeOf } from "../views/layout.ts";
+import { field, ownLinks, problem, select, themeOf } from "../views/layout.ts";
 import { adminPage } from "./admin.ts";
 
 const CSS = { "Content-Type": "text/css; charset=utf-8" };
@@ -86,7 +86,31 @@ post("/admin/style/:name/remove", (c) => {
   db.run("DELETE FROM assets WHERE name = ?", c.params.name);
   if (c.params.name === "font") saveSettings({ font: s.font === "own" ? "" : s.font, fontHeads: s.fontHeads === "own" ? "" : s.fontHeads });
   logAction(me.id, "Style changed", c.params.name, "/admin/style");
-  return c.redirect("/admin/style", "Removed.");
+  return c.redirect(c.params.name === "banner" ? "/admin/home" : "/admin/style", "Removed.");
+});
+
+/* ---------- First page and menu ---------- */
+
+const homePage = (c: Ctx, error = "", menuLinks = settings().menuLinks) => {
+  const s = settings();
+  return adminPage(c, "First page", html`${problem(error)}
+    ${upload("banner", tr("Picture"), tr`A wide picture behind the heading, best at 1600 by 500 pixels. It is darkened so that the text stays readable. JPEG, PNG or WebP up to ${SIZE(ASSETS.banner.max)}.`, true)}
+    <form method="post" class="panel form"><h2>Content</h2>
+      ${field({ label: tr("Heading"), name: "tagline", value: s.tagline, attrs: 'maxlength="120"' })}
+      ${field({ label: tr("Text below"), name: "bannerText", value: s.bannerText, attrs: 'maxlength="200"' })}
+      ${select(tr("Show news from this forum as tiles"), "newsForum", [["0", tr("None")], ...[...c.access.nodes.values()].filter((n) => n.type === "forum").map((n): [string, string] => [String(n.id), n.title])], s.newsForum)}
+      <p class="hint">The five latest topics, with the first picture of each. Only for those who can see the forum.</p>
+      <div class="field"><label for="f-menuLinks">More entries for the menu</label><textarea id="f-menuLinks" name="menuLinks" rows="5" maxlength="2000" spellcheck="false" aria-describedby="h-menuLinks">${"\n"}${menuLinks}</textarea>
+        <small id="h-menuLinks">One per line: name, a vertical line, address. An emoji in front becomes its sign. Example: 🎮 Play | https://play.example.org</small></div>
+      <button class="btn">Save</button></form>`);
+};
+get("/admin/home", (c) => { c.needAdmin(); return c.html(homePage(c)); });
+post("/admin/home", async (c) => {
+  c.needAdmin();
+  const f = await c.form(), links = f.text("menuLinks").slice(0, 2000), wrong = links.split("\n").find((l) => l.trim() && !ownLinks(l).length);
+  if (wrong) return c.html(homePage(c, tr`This menu entry doesn't work: “${wrong.trim()}”. Nothing was saved.`, links), 422);
+  saveSettings({ tagline: f.str("tagline", 120), bannerText: f.str("bannerText", 200), newsForum: String(c.access.nodes.get(f.int("newsForum"))?.id ?? 0), menuLinks: links.trim() });
+  return c.redirect("/admin/home", "Settings saved.");
 });
 
 /* ---------- App ---------- */

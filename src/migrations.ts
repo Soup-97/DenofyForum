@@ -607,4 +607,15 @@ export const migrations: string[] = [
   -- Green was stored as the standard before there were themes, which bring their own
   DELETE FROM settings WHERE key = 'accent' AND value = 'green';
   `,
+  /* 12: speed, colours of groups */
+  `
+  CREATE INDEX topics_pending ON topics(id) WHERE pending = 1;
+  CREATE INDEX topics_alone ON topics(created_at) WHERE reply_count = 0 AND locked = 0;
+  CREATE INDEX topics_unread ON topics(forum_id, last_post_id DESC);
+  -- These hold all that lists, counts and searches ask for, so the large rows with the texts are only read when shown
+  CREATE INDEX posts_light ON posts(id, topic_id, user_id, created_at, deleted_at);
+  DROP INDEX posts_topic;
+  CREATE INDEX posts_topic ON posts(topic_id, id, deleted_at);
+  ALTER TABLE groups ADD COLUMN color INTEGER NOT NULL DEFAULT 0; -- 0 = none, see .gc-1 and so on in style.css
+  `,
 ];

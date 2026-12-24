@@ -113,7 +113,7 @@ These promises apply to every release and settle arguments about new features.
 ## 0.9 Hardening
 
 - [ ] Measured with one million posts, with published results
-- [ ] Search filters: author, date, label, solved, sort order
+- [x] Search filters: author, date, label, solved, sort order
 - [ ] Statistics for administrators, without tracking people
 - [ ] Independent security review
 - [ ] Tested on Deno
