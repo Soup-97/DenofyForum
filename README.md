@@ -6,7 +6,7 @@ Free forum software, written from scratch in TypeScript. One process, one SQLite
 
 ## Getting started
 
-You need [Node.js](https://nodejs.org) 22.18 or later.
+You need [Node.js](https://nodejs.org) 22.20 or later.
 
 ```bash
 npm start

@@ -5,7 +5,7 @@
   "license": "MIT",
   "description": "Forum software from scratch: TypeScript, SQLite, no dependencies",
   "type": "module",
-  "engines": { "node": ">=22.18" },
+  "engines": { "node": ">=22.20" },
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning src/main.ts",
     "dev": "node --disable-warning=ExperimentalWarning --watch src/main.ts",

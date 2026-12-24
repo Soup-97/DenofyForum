@@ -247,3 +247,4 @@ p > a:only-child { display: inline-block; padding-block: 2px; }
 .logo-now { background: var(--bar); border-radius: var(--radius); padding: 14px; width: fit-content; } .logo-now img { display: block; height: 48px; max-width: 100%; object-fit: contain; }
 .mono { font: .875rem/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 @media (prefers-reduced-motion: no-preference) { .btn, .side a, .main a, .act, .topics > li, .forums > li { transition: background-color .12s, color .12s; } }
+.online a.user { min-width: 0; }
