@@ -1,13 +1,15 @@
 /** The command line for administrators. Usage: npm run denofy -- <command> */
+import "./cli-update.ts";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { checkPassword, createUser, nameKey, setPassword } from "./auth.ts";
 import { backup } from "./backup.ts";
-import { config, VERSION } from "./config.ts";
+import { VERSION } from "./config.ts";
 import { db, type Row } from "./db.ts";
 import { render, logAction, searchable } from "./forum.ts";
+import { newFolder } from "./own-folder.ts";
 import { settings, saveSettings } from "./settings.ts";
 import { disable } from "./twofactor.ts";
 import { DAY, fmt, fullDate } from "./util.ts";
@@ -107,6 +109,7 @@ const commands: Record<string, Command> = {
     if (to !== "on" && to !== "off") throw new Wrong("Say on or off.");
     saveSettings({ maintenance: to === "on" ? "1" : "0", ...(text ? { maintenanceText: text } : {}) }); note(`Maintenance mode ${to}`, ""); out(`Maintenance mode is ${to}.`);
   } },
+  update: { usage: "update", text: "Install the newest version, or say how", run() { /* cli-update.ts, before the database is opened */ } },
   backup: { usage: "backup", text: "Make a backup now, also while the forum is running", async run() { out(`Saved and checked: ${await backup("manual")}`); } },
   check: { usage: "check", text: "Look for damage in the database", run() {
     const bad = db.all("PRAGMA integrity_check").map((r) => String(Object.values(r)[0])).filter((x) => x !== "ok"), lost = db.all("PRAGMA foreign_key_check");
@@ -133,9 +136,9 @@ const commands: Record<string, Command> = {
   language: { usage: "language <code> [name]", text: "Create or update a translation, see docs/TRANSLATING.md", async run([code = "", title]) {
     if (!/^[a-z]{2,3}(-[A-Za-z]{2,4})?$/.test(code) || code === "en") throw new Wrong("Give a language code, for example: language fr \"Français\"");
     const { prepare, review } = await import("./texts.ts");
-    prepare(code, title);
+    const file = prepare(code, title);
     const { missing, broken } = review(code);
-    out(`languages/${code}.json: ${missing.length ? `${fmt(missing.length)} texts are still missing.` : "complete."}`);
+    out(`${file}: ${missing.length ? `${fmt(missing.length)} texts are still missing.` : "complete."}`);
     for (const t of broken) out(`Placeholders don't match: ${t}`);
   } },
   extensions: { usage: "extensions", text: "List all extensions", async run() {
@@ -150,7 +153,7 @@ const commands: Record<string, Command> = {
   } },
   "extension:new": { usage: "extension:new <folder>", text: "Create an extension to start from, see docs/EXTENSIONS.md", run([id = ""]) {
     if (!/^[a-z][a-z0-9-]*$/.test(id)) throw new Wrong("Use small letters, digits and hyphens, for example: extension:new my-extension");
-    const to = join(config.extensionsDir, id);
+    const to = newFolder("extensions", id);
     if (existsSync(to)) throw new Wrong(`${to} already exists.`);
     mkdirSync(to, { recursive: true });
     writeFileSync(join(to, "extension.json"), JSON.stringify({ denofy: 1, name: id, description: "", version: "0.1.0", author: "" }, null, 2) + "\n");
@@ -163,10 +166,11 @@ const commands: Record<string, Command> = {
     if (!hasTheme(id)) throw new Wrong(`There is no theme “${id}”.`);
     saveSettings({ theme: id }); note("Theme changed", id); out(`The forum uses ${id} now.`);
   } },
-  "theme:new": { usage: "theme:new <folder>", text: "Copy the theme in use to a new folder, see docs/THEMES.md", async run([id = ""]) {
-    const { theme } = await import("./themes.ts");
+  "theme:new": { usage: "theme:new <folder> [name]", text: "Copy a theme, or the one in use, to a new folder, see docs/THEMES.md", async run([id = "", from = settings().theme]) {
+    const { hasTheme, theme } = await import("./themes.ts");
     if (!/^[a-z][a-z0-9-]*$/.test(id)) throw new Wrong("Use small letters, digits and hyphens, for example: theme:new my-theme");
-    const to = join(config.themesDir, id), { css, ...t } = theme(settings().theme);
+    if (!hasTheme(from)) throw new Wrong(`There is no theme “${from}”.`);
+    const to = newFolder("themes", id), { css, ...t } = theme(from);
     if (existsSync(to)) throw new Wrong(`${to} already exists.`);
     mkdirSync(to, { recursive: true });
     writeFileSync(join(to, "theme.json"), JSON.stringify({ denofy: 1, ...t, name: id, description: "", author: "", version: "0.1.0" }, null, 2) + "\n");

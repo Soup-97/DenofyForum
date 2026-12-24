@@ -7,7 +7,8 @@ COPY public ./public
 COPY extensions ./extensions
 COPY languages ./languages
 COPY themes ./themes
-RUN mkdir /data && chown node:node /data
+# compose.yaml puts your own extensions, themes and languages into own/. Extensions import from ../../src.
+RUN mkdir -p /data own/extensions own/themes own/languages && ln -s ../src own/src && chown node:node /data
 USER node
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=8000 FORUM_DB=/data/forum.db
 VOLUME /data

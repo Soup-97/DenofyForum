@@ -3,7 +3,7 @@
  * An extension is a folder extensions/<id>/ with extension.json (who it is) and index.ts (what it does, default export of type Extension).
  * It runs with all privileges of the server. Only enable code you trust. The code of extensions that are off is never read.
  */
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { alert } from "./community.ts";
@@ -15,6 +15,7 @@ import { learn, tr } from "./i18n.ts";
 import { get, HttpError, post, type Ctx } from "./http.ts";
 import type { Raw } from "./html.ts";
 import { saveSettings, settings } from "./settings.ts";
+import { folderOf, foldersIn, linkSource } from "./own-folder.ts";
 import { addTheme } from "./themes.ts";
 import { layout } from "./views/layout.ts";
 
@@ -79,14 +80,11 @@ interface Running { undo: Undo[]; settings: Setting[] }
 const running = new Map<string, Running>();
 const errors = new Map<string, string>();
 export const enabledIds = (): string[] => { try { return JSON.parse(settings().extensions); } catch { return []; } };
-const dir = (id: string) => join(config.extensionsDir, id);
+const dir = (id: string) => folderOf("extensions", id);
 const prefix = (id: string) => `ext.${id}.`;
 const stored = (id: string, key: string): string | undefined => db.value("SELECT value FROM settings WHERE key = ?", prefix(id) + key);
 
-const ids = () => existsSync(config.extensionsDir)
-  ? readdirSync(config.extensionsDir, { withFileTypes: true })
-    .filter((d) => d.isDirectory() && /^[a-z][a-z0-9-]*$/.test(d.name) && existsSync(join(dir(d.name), "extension.json"))).map((d) => d.name).sort()
-  : [];
+const ids = () => foldersIn("extensions");
 const known = new Set<string>();
 export function manifest(id: string): Manifest {
   if (!known.has(id)) { known.add(id); learn(join(dir(id), "languages")); }
@@ -136,6 +134,8 @@ async function start(id: string): Promise<string> {
     if (m.denofy !== API) throw new Error(tr`It was made for version ${m.denofy || "?"} of the extension interface, this forum has version ${API}.`);
     const missing = m.needs.filter((x) => !running.has(x));
     if (missing.length) throw new Error(tr`It needs these extensions first: ${missing.join(", ")}.`);
+    const broken = dir(id).startsWith(config.ownDir) ? linkSource() : "";
+    if (broken) throw new Error(broken);
     running.set(id, r);
     const code = await inTime(import(pathToFileURL(join(dir(id), "index.ts")).href));
     await inTime(Promise.resolve(code.default.setup(apiFor(id, r))));

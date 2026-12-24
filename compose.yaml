@@ -10,6 +10,10 @@ services:
       MAIL_FROM: ${MAIL_FROM:-forum@localhost}
     volumes:
       - forum:/data
+      # Your own extensions, themes and languages, see docs/INSTALL.md
+      - ./own/extensions:/app/own/extensions:ro
+      - ./own/themes:/app/own/themes:ro
+      - ./own/languages:/app/own/languages:ro
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]

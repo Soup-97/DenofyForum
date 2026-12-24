@@ -1,8 +1,9 @@
 /** Finds every text of the interface in the source code, so that missing translations are noticed. Only used by tools and tests. */
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { eachText, languageFolder, type Language } from "./i18n.ts";
+import { config } from "./config.ts";
+import { eachText, languageFolder, ownLanguages, type Language } from "./i18n.ts";
 import { scriptTexts } from "./routes/language.ts";
 
 interface Found { kind: "string" | "template"; tag: string; before: string; parts: string[]; inHtml: boolean }
@@ -56,7 +57,7 @@ export function literals(src: string): Found[] {
 /** Written with capitals, but nothing to translate. */
 const NAMES = new Set("NULL Ed25519 HEAD OPTIONS JWT RSA EC OKP Person Comment Quote ListItem BreadcrumbList InteractionCounter DiscussionForumPosting Article BlogPosting WebSite Edge Opera Firefox Chrome Safari Android Windows Mac ChromeOS Linux Discord Retry-After User-Agent Referrer-Policy WWW-Authenticate".split(" "));
 /** Not part of the interface, or English on purpose: the command line, the description of the API, imports. */
-const SKIP = /^(cli|agents|backup-files|errors|fetch|hooks|images|push|oidc|seed|make-backup|restore|reset-2fa|migrations|main|texts|i18n|html|smtp|markdown|highlight|db|config|files|links|mail|live|totp|old-passwords)\.ts$|^import\/|^routes\/api\.ts$/;
+const SKIP = /^(cli|agents|backup-files|errors|fetch|hooks|images|push|oidc|seed|make-backup|restore|reset-2fa|migrations|main|texts|i18n|html|smtp|markdown|highlight|db|config|own-folder|release|release-key|cli-update|update-ways|files|links|mail|live|totp|old-passwords)\.ts$|^import\/|^routes\/api\.ts$/;
 /** Texts that are put together from parts or live in the database from the start. */
 const MORE = ["Guests", "Moderators", "Administrators", "Off topic or repeated posts", "Advertising", "Insults or harassment", "First words", "Wrote a first post", "Conversation starter", "Started 10 topics",
   "Problem solver", "Wrote a reply that solved a topic", "Expert", "Solved 25 topics", "Appreciated", "Received 50 reactions", "One year", "A member for a year",
@@ -88,7 +89,8 @@ export function allTexts(): { texts: Map<string, string>; counted: Map<string, s
 }
 
 type Words = Language["words"];
-const read = (code: string): { name: string; words: Words } => JSON.parse(readFileSync(`${languageFolder}${code}.json`, "utf8"));
+const fileOf = (code: string) => existsSync(`${ownLanguages}${code}.json`) ? `${ownLanguages}${code}.json` : `${languageFolder}${code}.json`;
+const read = (code: string): { name: string; words: Words } => JSON.parse(readFileSync(fileOf(code), "utf8"));
 const forms = (code: string) => new Intl.PluralRules(code).resolvedOptions().pluralCategories;
 const marks = (s: string) => (s.match(/\{\d+\}|<\/?\d+\/?>/g) ?? []).sort().join(" ");
 /** What is missing, no longer used, or broken in a language file. */
@@ -107,9 +109,12 @@ export function review(code: string): { missing: string[]; unused: string[]; bro
   return { missing, broken, unused: Object.keys(words).filter((k) => !texts.has(k) && !counted.has(k)) };
 }
 /** Creates or updates a language file: new texts are added empty, unused ones are removed, translations stay. */
-export function prepare(code: string, name = "") {
-  const old = existsSync(`${languageFolder}${code}.json`) ? read(code) : { name: name || code, words: {} as Words }, { texts, counted } = allTexts(), words: Words = {};
+export function prepare(code: string, name = ""): string {
+  const old = existsSync(fileOf(code)) ? read(code) : { name: name || code, words: {} as Words }, { texts, counted } = allTexts(), words: Words = {};
   for (const t of texts.keys()) words[t] = Object.hasOwn(old.words, t) ? old.words[t] : "";
   for (const many of counted.keys()) { const x = Object.hasOwn(old.words, many) ? old.words[many] : {}; words[many] = Object.fromEntries(forms(code).map((f) => [f, typeof x === "object" ? x[f] ?? "" : ""])); }
-  writeFileSync(`${languageFolder}${code}.json`, JSON.stringify({ name: name || old.name, words }, null, 1) + "\n");
+  if (existsSync(config.ownDir)) mkdirSync(ownLanguages, { recursive: true });
+  const file = `${existsSync(config.ownDir) ? ownLanguages : languageFolder}${code}.json`;
+  writeFileSync(file, JSON.stringify({ name: name || old.name, words }, null, 1) + "\n");
+  return file;
 }
