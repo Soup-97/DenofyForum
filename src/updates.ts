@@ -1,5 +1,5 @@
 /** New versions: looking for them, asking for one to be installed, and how that went. Installing itself is the work of server/update.ts, which runs as root. */
-import { closeSync, constants, openSync, readFileSync, statSync, writeSync } from "node:fs";
+import { readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { alert } from "./community.ts";
 import { config, VERSION } from "./config.ts";
@@ -77,6 +77,6 @@ export function busy(): boolean {
 }
 /** All the forum can do: leave a file. The updater reads nothing in it and finds the newest version itself. */
 export function askForUpdate() {
-  const f = openSync(request(), constants.O_CREAT | constants.O_TRUNC | constants.O_WRONLY | constants.O_NOFOLLOW, 0o600);
-  try { writeSync(f, new Date().toISOString()); } finally { closeSync(f); }
+  rmSync(request(), { force: true }); // removes a link, not what it leads to
+  writeFileSync(request(), new Date().toISOString(), { flag: "wx", mode: 0o600 });
 }

@@ -17,10 +17,10 @@ import { Browser, usePort } from "./browser.ts";
  * As root, the forum runs as the user nobody, otherwise as whoever runs the tests. tests/server.sh does the same with a real systemd, on a machine that can be thrown away.
  */
 const skip = "Deno" in globalThis || process.platform !== "linux" ? "install.sh uses Node.js on Linux" : false;
-const root = process.getuid?.() === 0, base = mkdtempSync(join(tmpdir(), "denofy-install-")), P = join(base, "root"), site = join(base, "site"), PW = "a-long-test-password";
+const root = !skip && process.getuid?.() === 0, base = mkdtempSync(join(tmpdir(), "denofy-install-")), P = join(base, "root"), site = join(base, "site"), PW = "a-long-test-password";
 const { pem, key } = newKeys(), [a, b, c] = VERSION.split(".").map(Number), v = (n: number) => `${a}.${b}.${c + n}`;
 const app = join(P, "opt/denofy"), shared = join(P, "var/lib/denofy-update"), data = join(P, "var/lib/denofy"), envFile = join(P, "etc/denofy.env");
-const [uid, gid] = root ? [65534, 65534] : [process.getuid?.() ?? 0, process.getgid?.() ?? 0];
+const [uid, gid] = root || skip ? [65534, 65534] : [process.getuid?.() ?? 0, process.getgid?.() ?? 0];
 let web: Server, port = 0, env: Record<string, string> = {}, folder = "";
 const run = (cmd: string, args: string[], more = {}) => new Promise<{ code: number; out: string }>((ok) => {
   const p = spawn(cmd, args, { env: { ...env, ...more }, stdio: ["ignore", "pipe", "pipe"] });

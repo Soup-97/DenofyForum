@@ -1,9 +1,9 @@
 # Writing extensions
 
-An extension adds functions to the forum. It is a folder in `extensions/`:
+An extension adds functions to the forum. It is a folder in `own/extensions/`, which updates never touch. Older forums may have theirs in `extensions/`, beside those of Denofy. That still works, and with Deno it is the only way:
 
 ```
-extensions/my-extension/
+own/extensions/my-extension/
   extension.json     who it is
   index.ts           what it does
   public/            files for browsers: styles, scripts, pictures (optional)

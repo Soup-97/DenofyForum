@@ -1,6 +1,6 @@
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -127,8 +127,9 @@ test("Settings are read like systemd reads them", () => {
 test("Own extensions, themes and languages come from the own folder", async () => {
   await admin.post("/admin/extensions/extra", { on: "1" });
   const { setEnabled, listExtensions } = await import("../src/extension.ts"), { themes } = await import("../src/themes.ts"), { languages } = await import("../src/i18n.ts");
-  const deno = "Deno" in globalThis; // follows links differently, see docs/EXTENSIONS.md
-  if (!deno) { assert.equal(await setEnabled("extra", true), ""); assert.match((await admin.get("/")).text, /EXTRA IS HERE/); }
+  const deno = "Deno" in globalThis; // see src/own-folder.ts
+  if (deno) assert.match(await setEnabled("extra", true), /With Deno/);
+  else { assert.equal(await setEnabled("extra", true), ""); assert.match((await admin.get("/")).text, /EXTRA IS HERE/); }
   assert.ok(existsSync(join(own, "src/extension.ts")) || deno);
   assert.equal(listExtensions().find((x) => x.id === "copy-code")!.name, "My copy");
   assert.ok(listExtensions().some((x) => x.id === "word-filter") && themes().some((x) => x.id === "mine") && themes()[0].id === "modern");
@@ -212,8 +213,9 @@ test("The page shows how an update goes, and never trusts what it reads", async 
 test("The request is only a file, and a link in its place is not followed", async () => {
   const request = join(shared, "inbox/request"), victim = join(dir, "victim");
   writeFileSync(victim, "x"); symlinkSync(victim, request);
-  assert.throws(() => U.askForUpdate());
+  U.askForUpdate();
   assert.equal(readFileSync(victim, "utf8"), "x");
+  assert.ok(lstatSync(request).isFile());
   rmSync(request);
   assert.equal((await admin.post("/admin/system/update", { current: "wrong" })).status, 403);
   assert.equal((await admin.post("/admin/system/update", { current: PW })).status, 303);

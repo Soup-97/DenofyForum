@@ -57,7 +57,7 @@ export function literals(src: string): Found[] {
 /** Written with capitals, but nothing to translate. */
 const NAMES = new Set("NULL Ed25519 HEAD OPTIONS JWT RSA EC OKP Person Comment Quote ListItem BreadcrumbList InteractionCounter DiscussionForumPosting Article BlogPosting WebSite Edge Opera Firefox Chrome Safari Android Windows Mac ChromeOS Linux Discord Retry-After User-Agent Referrer-Policy WWW-Authenticate".split(" "));
 /** Not part of the interface, or English on purpose: the command line, the description of the API, imports. */
-const SKIP = /^(cli|agents|backup-files|errors|fetch|hooks|images|push|oidc|seed|make-backup|restore|reset-2fa|migrations|main|texts|i18n|html|smtp|markdown|highlight|db|config|own-folder|release|release-key|cli-update|update-ways|files|links|mail|live|totp|old-passwords)\.ts$|^import\/|^routes\/api\.ts$/;
+const SKIP = /^(cli|agents|backup-files|errors|fetch|hooks|images|push|oidc|seed|make-backup|restore|reset-2fa|migrations|main|texts|i18n|html|smtp|markdown|highlight|db|config|release|release-key|cli-update|update-ways|files|links|mail|live|totp|old-passwords)\.ts$|^import\/|^routes\/api\.ts$/;
 /** Texts that are put together from parts or live in the database from the start. */
 const MORE = ["Guests", "Moderators", "Administrators", "Off topic or repeated posts", "Advertising", "Insults or harassment", "First words", "Wrote a first post", "Conversation starter", "Started 10 topics",
   "Problem solver", "Wrote a reply that solved a topic", "Expert", "Solved 25 topics", "Appreciated", "Received 50 reactions", "One year", "A member for a year",

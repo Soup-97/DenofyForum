@@ -371,6 +371,7 @@ install_server() {
   [ ! -L "$app/current" ] || installed=$(version_of "$app/current")
   by_hand=
   if [ -z "$installed" ] && [ -f "$app/package.json" ]; then by_hand=$(version_of "$app"); [ -n "$by_hand" ] || die "$app contains something this script doesn't know. Move it away first."; fi
+  [ -z "$by_hand" ] || [ ! -e "$app-by-hand" ] || die "$app-by-hand exists already. Delete or rename it first."
   # Without this, an installation that stopped halfway looks new, which is fine: nothing below is started before it is complete.
   # Started from the installed program itself: repair it, and look for a newer version
   if [ -n "$installed" ]; then case $(readlink -f "${source:-/}")/ in "$(readlink -f "$app")"/*) source= ;; esac; fi
@@ -443,7 +444,6 @@ PLAN
   if [ -n "$by_hand" ]; then
     step "Moving the old program away"
     systemctl stop denofy || true
-    [ ! -e "$app-by-hand" ] || die "$app-by-hand exists already. Delete or rename it first."
     mv "$app" "$app-by-hand"
     [ "$source" != "$app" ] || source=$app-by-hand
     [ ! -f "$units/denofy.service" ] || cp "$units/denofy.service" "$app-by-hand/denofy.service.old"

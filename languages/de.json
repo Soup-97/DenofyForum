@@ -2108,6 +2108,7 @@
   "An update is running already.": "Es läuft schon ein Update.",
   "Update started": "Update gestartet",
   "Please check": "Bitte prüfen",
-  "Promises": "Versprechen"
+  "Promises": "Versprechen",
+  "With Deno, extensions can't be in the folder own. Move it to the folder extensions.": "Mit Deno können Erweiterungen nicht im Ordner own liegen. Verschiebe sie in den Ordner extensions."
  }
 }
