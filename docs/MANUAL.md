@@ -84,7 +84,7 @@ Warnings carry points that expire. The administrators set how many points lead t
 ### The first hour
 
 1. Install the forum as described in [INSTALL.md](INSTALL.md). The first account you create is the administrator. The setup code for it appears where the server was started.
-2. **Admin → System** checks the server and names what is missing, such as the address of the forum or email.
+2. **Admin → System** checks the server and names what is missing, such as the address of the forum or email. It also asks whether to look for new versions once a day.
 3. **Forums:** create a few categories and forums. Few forums with life in them are better than many empty ones.
 4. **Pages:** write rules, privacy policy and imprint. The texts to start with aren't legal advice.
 5. **Themes**, **Style** and **Layout:** choose a look, your colours and logo, the first page, menu and footer.
@@ -163,7 +163,7 @@ How quickly questions are answered, how many remain without a reply, whether new
 
 - Daily: look at **Moderation**. Reports that wait drive people away.
 - Weekly: look at **System**, for errors and whether backups are made.
-- Monthly: update, see [BACKUPS.md](BACKUPS.md#updating), and look at the statistics.
+- Monthly: update under **Admin → System**, see [BACKUPS.md](BACKUPS.md#updating), and look at the statistics. Versions that close security holes shouldn't wait.
 
 ### If something breaks
 
@@ -174,6 +174,7 @@ How quickly questions are answered, how many remain without a reply, whether new
 | Emails don't arrive | **Admin → General** sends a test and shows the answer of the mail server |
 | Pages fail | **Admin → System** lists errors with the time and place |
 | Numbers or search are wrong | `npm run denofy -- rebuild` |
+| An update didn't work | The old version is back. **Admin → System** says why and shows the log |
 | The database is damaged | `npm run denofy -- check`, then restore a backup, see [BACKUPS.md](BACKUPS.md) |
 
 ## All other documents
@@ -191,4 +192,5 @@ How quickly questions are answered, how many remain without a reply, whether new
 | [ACCESSIBILITY.md](ACCESSIBILITY.md) | What was checked, and what wasn't |
 | [PERFORMANCE.md](PERFORMANCE.md) | Measurements with a million posts |
 | [COMPARISON.md](COMPARISON.md) | Denofy beside other forums |
+| [RELEASING.md](RELEASING.md) | Making new versions, for the owner of the project |
 | [CHANGELOG.md](../CHANGELOG.md) | What changed in each version |

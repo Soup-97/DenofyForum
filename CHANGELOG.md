@@ -12,6 +12,9 @@ The first two numbers name the version. The last one is for repairs. Until 1.0 i
 - **Blogs:** members write under their own name, decide about comments below their entries, and have a page with everything they wrote
 - **Databases:** entries with fields of your own, as a table or cards, to sort, search and narrow down
 - **Own pages** put together from blocks: text, banner, latest topics or articles, links, forums, numbers. One of them can be the first page of the site
+- **Installer** for Linux servers and Docker: one command, a few questions. It also takes over a forum installed by hand. See [docs/INSTALL.md](docs/INSTALL.md)
+- **Updates in the administration:** what is new, one click, and the old version comes back if the new one doesn't start. Works as soon as releases are signed
+- A folder `own/` for your extensions, themes and languages, which updates leave alone
 - All of it uses the groups, permissions, reactions, search, moderation, feeds, API and data export of the forum. Nothing appears until you create it
 
 **Please check**

@@ -1,40 +1,94 @@
 # Running Denofy on a server
 
-You need a server, a domain that points to it, and about 15 minutes. Choose one of two ways: [Docker](#with-docker) does most of the work for you, [without Docker](#without-docker) you have fewer moving parts.
+You need a server, a domain that points to it, and about 15 minutes. The [installer](#with-the-installer) does the work on Linux with systemd, such as Debian, Ubuntu or Fedora. It can also use [Docker](#with-docker). Or you do everything [by hand](#by-hand).
 
 Before you invite anyone, go through the [checklist](#before-you-open).
+
+## With the installer
+
+```bash
+git clone https://github.com/Soup-97/DenofyForum
+```
+
+```bash
+sudo sh DenofyForum/install.sh
+```
+
+It asks for the domain, for a mail server if you have one, and whether to set up the web server Caddy, which takes care of HTTPS. Then it shows what it is going to do and waits for your yes. At the end you get the address where you create the first account, which administers the forum.
+
+What it sets up:
+
+| | |
+| --- | --- |
+| `/opt/denofy` | The program. It belongs to root, so the forum can't change its own code. The last three versions stay |
+| `/opt/denofy/own` | Your own [extensions](EXTENSIONS.md), [themes](THEMES.md) and [languages](TRANSLATING.md). Updates leave this folder alone |
+| `/etc/denofy.env` | The settings. After a change: `sudo systemctl restart denofy` |
+| `/var/lib/denofy` | Database, uploaded files and backups |
+| `denofy` | A command for updates, backups, members and more: `sudo denofy help` |
+
+If there is no Node.js 22.20 or later, the installer gets the official one from nodejs.org, checks it, and keeps it in `/opt/denofy`. It doesn't touch a Node.js that is there already.
+
+Run the installer again to repair something. It never overwrites the database, uploads or settings. A forum you installed [by hand](#by-hand) in `/opt/denofy` is taken over: the old program moves to `/opt/denofy-by-hand`, data and settings stay.
+
+**Without questions**, for example in a script. The mail server comes from a variable, because everyone on the server can read options:
+
+```bash
+sudo SMTP_URL='smtp://user:password@mail.example.org:587' sh install.sh --domain forum.example.org --caddy --mail-from forum@example.org --yes
+```
+
+`sh install.sh --help` lists all options, among them `--url` for a network at home without a domain.
+
+**With a signed release** you don't need the source code. There is none yet. As soon as there is one, download the installer, read it, and run it. It checks the signature of everything it gets:
+
+```bash
+curl -fsSLO https://github.com/Soup-97/DenofyForum/releases/latest/download/install.sh
+```
+
+```bash
+less install.sh
+```
+
+```bash
+sudo sh install.sh
+```
+
+In one line, if you trust the source and don't want to read it: `curl -fsSL https://github.com/Soup-97/DenofyForum/releases/latest/download/install.sh | sudo sh`
+
+**Removing it:** `sudo sh /opt/denofy/current/uninstall.sh` removes the program and keeps your data and settings. Only with `--delete-data` are they deleted, too.
 
 ## With Docker
 
 You need Docker with the Compose plugin. In the folder with the source code:
 
-1. Create a file named `.env`:
+```bash
+sh install.sh --docker
+```
 
-   ```ini
-   DOMAIN=forum.example.org
-   SMTP_URL=smtp://user:password@mail.example.org:587
-   MAIL_FROM=forum@example.org
-   ```
+This asks for the domain and the mail server, writes both to the file `.env`, starts everything, and shows the address for the first account. Run it again to update.
 
-   Leave out the two mail lines if you don't have a mail server yet. Special characters in the password must be URL-encoded, for example `%40` for `@`. If the password then contains a `$`, put the whole value in single quotes.
+It does what you can also do yourself. Create `.env`:
 
-2. Start everything:
+```ini
+DOMAIN=forum.example.org
+SMTP_URL=smtp://user:password@mail.example.org:587
+MAIL_FROM=forum@example.org
+```
 
-   ```bash
-   docker compose up -d --build
-   ```
+Leave out the two mail lines if you don't have a mail server yet. Special characters in the password must be URL-encoded, for example `%40` for `@`. If the password then contains a `$`, put the whole value in single quotes. Then:
 
-3. Open `https://forum.example.org` and create the first account. It administers the forum. The page asks for a setup code, so that nobody else can take over your new forum. This shows it:
+```bash
+docker compose up -d --build
+```
 
-   ```bash
-   docker compose logs forum | grep setup
-   ```
+```bash
+docker compose logs forum | grep setup
+```
 
-Caddy gets the HTTPS certificate on its own. The database and the backups are in the volume `forum`.
+The last command shows the setup code for the first account. It keeps others from taking over your new forum.
 
-To add your own extensions, put them in the folder `extensions/` and run the command from step 2 again.
+Caddy gets the HTTPS certificate on its own. The database, uploads and backups are in the volume `forum`. Your own extensions, themes and languages belong in `own/extensions`, `own/themes` and `own/languages`. After adding one, run `docker compose restart forum`.
 
-## Without Docker
+## By hand
 
 You need [Node.js](https://nodejs.org) 22.20 or later. These steps are for a Linux server with systemd.
 
@@ -88,6 +142,12 @@ You need [Node.js](https://nodejs.org) 22.20 or later. These steps are for a Lin
 5. Put a web server with HTTPS in front of it. Denofy only listens on the same machine, port 8000.
 
 6. Open your forum and create the first account. It administers the forum. `sudo journalctl -u denofy | grep setup` shows the setup code that the page asks for. Every start makes a new one, so take the last.
+
+Extensions, themes and languages of your own go into the folder `own/` in `/opt/denofy`, so that updates don't mix them up with those of Denofy. The administration can't install updates this way, but shows the commands for it.
+
+## The web server
+
+The installer sets up Caddy if you want. Otherwise, one of these passes the requests on.
 
 ### Caddy
 
