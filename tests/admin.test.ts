@@ -84,6 +84,7 @@ test("Who has no password logs in again, and members don't even see the question
   db.run("UPDATE sessions SET admin_at = NULL, created_at = ? WHERE rowid = ?", Date.now() - 3600_000, row);
   assert.match((await b.get((await b.get("/admin/groups")).location)).text, /action="\/admin\/confirm\/again"/);
   assert.equal((await b.post("/admin/confirm", {})).status, 422);
+  assert.match((await b.post("/admin/labels", { name: "Lost" })).text, /wasn't saved/);
   const out = await b.post("/admin/confirm/again", { next: "/admin/groups" });
   assert.equal(out.location, `/login?next=${encodeURIComponent("/admin/groups")}`);
   assert.equal(db.get("SELECT 1 FROM sessions WHERE rowid = ?", row), undefined);
@@ -91,6 +92,18 @@ test("Who has no password logs in again, and members don't even see the question
   assert.equal((await anna.get("/admin/confirm")).status, 403);
   assert.equal((await anna.get("/admin")).status, 403);
   assert.match((await guest.get("/admin")).location, /^\/login/);
+});
+
+test("With two-factor login, the password alone doesn't open it", async () => {
+  const { base32, codeAt, stepAt } = await import("../src/totp.ts"), key = base32(Buffer.from("a secret of twenty b")), b = new Browser(); b.confirms = false;
+  await b.post("/login", { name: "Boss", password: PW });
+  db.run("UPDATE users SET totp_at = 1, totp_step = 0, totp_secret = ? WHERE id = 1", key);
+  assert.equal((await b.post("/admin/confirm", { current: PW })).status, 422);
+  assert.equal((await b.post("/admin/confirm", { current: PW, code: "000000" })).status, 422);
+  assert.equal((await b.get("/admin")).status, 303);
+  assert.equal((await b.post("/admin/confirm", { current: PW, code: codeAt(key, stepAt(Date.now())) })).status, 303);
+  assert.equal((await b.get("/admin")).status, 200);
+  db.run("UPDATE users SET totp_at = NULL, totp_secret = NULL WHERE id = 1");
 });
 
 /* ---------- Menu and search ---------- */
@@ -111,6 +124,8 @@ test("The search finds fields by label, hint and answer, and leads to them", asy
   assert.ok((await find("menu entries")).some(([h]) => h === "/admin/home#f-menuLinks"));
   assert.ok((await find("stopforumspam")).some(([h]) => h === "/admin#f-spamDb"));
   assert.ok((await find("User-Agent")).some(([h]) => h === "/admin#f-blockedAgents"), "in the hint");
+  assert.ok((await find("permissions of")).some(([h]) => h === "/admin/groups/2/rights"));
+  assert.ok((await find("two-factor")).some(([h]) => h === "/admin/members"), "a column of a table");
   assert.ok((await find("two hours nonsense")).length === 0);
   assert.ok((await find("MB per file")).some(([h]) => h.startsWith("/admin/groups#")));
   for (const q of ["vote for topics", "MB per file", "upload", "permission"]) for (const [href] of await find(q)) {

@@ -12,11 +12,11 @@ import { reauth, reauthFields } from "./reauth.ts";
 interface Waiting { to: string; body: string }
 const LIMIT = 400_000;
 
-function page(c: Ctx, next: string, waiting?: Waiting, error = ""): Raw {
+function page(c: Ctx, next: string, waiting?: Waiting, error = "", lost = false): Raw {
   const u = c.user!, keep = waiting && html`<input type="hidden" name="to" value="${waiting.to}"><input type="hidden" name="body" value="${waiting.body}">`;
   return layout(c, { title: tr("Confirm that it's you"), narrow: true, body: html`<h1 class="gap">Confirm that it's you</h1>${problem(error)}
     <p>The administration asks again, so that nobody else can use it from a browser you left open. It stays open as long as you work in it, and closes after an hour without activity.</p>
-    ${waiting && html`<p class="note">What you just sent isn't lost. You can save it in the next step.</p>`}
+    ${waiting && !u.no_password ? html`<p class="note">What you just sent isn't lost. You can save it in the next step.</p>` : (waiting || lost) && html`<p class="note bad">What you just sent wasn't saved. Please send it again afterwards.</p>`}
     ${u.no_password
       ? html`<form method="post" action="/admin/confirm/again" class="panel form"><input type="hidden" name="next" value="${next}"><p>You have no password here. Log in again the way you always do, then the administration opens.</p><button class="btn">Log out and in again</button></form>`
       : html`<form method="post" action="/admin/confirm" class="panel form"><input type="hidden" name="next" value="${next}">${keep}${reauthFields(u, "f")}<button class="btn">Continue</button></form>`}
@@ -30,7 +30,7 @@ onUnconfirmed(async (c): Promise<Res> => {
   const from = c.path + c.url.search;
   if (c.req.method !== "POST") return c.redirect(`/admin/confirm?next=${encodeURIComponent(from)}`);
   const isForm = !/multipart|octet-stream|json/.test(String(c.req.headers["content-type"] ?? "")), body = isForm ? (await c.raw(LIMIT)).toString("utf8") : "";
-  return c.html(page(c, "/admin", isForm ? { to: from, body } : undefined), 403);
+  return c.html(page(c, "/admin", isForm ? { to: from, body } : undefined, "", !isForm), 403);
 });
 
 get("/admin/confirm", (c) => {

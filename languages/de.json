@@ -2047,7 +2047,7 @@
   "Start private messages": "Private Nachrichten beginnen",
   "Name, language, registration, email, statistics": "Name, Sprache, Registrierung, E-Mail, Statistik",
   "Looks and pages": "Aussehen und Seiten",
-  "Layout, themes, style, own pages, legal texts": "Aufbau, Designs, Stil, eigene Seiten, rechtliche Texte",
+  "Layout, themes, style, own pages, legal texts": "Aufbau, Themes, Stil, eigene Seiten, rechtliche Texte",
   "Forums, their permissions, labels": "Foren, ihre Rechte, Labels",
   "Members, groups, profile fields, badges": "Mitglieder, Gruppen, Profilfelder, Abzeichen",
   "Warnings, rules, announcements": "Verwarnungen, Regeln, Ankündigungen",
@@ -2246,7 +2246,7 @@
   "Invite the first people": "Lade die ersten Leute ein",
   "With a link that you send them": "Mit einem Link, den du ihnen schickst",
   "Choose a look": "Such ein Aussehen aus",
-  "Themes, colours and your logo": "Designs, Farben und dein Logo",
+  "Themes, colours and your logo": "Themes, Farben und dein Logo",
   "Rules, privacy, imprint": "Regeln, Datenschutz, Impressum",
   "With texts to start from": "Mit Texten für den Anfang",
   "Secure your account": "Sichere dein Konto",
@@ -2265,6 +2265,7 @@
   "forums": {
    "one": "Forum",
    "other": "Foren"
-  }
+  },
+  "What you just sent wasn't saved. Please send it again afterwards.": "Was du gerade abgeschickt hast, wurde nicht gespeichert. Bitte schick es danach noch einmal ab."
  }
 }

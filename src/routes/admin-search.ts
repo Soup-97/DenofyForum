@@ -18,7 +18,7 @@ function* parts(page: string): Generator<{ id: string; label: string; hint: stri
     const id = m[2] ?? m[4] ?? m[6] ?? m[9], label = text(m[3] ?? m[5] ?? m[7] ?? m[8]);
     if (!label || !id) continue;
     const start = m[4] ? page.indexOf(` id="${id}"`, m.index) : -1, tag = start < 0 ? "" : page.slice(start, page.indexOf(">", start));
-    const options = start > 0 && page.slice(0, start).endsWith("<select") ? page.slice(start, page.indexOf("</select>", start)).replace(/^[^>]*>/, "").replaceAll("</option>", " ") : "";
+    const options = start > 0 && page.slice(0, start).endsWith("<select") ? page.slice(start, page.indexOf("</select>", start)).replace(/^[^>]*>/, "").replace(/<\/option>\s*(?=<option)/g, " · ") : "";
     yield { id, label, hint: hints.get(/aria-describedby="([^"]+)"/.exec(tag)?.[1] ?? "") ?? "", more: text(options) };
   }
 }
@@ -26,6 +26,7 @@ function* parts(page: string): Generator<{ id: string; label: string; hint: stri
 async function search(c: Ctx, q: string): Promise<Hit[]> {
   const words = plain(q).split(/\s+/).filter(Boolean), hits: Hit[] = [], seen = new Set<string>();
   const add = (href: string, label: string, hint: string, where: string, more = "", bonus = 0) => {
+    if (!label) return;
     const name = plain(label), all = `${name} ${plain(hint)} ${plain(more)} ${plain(where)}`;
     if (!words.every((w) => all.includes(w)) || seen.has(`${where}|${label}`)) return;
     // Found only in the name of the page: the page itself is enough.
@@ -37,11 +38,13 @@ async function search(c: Ctx, q: string): Promise<Hit[]> {
   for (const g of menu()) for (const p of g.pages) {
     if (!c.access.mayAdmin(areasFor(g, p))) continue;
     const where = `${tr(g.label)} › ${tr(p.label)}`;
-    add(p.href, tr(p.label), "", tr(g.label), "", 3);
-    if (p.silent) continue;
+    if (p.silent) { add(p.href, tr(p.label), "", tr(g.label), "", 3); continue; }
     for (const at of [p.href, ...p.find ?? [], ...(p.href === "/admin/extensions" ? listExtensions().filter((x) => x.settings).map((x) => `/admin/extensions/${x.id}`) : [])]) {
       // A page that can't be shown right now must not take the search down with it.
       const page = await inside(c, at).catch(() => "");
+      // Pages without an entry of their own in the menu
+      if (at === p.href) add(at, tr(p.label), "", tr(g.label), [...page.matchAll(/<th\b[^>]*>([\s\S]*?)<\/th>/g)].map((m) => text(m[1])).filter(Boolean).join(" · "), 3);
+      else add(at, text(/<h1>([\s\S]*?)<\/h1>/.exec(page)?.[1] ?? ""), "", where);
       for (const x of parts(page)) add(`${at}#${x.id}`, x.label, x.hint, where, x.more);
     }
   }
