@@ -12,6 +12,7 @@ export function exportUser(u: Row) {
     exported_at: iso(Date.now()),
     account: { id: u.id, name: u.username, email: u.email, email_confirmed_at: iso(u.email_verified_at), email_notifications: { mentions: !!u.mail_mentions, replies: !!u.mail_replies, messages: !!u.mail_messages, topics: !!u.mail_topics, weekly: !!u.mail_weekly }, invited_by: u.invited_by, title: u.title, location: u.location, bio: u.bio, language: u.language, theme: u.skin, registered_at: iso(u.created_at), last_seen_at: iso(u.last_seen_at), agreed_to_rules_at: iso(u.rules_at) },
     posts: dated(db.all("SELECT p.id, t.title topic, p.body, p.created_at FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.user_id = ? ORDER BY p.id", u.id)),
+    entries: db.all("SELECT id, title, summary FROM topics t WHERE user_id = ? AND (summary <> '' OR EXISTS (SELECT 1 FROM data_values v WHERE v.topic_id = t.id)) ORDER BY id", u.id).map((t) => ({ title: t.title, summary: t.summary, fields: db.all("SELECT f.title name, v.value FROM data_values v JOIN data_fields f ON f.id = v.field_id WHERE v.topic_id = ? ORDER BY f.position, f.id", t.id) })),
     messages: dated(db.all("SELECT c.title subject, m.html, m.created_at FROM messages m JOIN conversations c ON c.id = m.conversation_id WHERE m.user_id = ? ORDER BY m.id", u.id)),
     drafts: db.all("SELECT key, title, body, updated_at FROM drafts WHERE user_id = ?", u.id).map((d) => ({ ...d, updated_at: iso(d.updated_at) })),
     scheduled_topics: db.all("SELECT title, body, publish_at FROM scheduled WHERE user_id = ?", u.id).map((d) => ({ ...d, publish_at: iso(d.publish_at) })),
@@ -67,8 +68,10 @@ export async function deleteUser(u: Row, withPosts: boolean) {
     files.removeUnusedOf(u.id);
     db.run("DELETE FROM old_ids WHERE kind IN ('member', 'name') AND new_id = ?", u.id);
     if (!withPosts) return;
-    for (const f of db.all("SELECT f.* FROM files f WHERE f.user_id = ? AND NOT EXISTS (SELECT 1 FROM file_uses x WHERE x.file_id = f.id AND x.message_id IS NOT NULL)", u.id)) files.remove(f);
+    for (const f of db.all("SELECT f.* FROM files f WHERE f.user_id = ? AND NOT EXISTS (SELECT 1 FROM file_uses x WHERE x.file_id = f.id AND (x.message_id IS NOT NULL OR x.page_id IS NOT NULL))", u.id)) files.remove(f);
     const mine = "(SELECT id FROM posts WHERE user_id = ?)";
+    db.run("DELETE FROM data_values WHERE topic_id IN (SELECT id FROM topics WHERE user_id = ?)", u.id);
+    db.run("UPDATE topics SET summary = '' WHERE user_id = ?", u.id);
     db.run(`DELETE FROM revisions WHERE post_id IN ${mine}`, u.id);
     db.run(`UPDATE posts_fts SET body = '' WHERE rowid IN ${mine}`, u.id);
     db.run("UPDATE posts SET body = '*Removed at the request of the author.*', html = '<p><em>Removed at the request of the author.</em></p>' WHERE user_id = ?", u.id);

@@ -1,6 +1,8 @@
 import "./routes/account.ts";
 import "./routes/email.ts";
 import "./routes/forums.ts";
+import "./routes/areas.ts";
+import "./routes/own-pages.ts";
 import "./routes/moderation.ts";
 import "./routes/security.ts";
 import "./routes/people.ts";

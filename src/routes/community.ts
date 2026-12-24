@@ -7,6 +7,7 @@ import * as C from "../community.ts";
 import { config } from "../config.ts";
 import { db, type Row } from "../db.ts";
 import * as F from "../forum.ts";
+import { FORUMS_ONLY } from "../areas.ts";
 import { connect } from "../live.ts";
 import * as P from "../push.ts";
 import { deviceName } from "../auth.ts";
@@ -24,7 +25,7 @@ const LISTS = [["/new", "New"], ["/unanswered", "Unanswered"], ["/highlights", "
 export const listTabs = (c: Ctx) => html`<nav class="tabs" aria-label="Lists of topics">${LISTS.map(([h, l]) => html`<a href="${h}"${c.path === h && raw(' aria-current="page"')}>${tr(l)}</a>`)}</nav>`;
 
 get("/unanswered", (c) => {
-  const where = `${F.wantedTopics(c.access)} AND t.reply_count = 0 AND t.locked = 0 AND t.solution_id IS NULL`;
+  const where = `${F.wantedTopics(c.access)} AND ${FORUMS_ONLY} AND t.reply_count = 0 AND t.locked = 0 AND t.solution_id IS NULL`;
   const total: number = db.value(`SELECT COUNT(*) FROM topics t WHERE ${where}`);
   const list = F.topicList(c.access, where, "t.id DESC", config.topicsPerPage, (c.page - 1) * config.topicsPerPage);
   return c.html(layout(c, { title: tr("Unanswered topics"), body: html`<h1>Unanswered topics</h1>${listTabs(c)}<p>Nobody has replied here yet. Maybe you can help.</p>

@@ -5,6 +5,7 @@ import { block } from "../hooks.ts";
 import { html, raw, type Raw } from "../html.ts";
 import { db, type Row } from "../db.ts";
 import { idList } from "../access.ts";
+import { symbol } from "../icons.ts";
 import { isBanned } from "../auth.ts";
 import { Limiter, HOUR, fmt, plural, shortDate, url } from "../util.ts";
 import { avatar, editor, field, layout, pager, problem, tally, topicRows, userLink, when } from "../views/layout.ts";
@@ -46,6 +47,7 @@ get("/member/:id", (c) => {
   const history = c.access.isStaff ? db.all("SELECT * FROM decisions WHERE user_id = ? ORDER BY id DESC LIMIT 20", u.id) : [];
   const mayBan = c.access.isStaff && c.user!.id !== u.id && (!u.is_staff || c.access.isAdmin);
   const title = u.title || C.rankFor(C.ranks(), u.post_count), values = C.valuesFor(c.access, u.id), groups = C.groupsOf(u.id);
+  const blogs = [...c.access.nodes.values()].filter((n) => n.kind === "blogs" && c.access.can("view", n.id) && db.get("SELECT 1 FROM topics WHERE forum_id = ? AND user_id = ? AND deleted_at IS NULL LIMIT 1", n.id, u.id));
   const by = c.access.isStaff && u.invited_by && db.get("SELECT id, username FROM users WHERE id = ?", u.invited_by);
   return c.html(layout(c, { title: u.username, body: html`
     ${u.cover_at && html`<img class="cover" src="/cover/${u.id}?v=${u.cover_at}" alt="" width="1200" height="300">`}<div class="profile panel">${avatar(u as any, "xl")}<div><h1>${u.username}</h1>
@@ -53,6 +55,7 @@ get("/member/:id", (c) => {
       <p class="hint">${u.location && `${u.location}. `}Joined ${shortDate(u.created_at)}, last seen: ${when(u.last_seen_at)}${by && html`. Invited by ${userLink(by.id, by.username)}`}</p></div>
       ${c.user && c.user.id !== u.id ? html`<a class="btn" href="/messages/new?to=${encodeURIComponent(u.username)}">Send message</a>
         ${(blocked || !u.is_staff) && html`<form method="post" action="/member/${u.id}/block"><button class="btn quiet" name="on" value="${blocked ? 0 : 1}">${blocked ? tr("Unblock") : tr("Block")}</button></form>`}${watchMenu(c, "member", u.id, u.username)}` : ""}
+      ${blogs.map((n) => html`<a class="btn quiet" href="${url("forum", n.id, n.title)}?by=${u.id}">${symbol(n.icon || "book")}${n.title}</a>`)}
       ${c.user?.id === u.id ? html`<a class="btn quiet" href="/account">Edit profile</a>` : ""}</div>
     <dl class="stats"><div><dt>Posts</dt><dd>${fmt(u.post_count)}</dd></div><div><dt>Reactions received</dt><dd>${fmt(got)}</dd></div><div><dt>Solutions</dt><dd>${fmt(solved)}</dd></div></dl>
     ${u.bio && html`<section><h2>About me</h2><div class="panel form prose">${raw(F.render(u.bio).html)}</div></section>`}

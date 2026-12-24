@@ -6,6 +6,7 @@ import { createUser, needsSetup } from "./auth.ts";
 import { config } from "./config.ts";
 import { db } from "./db.ts";
 import * as F from "./forum.ts";
+import { block, save as savePage } from "./own-pages.ts";
 
 const DEMO_PASSWORD = "denofy-demo-123";
 
@@ -77,6 +78,37 @@ const lamp = F.createTopic(wood, id.Lotte, "Desk lamp from offcuts", "I'm planni
 F.vote(lamp, id.Jonas, [F.poll(lamp)!.options[1].id]);
 F.vote(lamp, id.Pawel, [F.poll(lamp)!.options[0].id]);
 F.vote(lamp, id.Elif, [F.poll(lamp)!.options[1].id]);
+
+// Areas: articles, blogs and a database
+const area = (kind: string, title: string, description: string, icon: string, position: number, menu = 1) => {
+  const n = db.run("INSERT INTO nodes (type, kind, title, description, icon, position, menu) VALUES ('forum', ?, ?, ?, ?, ?, ?)", kind, title, description, icon, position, menu).id;
+  if (kind === "articles") perm(n, 1, 1, 0, 0, 0), perm(n, 2, 1, 0, 1, 0);
+  return n;
+};
+const magazine = area("articles", "Magazine", "Longer reads from the workshop, written by the team", "news", 1);
+const blogs = area("blogs", "Blogs", "Members write about their projects", "book", 2);
+const woods = area("data", "Wood guide", "Which wood for which job? Everyone can add to it", "tree", 3);
+const entry = (forum: number, who: string, title: string, body: string, x: F.TopicExtras, replies: [string, string][] = []) => {
+  const t = db.get("SELECT * FROM topics WHERE id = ?", F.createTopic(forum, id[who], title, body, x))!;
+  for (const [w, b] of replies) F.createReply(t, id[w], b);
+};
+entry(magazine, "Mara", "Five joints every beginner should know", "You don't need forty joints. With these five you can build nearly all furniture.\n\n## 1. The butt joint\n\nTwo boards, glue and screws. Not pretty, but honest. For boxes and shelves in the cellar it is all you need.\n\n## 2. The rebate\n\nA step along the edge gives the glue more surface and keeps the boards aligned. Cut it with a plane, a router or two passes on the table saw.\n\n## 3. The dado\n\nA groove across the board carries a shelf for decades. Make it a third as deep as the board is thick.\n\n> Test every joint in scrap wood first. It takes five minutes and saves the good board.\n\n## 4. Mortise and tenon\n\nThe classic for tables and chairs. Cut the mortise first, then fit the tenon to it, never the other way round.\n\n## 5. The dovetail\n\nYes, it takes practice. Your tenth one will look good.", { summary: "Butt joint, rebate, dado, mortise and tenon, dovetail: what they are good for and how to start." }, [["Jonas", "The tip with the scrap wood should be printed on every plank."], ["Lotte", "My third dovetail looked fine. My fourth didn't."]]);
+entry(magazine, "Mara", "Behind the scenes: how we test tools", "Every tool stays with us for three months. Two people use it, one who knows the job and one who doesn't.\n\nWe buy everything ourselves and give away what we no longer need.", { summary: "Three months, two people, no gifts from makers." });
+entry(magazine, "Admin", "Safe dust extraction for less than 200", "Fine dust is what harms your lungs, and you can't see it. A shop vacuum with a good filter and a cyclone in front of it is a solid start.", {});
+entry(blogs, "Jonas", "Building a workbench, part 1", "The old door on two trestles has done its duty. This year I'm building a real bench.\n\nThe top will be beech, 80 mm thick. I got the wood from a school that closed its workshop.", { summary: "A real bench at last, from the beech of an old school." }, [["Pawel", "Beech of that age is a treasure. Pictures, please!"]]);
+entry(blogs, "Elif", "My first own circuit board", "Designed in the evening, ordered in the morning, wrong by lunch: I had mirrored the connector.\n\nThe second version works.", {});
+entry(blogs, "Jonas", "Building a workbench, part 2", "The top is glued. Twelve clamps were not enough, so I borrowed eight more.", { summary: "Twenty clamps and one long evening." });
+const column = (title: string, type: string, position: number, options = "", must = 0) => db.run("INSERT INTO data_fields (node_id, title, type, options, must, listed, position) VALUES (?, ?, ?, ?, ?, 1, ?)", woods, title, type, options, must, position).id;
+const hard = column("Hardness (Brinell)", "number", 1), use = column("Good for", "choice", 2, "Furniture\nOutdoors\nCarving", 1), out = column("Weatherproof", "check", 3);
+for (const [name, h, u, o, text] of [["Oak", "34", "Furniture", "1", "Heavy, tough and full of tannin. Use stainless steel screws, others leave black stains."], ["Beech", "34", "Furniture", "", "Dense and even, takes stain well, but moves a lot with the air."], ["Larch", "19", "Outdoors", "1", "The hardest of the common softwoods. Turns silver outside."], ["Lime", "12", "Carving", "", "Soft and without strong grain. The first choice for carving."], ["Robinia", "46", "Outdoors", "1", "Lasts for decades in the ground, even untreated."], ["Walnut", "28", "Furniture", "", "Dark, calm and a pleasure to plane."]])
+  entry(woods, name === "Lime" ? "Lotte" : "Pawel", name, text, { values: { [hard]: h, [use]: u, ...(o ? { [out]: o } : {}) } });
+savePage({ slug: "start", title: "Welcome to the workshop", description: "People who build things, and show how", live: true, menu: true, icon: "house", position: 1, groups: [], blocks: [
+  { type: "banner", title: "Build something this weekend", text: "Guides, blogs and a friendly forum for wood and electronics.", button: "Join in", href: "/register" },
+  { type: "topics", title: "From the magazine", forum: magazine, look: "cards", count: 3 },
+  { type: "text", width: "two", title: "Who we are", text: "We are a small group of people who **like to build things**. Ask, show your work, and don't worry about mistakes.\n\nNew here? Say hello in [Introductions](/forum/" + hello + ")." },
+  { type: "topics", width: "third", title: "Active now", look: "list", order: "active", count: 4 },
+  { type: "links", title: "Go to", lines: `Forums | / | chat\nWood guide | /forum/${woods} | tree\nBlogs | /forum/${blogs} | book` },
+].map(block) }, id.Admin);
 
 // Spread the timestamps so the lists look natural
 const now = Date.now();

@@ -11,6 +11,7 @@ import { renderMarkdown, withoutSpoilers } from "./markdown.ts";
 import { notMuted, watchers, watching } from "./community.ts";
 import { tellTopic, tellUser } from "./live.ts";
 import { checkText } from "./rules.ts";
+import { FORUMS_ONLY, saveExtras, storedText, type Values } from "./areas.ts";
 import { settings } from "./settings.ts";
 import { REGULAR, trustOf } from "./trust.ts";
 
@@ -148,7 +149,19 @@ export function outsideLinks(body: string): string[] {
 export interface PollInput { question: string; options: string[]; multi: boolean; days: number }
 /** More would only be noise. */
 export const MAX_LABELS = 3;
-export interface TopicExtras { labelIds?: number[]; pending?: boolean; poll?: PollInput }
+export interface TopicExtras { labelIds?: number[]; pending?: boolean; poll?: PollInput; summary?: string; values?: Values }
+
+/** What the search finds a post by. For the first one, that includes summary and fields of its topic. */
+export const searchable = (post: Row, topic: Row, body: string) => withoutSpoilers(body) + (post.id === topic.first_post_id ? `\n${storedText(topic.id)}` : "").trimEnd();
+/** Summary and fields of an article or entry. */
+export function setExtras(topicId: number, x: Pick<TopicExtras, "summary" | "values">) {
+  if (x.summary === undefined && !x.values) return;
+  db.tx(() => {
+    saveExtras(topicId, x);
+    const t = db.get("SELECT * FROM topics WHERE id = ?", topicId)!, p = db.get("SELECT id, body FROM posts WHERE id = ?", t.first_post_id);
+    if (p) db.run("UPDATE posts_fts SET body = ? WHERE rowid = ?", searchable(p, t, p.body), p.id);
+  });
+}
 
 export function createTopic(forumId: number, userId: number, title: string, body: string, x: TopicExtras = {}): number {
   title = filterText(title); body = filterText(body);
@@ -161,6 +174,7 @@ export function createTopic(forumId: number, userId: number, title: string, body
     setLabels(id, x.labelIds ?? []);
     const p = insertPost(id, userId, body, title);
     db.run("UPDATE topics SET first_post_id = ? WHERE id = ?", p.id, id);
+    setExtras(id, x);
     refreshTopic(id); refreshForum(forumId); refreshUser(userId);
     follow(userId, id, true); markRead(userId, id, p.id);
     if (x.poll) {
@@ -204,7 +218,7 @@ export function editPost(post: Row, topic: Row, editorId: number, body: string, 
     const r = render(body);
     db.run("INSERT INTO revisions (post_id, user_id, body, created_at) VALUES (?, ?, ?, ?)", post.id, post.edited_by ?? post.user_id, post.body, post.edited_at ?? post.created_at);
     db.run("UPDATE posts SET body = ?, html = ?, edited_at = ?, edited_by = ? WHERE id = ?", body, r.html, now, editorId, post.id);
-    db.run("UPDATE posts_fts SET body = ? WHERE rowid = ?", withoutSpoilers(body), post.id);
+    db.run("UPDATE posts_fts SET body = ? WHERE rowid = ?", searchable(post, topic, body), post.id);
     files.bind("post_id", post.id, r.files, editorId);
     if (!post.deleted_at) { queueLinks(post.id, topic.forum_id, r.links); emit("post.edited", { topicId: topic.id, postId: post.id, byId: editorId }); }
   });
@@ -313,6 +327,7 @@ export function mergeTopics(from: Row, to: Row) {
 export function moveTopic(topic: Row, forumId: number) {
   db.tx(() => {
     db.run("UPDATE topics SET forum_id = ? WHERE id = ?", forumId, topic.id);
+    setExtras(topic.id, { summary: topic.summary }); // fields of the old place are no longer shown, so the search forgets them, too
     refreshForum(topic.forum_id); refreshForum(forumId);
   });
 }
@@ -353,17 +368,17 @@ export function logAction(userId: number, action: string, target: string, link =
 /* ---------- Reading ---------- */
 
 /** Topic list with author, last reply and the number of posts new to this member. */
-export function topicList(a: Access, where: string, order: string, limit: number, offset = 0): Row[] {
+export function topicList(a: Access, where: string, order: string, limit: number, offset = 0, values: (string | number)[] = []): Row[] {
   const uid = Number(a.user?.id ?? 0);
   const readAll = a.user ? Number(a.user.read_all_id) : Number.MAX_SAFE_INTEGER;
   return db.all(
-    `SELECT t.*, u.username, u.avatar_at, lu.username last_username, lu.avatar_at last_avatar_at, n.title forum_title, n.voting,
+    `SELECT t.*, u.username, u.avatar_at, lu.username last_username, lu.avatar_at last_avatar_at, n.title forum_title, n.voting, n.kind,
        (SELECT json_group_array(json_object('name', name, 'color', color)) FROM (SELECT l.name, l.color FROM topic_labels x JOIN labels l ON l.id = x.label_id WHERE x.topic_id = t.id ORDER BY l.name)) labels,
        (SELECT COUNT(*) FROM posts p WHERE p.topic_id = t.id AND p.deleted_at IS NULL
           AND p.id > MAX(${readAll}, COALESCE(r.last_post_id, 0))) new_count
      FROM topics t JOIN users u ON u.id = t.user_id JOIN users lu ON lu.id = t.last_user_id JOIN nodes n ON n.id = t.forum_id
      LEFT JOIN topic_reads r ON r.topic_id = t.id AND r.user_id = ${uid}
-     WHERE ${where} ORDER BY ${order} LIMIT ? OFFSET ?`, limit, offset);
+     WHERE ${where} ORDER BY ${order} LIMIT ? OFFSET ?`, ...values, limit, offset);
 }
 // The plus keeps SQLite from collecting all topics of all forums first: walking through the newest ones is much faster
 export const visibleTopics = (a: Access) => `t.deleted_at IS NULL AND +t.forum_id IN ${idList(a.forums())}`;
@@ -555,7 +570,7 @@ export function highlights(a: Access, days: number, limit: number): Row[] {
   return top.map((t) => list.get(t.id)!);
 }
 /** First topics of new members that nobody has answered. */
-export const lonely = (a: Access): Row[] => topicList(a, `${visibleTopics(a)} AND +t.forum_id IN ${idList(a.forums("moderate"))} AND t.reply_count = 0 AND t.locked = 0
+export const lonely = (a: Access): Row[] => topicList(a, `${visibleTopics(a)} AND +t.forum_id IN ${idList(a.forums("moderate"))} AND ${FORUMS_ONLY} AND t.reply_count = 0 AND t.locked = 0
   AND t.created_at BETWEEN ${Date.now() - 14 * 86400_000} AND ${Date.now() - 12 * 3600_000}
   AND NOT EXISTS (SELECT 1 FROM posts p WHERE p.user_id = t.user_id AND p.id < t.first_post_id)
   AND NOT EXISTS (SELECT 1 FROM groups g WHERE g.id = u.group_id AND g.is_staff = 1)`, "t.id", 20);

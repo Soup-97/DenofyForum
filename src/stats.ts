@@ -60,10 +60,10 @@ export function read(range: string, now = Date.now()): Stats {
   const sum = (k: Kind) => e.slice(1).map((end, i) => days.filter((d) => d.day >= dayKey(e[i]) && d.day < dayKey(end)).reduce((n, d) => n + d[k], 0));
   // A member active on five days of a week counts five times in a sum, so longer bars show the average of a day
   const active = e.slice(1).map((end, i) => { const list = days.filter((d) => d.day >= dayKey(e[i]) && d.day < dayKey(end)); return list.length ? Math.round(list.reduce((n, d) => n + d.active, 0) / list.length) : 0; });
-  const topics = db.all(`SELECT t.created_at, (SELECT p.created_at FROM posts p WHERE p.topic_id = t.id AND p.id > t.first_post_id AND p.user_id <> t.user_id AND p.deleted_at IS NULL ORDER BY p.id LIMIT 1) reply
-    FROM topics t WHERE t.deleted_at IS NULL AND t.created_at >= ? AND t.created_at < ?`, from, to);
+  const topics = db.all(`SELECT t.created_at, (SELECT p.created_at FROM posts p WHERE p.topic_id = t.id AND p.id > t.first_post_id AND p.user_id <> t.user_id AND p.deleted_at IS NULL ORDER BY p.id LIMIT 1) reply, n.kind
+    FROM topics t JOIN nodes n ON n.id = t.forum_id WHERE t.deleted_at IS NULL AND t.created_at >= ? AND t.created_at < ?`, from, to);
   const users = db.all("SELECT created_at, last_seen_at, post_count FROM users WHERE deleted_at IS NULL AND created_at >= ? AND created_at < ?", from, to);
-  const old = topics.filter((t) => t.created_at <= now - DAY), waits = topics.filter((t) => t.reply !== null && t.reply >= t.created_at).map((t) => t.reply - t.created_at).sort((a, b) => a - b), week = users.filter((u) => u.created_at <= now - 7 * DAY);
+  const asked = topics.filter((t) => !t.kind), old = asked.filter((t) => t.created_at <= now - DAY), waits = asked.filter((t) => t.reply !== null && t.reply >= t.created_at).map((t) => t.reply - t.created_at).sort((a, b) => a - b), week = users.filter((u) => u.created_at <= now - 7 * DAY);
   const total = (table: string) => db.value(`SELECT COUNT(*) FROM ${table} WHERE deleted_at IS NULL AND created_at >= ? AND created_at < ?`, start, from) as number;
   return {
     edges: e, posts: each("SELECT COUNT(*) FROM posts WHERE deleted_at IS NULL AND created_at >= ? AND created_at < ?"), topics: spread(topics.map((t) => t.created_at)), members: spread(users.map((u) => u.created_at)),

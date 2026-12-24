@@ -35,6 +35,8 @@ Denofy also runs on [Deno](https://deno.com) 2.9 or later: `deno task start`, an
 
 - **Forums:** categories, forums and subforums, permissions per group and forum
 - **Topics:** Markdown with preview, quotes, mentions, several labels, polls, solutions, tables, spoilers, coloured code, emoji, drafts on all devices, scheduled topics, edit history
+- **Articles, blogs, databases:** areas for texts of the editors, for members under their own name, and for entries with fields of your own, with the same permissions and moderation as forums
+- **Own pages:** put together from blocks, also as the first page of your site
 - **Files:** drag, paste or choose; limits per group; place, time and camera are removed from photos; only people who can read a post can open its files
 - **Links and videos:** previews are fetched by the server, videos load after a click
 - **Better questions:** hints and questions per forum, similar topics while typing a title

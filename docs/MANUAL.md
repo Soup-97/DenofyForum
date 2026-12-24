@@ -101,6 +101,25 @@ Every forum has a table of groups with four rights: read, start topics, reply, m
 - A subforum is only visible to those who see the forum above it.
 - Hints, questions, voting and a symbol are set on the page of the forum as well.
 
+### Articles, blogs and databases
+
+**Admin → Forums → New area** creates a forum of another kind. It has the same table of permissions, and reactions, reports, approval, search, feeds and scheduled topics work as everywhere. Replies are called comments.
+
+- **Articles** are for the team: at first, members can comment but not write. The summary and the first picture appear in lists and link previews. **Publish later** is below the text.
+- **Blogs** are for everyone who may start topics there. Clicking a name shows all entries of that member, and their profile links to it. Authors can close the comments below their own entries.
+- **Databases** hold entries with fields you define: text, number, date, link, one of several answers, yes or no. Create the area first, then its fields. Fields marked for the list appear as columns, and visitors can sort and narrow down by them. Once entries use a field, its kind stays; the name and the answers can change.
+- Authors can edit their articles and entries at any time, even if editing posts is limited.
+- **Show in the menu** puts an area at the top. A forum can become another kind later, and back.
+- Moving a topic to another area hides its fields. They come back when it returns.
+
+### Own pages
+
+**Admin → Pages → New page** puts a page together from blocks. Add, move and remove them, choose how wide each one is, and save. Until **Published** is ticked, only administrators see the page.
+
+- A block with topics shows everyone only what they may read. If that is nothing, the block disappears.
+- Pictures for banners come from your files. Upload them under **My files** first.
+- **Use as the first page** shows the page to everyone who opens your site. The forums move to `/forums` and get their own entry in the menu. Members of groups that can't see the page still start with the forums.
+
 ### Groups
 
 Everyone has one main group: Members, Moderators, Administrators or a team group of your own. It is set under **Members**. In addition, members can be in any number of other groups and have the rights of all of them.

@@ -3,6 +3,7 @@ import { api, get, HttpError, notFound, forbidden, lines, oneLine, Redirect, typ
 import { html, type Raw } from "../html.ts";
 import { db, type Row } from "../db.ts";
 import { config } from "../config.ts";
+import { fieldsOf, readValues, valuesOf, type Values } from "../areas.ts";
 import * as F from "../forum.ts";
 import { forumJson, iso, memberJson, postJson, topicJson } from "../json.ts";
 import { SCOPES } from "../keys.ts";
@@ -33,6 +34,15 @@ class Input {
   text(k: string) { return lines(this.is(k, "string", "a text", "")); }
   bool(k: string) { return this.is(k, "boolean", "true or false", false); }
   int(k: string) { const n = this.is(k, "number", "a whole number", 0); if (!Number.isSafeInteger(n)) throw new HttpError(422, `“${k}” must be a whole number.`); return n; }
+  /** Names or numbers with a value each. */
+  map(k: string): Record<string, string> {
+    const v = this.data[k] ?? {};
+    if (typeof v !== "object" || Array.isArray(v)) throw new HttpError(422, `“${k}” must be an object.`);
+    return Object.fromEntries(Object.entries(v as object).slice(0, 50).map(([n, x]) => {
+      if (x !== null && !["string", "number", "boolean"].includes(typeof x)) throw new HttpError(422, `“${k}” may only contain texts, numbers, true and false.`);
+      return [n, x === null ? "" : lines(String(x))];
+    }));
+  }
   list(k: string, type: "number" | "string"): any[] {
     const v = this.data[k] ?? [];
     if (!Array.isArray(v) || v.length > 50 || v.some((x) => typeof x !== type)) throw new HttpError(422, `“${k}” must be a list of ${type}s.`);
@@ -48,7 +58,7 @@ async function input(c: Ctx): Promise<Input> {
   throw new HttpError(400, "The request must contain a JSON object.");
 }
 
-type Type = "integer" | "string" | "boolean" | "array";
+type Type = "integer" | "string" | "boolean" | "array" | "object";
 type Fields = Record<string, [type: Type, about: string, required?: true]>;
 interface Call { method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; path: string; scope?: keyof typeof SCOPES | ""; about: string; query?: Fields; body?: Fields; gives: string; fn: (c: Ctx, f: Input) => unknown | Promise<unknown> }
 export const calls: Call[] = [];
@@ -114,32 +124,42 @@ call({ method: "GET", path: "/topics", about: "Topics, those with the latest rep
     return paged(c, "topics", (n, o) => F.topicList(c.access, where, order, n, o), topicJson);
   } });
 call({ method: "GET", path: "/topics/:id", about: "One topic, without its posts", gives: "A topic", fn: (c) => topicJson(one(c, topicOr404(c, c.id).id)) });
-const NEW_TOPIC: Fields = { forum: ["integer", "Where to start it", true], title: ["string", "3 to 120 characters", true], text: ["string", "The first post, as Markdown", true], labels: ["array", "Up to three label numbers"], answers: ["array", "Answers to the questions of the forum, in their order"] };
+const EXTRAS: Fields = { summary: ["string", "A few sentences about an article or blog entry, up to 300 characters"], fields: ["object", "For databases: names or numbers of the fields with their values. See the call for one forum"] };
+/** Fields of a database entry. What isn't sent stays as it was. */
+function valuesFrom(f: Input, forum: number, before: Values = {}): Values {
+  const sent = f.map("fields"), all = fieldsOf(forum), unknown = Object.keys(sent).find((k) => !all.some((x) => String(x.id) === k || x.title === k));
+  if (unknown) throw new HttpError(422, `There is no field “${unknown}” here.`);
+  const r = readValues(all, (x) => sent[x.id] ?? sent[x.title] ?? before[x.id] ?? "");
+  if (r.error) throw new HttpError(422, r.error);
+  return r.values;
+}
+const NEW_TOPIC: Fields = { forum: ["integer", "Where to start it", true], title: ["string", "3 to 120 characters", true], text: ["string", "The first post, as Markdown", true], labels: ["array", "Up to three label numbers"], answers: ["array", "Answers to the questions of the forum, in their order"], ...EXTRAS };
 call({ method: "POST", path: "/topics", scope: "write", about: "Start a topic. New members' topics may have to wait for a moderator: then “state” is “waiting”", body: NEW_TOPIC, gives: "The new topic",
   fn: (c, f) => {
     const u = c.needConfirmed(), forum = f.int("forum");
     if (!c.access.can("topic", forum)) throw forbidden("You can't start topics in this forum.");
     const questions = P.questionsOf(c.access.nodes.get(forum)), answers = f.list("answers", "string").map((s) => lines(s).slice(0, 2000));
-    const v = { title: f.str("title"), body: f.text("text"), labels: f.list("labels", "number") as number[], answers, question: "", options: [] }, body = P.withAnswers(questions, answers, v.body);
+    const v = { title: f.str("title"), body: f.text("text"), labels: f.list("labels", "number") as number[], answers, question: "", options: [], summary: f.text("summary"), values: valuesFrom(f, forum) }, body = P.withAnswers(questions, answers, v.body);
     const error = P.topicProblem(c.access, v, body, questions);
     if (error) throw new HttpError(422, error);
     P.throttle(c.access);
-    const id = F.createTopic(forum, u.id, v.title, body, { labelIds: v.labels, pending: F.needsApproval(c.access, forum, `${v.title} ${body}`) });
+    const id = F.createTopic(forum, u.id, v.title, body, { labelIds: v.labels, pending: F.needsApproval(c.access, forum, P.allText(v, body)), summary: v.summary, values: v.values });
     return topicJson(one(c, id));
   } });
 call({ method: "PATCH", path: "/topics/:id", scope: "write", about: "Change a topic. Pinning, locking and moving are for moderators", gives: "The topic",
-  body: { title: ["string", "New title"], labels: ["array", "New label numbers"], pinned: ["boolean", "Keep it at the top"], locked: ["boolean", "No more replies"], forum: ["integer", "Move it to this forum"] },
+  body: { title: ["string", "New title"], labels: ["array", "New label numbers"], pinned: ["boolean", "Keep it at the top"], locked: ["boolean", "No more replies"], forum: ["integer", "Move it to this forum"], ...EXTRAS },
   fn: (c, f) => {
     const u = c.needConfirmed(), t = topicOr404(c, c.id), first = db.get("SELECT * FROM posts WHERE id = ?", t.first_post_id)!;
     const mod = c.access.can("moderate", t.forum_id), log = (what: string) => F.logAction(u.id, `Topic ${what}`, t.title, `/topic/${t.id}`, t.forum_id);
     if (["pinned", "locked", "forum"].some((k) => f.has(k)) && !mod) throw forbidden("Only moderators can pin, lock and move.");
     if (f.has("forum") && !c.access.can("moderate", f.int("forum"))) throw forbidden("You can't move topics to that forum.");
     const title = f.has("title") ? f.str("title") : undefined, labels = f.list("labels", "number") as number[], pinned = f.bool("pinned"), locked = f.bool("locked");
-    if (title !== undefined || f.has("labels")) {
+    const extras = { summary: f.has("summary") ? f.text("summary") : undefined, values: f.has("fields") ? valuesFrom(f, t.forum_id, valuesOf([t.id]).get(t.id)) : undefined };
+    if (title !== undefined || f.has("labels") || extras.summary !== undefined || extras.values) {
       if (!P.mayChange(c.access, first, t)) throw forbidden();
-      const error = P.editProblem(c.access, first, t, title, first.body, labels);
+      const error = P.editProblem(c.access, first, t, title, first.body, labels, extras);
       if (error) throw new HttpError(422, error);
-      db.tx(() => { if (title !== undefined) F.editPost(first, t, u.id, first.body, title); if (f.has("labels")) F.setLabels(t.id, labels); });
+      db.tx(() => { if (title !== undefined) F.editPost(first, t, u.id, first.body, title); if (f.has("labels")) F.setLabels(t.id, labels); F.setExtras(t.id, extras); });
       if (t.user_id !== u.id) log("changed");
     }
     for (const [k, on, yes, no] of [["pinned", pinned, "pinned", "unpinned"], ["locked", locked, "locked", "unlocked"]] as const) {
@@ -168,7 +188,7 @@ call({ method: "GET", path: "/topics/:id/posts", about: "The posts of a topic, o
 call({ method: "POST", path: "/topics/:id/posts", scope: "write", about: "Reply to a topic", body: { text: ["string", "Markdown", true] }, gives: "The new post",
   fn: (c, f) => {
     const u = c.needConfirmed(), t = topicOr404(c, c.id), body = f.text("text");
-    if (!P.mayReply(c.access, t)) throw forbidden(t.locked ? "This topic is locked." : undefined);
+    if (!P.mayReply(c.access, t)) throw forbidden(t.locked || t.comments_off ? "This topic is locked." : undefined);
     const error = P.replyProblem(c.access, t, body);
     if (error) throw new HttpError(422, error);
     P.throttle(c.access);

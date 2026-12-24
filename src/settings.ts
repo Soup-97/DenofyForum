@@ -23,6 +23,8 @@ const defaults = {
   bannerText: "",
   /** The latest topics of this forum are shown as tiles on the first page. 0 = none. */
   newsForum: "0",
+  /** An own page as the first page of the site, by number. 0 = the forums. */
+  frontPage: "0",
   /** More entries for the menu, one per line: Label | https://… | symbol */
   menuLinks: "",
   /** Footer: a few words about the forum, more links (as in the menu), and profiles elsewhere, one address per line. */

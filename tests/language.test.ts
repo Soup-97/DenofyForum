@@ -63,7 +63,7 @@ const forgotten = (page: string): string[] => {
   const attributes = [...page.matchAll(/\s(?:aria-label|title|placeholder|alt|data-confirm)="([^"]*)"/g)].map((m) => m[1]);
   const body = page.replace(/<(script|style|svg|pre|code|time|textarea)\b[\s\S]*?<\/\1>/g, " ").replace(/<[^>]*\blang="[^"]*"[^>]*>[^<]*/g, " ").replace(/<\/?(?:a|b|strong|em|i|br|q|mark|abbr)\b[^>]*>/g, "").replace(/<[^>]+>/g, "\n");
   return [...body.split("\n"), ...attributes].map((t) => t.replace(/⟦[^⟦⟧]*⟧/g, " ").replace(/&#?\w+;/g, " ").replace(/\S*zz\S*|English|Deutsch|\byy\b|\bDenofy\b|\d+\.\d+\.\d+|https?:\/\/\S*|pdf, .*ods|\b\d+ [kM]B\b|Discord|OpenID|(?:\p{L}+ )?\d{1,2},? \d{4}( at [\d: APM]+)?/giu, " ").trim())
-    .filter((t) => /\p{L}{2}/u.test(t) && !/^\d{1,2}\.? \p{L}+\.? \d{4}\W*$/u.test(t));
+    .filter((t) => /\p{L}{2}/u.test(t) && !/^\/[a-z]+$/.test(t) && !/^\d{1,2}\.? \p{L}+\.? \d{4}\W*$/u.test(t));
 };
 
 test("No page has a text that can't be translated", async () => {
@@ -78,6 +78,13 @@ test("No page has a text that can't be translated", async () => {
   C.alert(uid("zzAnna"), () => I.tr`You are now in the group “${"zz"}”`, "/groups");
   await guest.post("/contact", { name: "zzGuest", email: "zz@mail.example", text: "zzText zzText" });
   assert.ok(M && post);
+  for (const [i, kind] of ["articles", "blogs", "data"].entries()) await admin.post("/admin/forums/new", { type: "forum", kind, title: `zzArea${i}`, "r-1-view": "on", "r-2-view": "on", "r-2-topic": "on", "r-2-reply": "on", menu: "on" });
+  const [data, blogs, news] = db.all("SELECT id FROM nodes ORDER BY id DESC LIMIT 3").map((n) => n.id as number);
+  for (const [t, type] of [["zzNumber", "number"], ["zzCheck", "check"], ["zzChoice", "choice"]]) await admin.post(`/admin/forums/${data}/fields`, { title: t, type, options: "zz1\nzz2", listed: "on" });
+  for (const n of [news, news, blogs, blogs]) F.createReply(db.get("SELECT * FROM topics WHERE id = ?", F.createTopic(n, uid("zzAnna"), "zzArticle", "zzText", { summary: "zzSummary" }))!, uid("zzBen"), "zzComment");
+  for (let i = 0; i < 5; i++) F.createTopic(data, uid("zzAnna"), "zzEntry", "zzText", { values: { 1: "7", 2: "1" } });
+  const blocks = Object.fromEntries(["text", "banner", "topics", "links", "forums", "numbers", "online"].flatMap((t, i) => [[`b${i}-type`, t], [`b${i}-title`, "zzTitle"]]));
+  await admin.post("/admin/pages/own/new", { title: "zzPage", live: "on", menu: "on", first: "on", ...blocks }); await admin.post("/admin/pages/own/new", { title: "zzDraft" });
   const found = new Map<string, string>();
   for (const [who, b] of [["guest", guest], ["admin", admin], ["anna", anna], ["ben", ben]] as const) {
     const queue = ["/", "/login", "/register", "/search?q=zz", "/nothing-here"], seen = new Map<string, number>();
