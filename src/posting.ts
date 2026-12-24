@@ -4,6 +4,7 @@ import type { Access } from "./access.ts";
 import { db, type Row } from "./db.ts";
 import * as F from "./forum.ts";
 import { HttpError } from "./http.ts";
+import { refusal } from "./hooks.ts";
 import { checkText, REFUSED } from "./rules.ts";
 import { settings } from "./settings.ts";
 import { REGULAR, trustOf } from "./trust.ts";
@@ -41,7 +42,7 @@ export const questionsOf = (n?: Row): Question[] => String(n?.questions ?? "").s
 export const withAnswers = (questions: Question[], answers: string[], body: string) => [...questions.flatMap((q, i) => answers[i] ? [`**${q.text}**\n\n${answers[i]}`] : []), body].join("\n\n");
 
 /** What the rules say about a text. Regular members only have to follow the strict ones. */
-const refused = (a: Access, text: string) => !a.isStaff && checkText(text) === "refuse" ? REFUSED : "";
+const refused = (a: Access, text: string) => a.isStaff ? "" : checkText(text) === "refuse" ? REFUSED : refusal(text, a.user!);
 const tooMany = (labels: number[]) => labels.length > F.MAX_LABELS ? tr`Choose up to ${F.MAX_LABELS} labels.` : "";
 
 /* Each of these returns an error message or an empty string. */

@@ -32,6 +32,8 @@ export const db = {
     const r = prepare(sql).run(...params);
     return { id: Number(r.lastInsertRowid), changes: Number(r.changes) };
   },
+  /** Several statements at once, for creating tables. */
+  exec: (sql: string) => conn.exec(sql),
   /** All or nothing. `fn` must be synchronous. */
   tx<T>(fn: () => T): T {
     if (conn.isTransaction) return fn();

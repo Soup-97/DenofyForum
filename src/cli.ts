@@ -1,9 +1,11 @@
 /** The command line for administrators. Usage: npm run denofy -- <command> */
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { checkPassword, createUser, nameKey, setPassword } from "./auth.ts";
 import { backup } from "./backup.ts";
+import { config } from "./config.ts";
 import { db, type Row } from "./db.ts";
 import { render, logAction } from "./forum.ts";
 import { withoutSpoilers } from "./markdown.ts";
@@ -135,6 +137,41 @@ const commands: Record<string, Command> = {
     const { missing, broken } = review(code);
     out(`languages/${code}.json: ${missing.length ? `${fmt(missing.length)} texts are still missing.` : "complete."}`);
     for (const t of broken) out(`Placeholders don't match: ${t}`);
+  } },
+  extensions: { usage: "extensions", text: "List all extensions", async run() {
+    const { listExtensions } = await import("./extension.ts");
+    table(["Folder", "Name", "Version", "", ""], listExtensions().map((x) => [x.id, x.name, x.version, x.enabled ? "on" : "off", x.error]));
+  } },
+  extension: { usage: "extension <folder> on|off", text: "Switch an extension on or off with the next start of the forum", async run([id = "", to]) {
+    const { exists, remember } = await import("./extension.ts");
+    if (to !== "on" && to !== "off") throw new Wrong("Say on or off.");
+    if (to === "on" && !exists(id)) throw new Wrong(`There is no extension “${id}”.`);
+    remember(id, to === "on"); note(`Extension ${to}`, id); out(`${id} is ${to} once the forum is restarted. Without a restart, use Admin, Extensions.`);
+  } },
+  "extension:new": { usage: "extension:new <folder>", text: "Create an extension to start from, see docs/EXTENSIONS.md", run([id = ""]) {
+    if (!/^[a-z][a-z0-9-]*$/.test(id)) throw new Wrong("Use small letters, digits and hyphens, for example: extension:new my-extension");
+    const to = join(config.extensionsDir, id);
+    if (existsSync(to)) throw new Wrong(`${to} already exists.`);
+    mkdirSync(to, { recursive: true });
+    writeFileSync(join(to, "extension.json"), JSON.stringify({ denofy: 1, name: id, description: "", version: "0.1.0", author: "" }, null, 2) + "\n");
+    writeFileSync(join(to, "index.ts"), 'import { html, type Extension } from "../../src/extension.ts";\n\nexport default {\n  setup(api) {\n    api.settings([{ name: "text", label: "Text", value: "Hello!" }]);\n    api.block("home.top", () => html`<p class="note">${api.option("text")}</p>`);\n  },\n} satisfies Extension;\n');
+    out(`Created ${to}. Switch it on under Admin, Extensions.`);
+  } },
+  theme: { usage: "theme [name]", text: "List all themes, or choose one", async run([id]) {
+    const { hasTheme, themes } = await import("./themes.ts");
+    if (!id) return table(["Folder", "Name", "Version", ""], themes().map((x) => [x.id, x.theme.name, x.theme.version, x.id === settings().theme ? "in use" : ""]));
+    if (!hasTheme(id)) throw new Wrong(`There is no theme “${id}”.`);
+    saveSettings({ theme: id }); note("Theme changed", id); out(`The forum uses ${id} now.`);
+  } },
+  "theme:new": { usage: "theme:new <folder>", text: "Copy the theme in use to a new folder, see docs/THEMES.md", async run([id = ""]) {
+    const { theme } = await import("./themes.ts");
+    if (!/^[a-z][a-z0-9-]*$/.test(id)) throw new Wrong("Use small letters, digits and hyphens, for example: theme:new my-theme");
+    const to = join(config.themesDir, id), { css, ...t } = theme(settings().theme);
+    if (existsSync(to)) throw new Wrong(`${to} already exists.`);
+    mkdirSync(to, { recursive: true });
+    writeFileSync(join(to, "theme.json"), JSON.stringify({ denofy: 1, ...t, name: id, description: "", author: "", version: "0.1.0" }, null, 2) + "\n");
+    writeFileSync(join(to, "theme.css"), css || "/* Changes after public/style.css. Prefer the colours in theme.json. */\n");
+    out(`Created ${to}. Try it under Admin, Themes. Reload that page after every change.`);
   } },
   keys: { usage: "keys", text: "List all API keys", run() {
     table(["Id", "Member", "Name", "Rights", "Last used"], db.all("SELECT k.*, u.username FROM api_keys k JOIN users u ON u.id = k.user_id ORDER BY k.id").map((k) => [k.id, k.username, k.name, k.scopes, k.used_at ? fullDate(k.used_at) : "never"]));

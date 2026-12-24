@@ -1,17 +1,18 @@
 import { asset, barColor, styleLink } from "../style.ts";
+import { DEFAULT_THEME, hasTheme, theme } from "../themes.ts";
 import { counted, language, languages, tr } from "../i18n.ts";
 import { mayInvite } from "../community.ts";
 import { current } from "../announcements.ts";
 import type { Ctx } from "../http.ts";
 import type { Row } from "../db.ts";
 import { html, raw, type Raw } from "../html.ts";
-import { mailEnabled } from "../config.ts";
+import { config, mailEnabled } from "../config.ts";
 import { settings } from "../settings.ts";
 import { lonely, unreadConversations, unreadNotices } from "../forum.ts";
 import { openCases } from "../moderation.ts";
 import { head, type Meta } from "../seo.ts";
 import { published } from "../pages.ts";
-import { navLinks } from "../hooks.ts";
+import { block, navLinks, scripts, styles } from "../hooks.ts";
 import { ago, fullDate, plural, url } from "../util.ts";
 
 const PATHS: Record<string, string> = {
@@ -23,6 +24,15 @@ const PATHS: Record<string, string> = {
   lock: "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3",
   check: "M4 12.5 9.5 18 20 6.5",
   plus: "M12 5v14M5 12h14",
+  forums: "M4 5h16v11H9l-5 4z",
+  news: "M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18",
+  people: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.3a3.5 3.5 0 0 1 0 6.4M18 14.5c2.2.8 3.5 2.8 3.5 5.5",
+  shield: "M12 3 4.5 6v5.5c0 4.7 3.1 7.9 7.5 9.5 4.4-1.6 7.5-4.8 7.5-9.5V6z",
+  gear: "M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5M9 14.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5",
+  menu: "M4 6h16M4 12h16M4 18h16",
+  star: "M6 4h12v16l-6-4-6 4z",
+  more: "M5 12h.01M12 12h.01M19 12h.01",
+  dot: "M12 8v8M8 12h8",
 };
 export const icon = (name: string) =>
   raw(`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[name]}"/></svg>`);
@@ -33,6 +43,8 @@ export function avatar(u: { id: number; username: string; avatar_at?: number | n
   if (u.avatar_at) return html`<img class="av av-${size}" src="/avatar/${u.id}?v=${u.avatar_at}" alt="" loading="lazy">`;
   return html`<span class="av av-${size} av-c${u.id % 6}" aria-hidden="true">${[...u.username].slice(0, 2).join("").toUpperCase()}</span>`;
 }
+/** The sign of a forum: its emoji, or the first letter of its name. */
+export const forumSign = (n: Row) => n.icon ? html`<span class="sign-f" aria-hidden="true">${n.icon}</span>` : html`<span class="sign-f av-c${n.id % 6}" aria-hidden="true">${([...String(n.title)][0] ?? "").toUpperCase()}</span>`;
 export const userLink = (id: number, name: string) => html`<a class="user" href="${url("member", id, name)}">${name}</a>`;
 
 /** Tally marks: show how much is new to this member. Groups of five, a plus above ten. */
@@ -73,35 +85,57 @@ interface Page { title: string; body: Raw; crumbs?: Crumb[]; narrow?: boolean; t
   /** Pages that search engines may list. Everything without it is marked as not for them. */
   meta?: Meta }
 
+/** The theme for this visitor: one an administrator is trying out, their own choice, or that of the forum. */
+export function themeOf(c: Ctx): string {
+  if (config.safeMode) return DEFAULT_THEME;
+  const s = settings(), trying = c.access.isAdmin ? c.cookie("try") : "", own = s.themeChoice === "1" ? c.user?.skin : "";
+  return [trying, own, s.theme].find((x) => x && hasTheme(x)) ?? DEFAULT_THEME;
+}
+
+interface Item { href: string; label: string; icon: string; on: boolean; text?: string }
+/** Menu and forums at the side. */
+function sidebar(c: Ctx, items: Item[], crumbs: Crumb[] = []): Raw {
+  const all = [...c.access.nodes.values()], here = /^\/forum\/(\d+)/.exec(c.path)?.[1] ?? /^\/forum\/(\d+)/.exec(crumbs.at(-1)?.[0] ?? "")?.[1];
+  const inside = (parent: number | null) => all.filter((n) => n.parent_id === parent && n.type === "forum" && c.access.can("view", n.id));
+  const list = (forums: Row[]): Raw => html`<ul>${forums.map((n) => { const kids = inside(n.id); return html`<li><a href="${url("forum", n.id, n.title)}"${String(n.id) === here && raw(' aria-current="page"')}>${forumSign(n)}<span>${n.title}</span></a>${kids.length > 0 && list(kids)}</li>`; })}</ul>`;
+  const loose = inside(null);
+  return html`<nav class="side" aria-label="Menu and forums"><ul>${items.map((x) => html`<li><a href="${x.href}"${x.on && !(here && x.href === "/") && raw(' aria-current="page"')}>${icon(x.icon)}<span>${x.text ?? x.label}</span></a></li>`)}</ul>
+    ${loose.length > 0 && list(loose)}${all.filter((n) => n.type === "category").map((n) => { const f = inside(n.id); return f.length > 0 && html`<h2>${n.title}</h2>${list(f)}`; })}${block("side", c, {})}</nav>`;
+}
+
 export function layout(c: Ctx, p: Page): Raw {
   const s = settings();
   const u = c.user;
+  const skin = themeOf(c), t = theme(skin), trying = c.access.isAdmin && !!c.cookie("try") && c.cookie("try") === skin;
   const n = u ? unreadNotices(c.access) : 0;
   const m = u ? unreadConversations(u.id) : 0;
   const cases = u && c.access.moderatesAny ? openCases(c.access) + lonely(c.access).length : 0;
-  const pages = published(), look = styleLink(c.path !== "/admin/style"), logo = asset("logo"), icon512 = asset("icon");
-  const nav = (href: string, label: string, on = c.path.startsWith(href)) => html`<a href="${href}"${on && raw(' aria-current="page"')}>${label}</a>`;
+  const pages = published(), look = styleLink(skin, c.path !== "/admin/style"), logo = asset("logo"), icon512 = asset("icon");
+  const items: Item[] = [
+    { href: "/", label: tr("Forums"), icon: "forums", on: c.path === "/" || /^\/(forum|topic)/.test(c.path) },
+    { href: "/new", label: u ? tr("New") : tr("Latest"), icon: "news", on: ["/new", "/unanswered", "/highlights"].includes(c.path) },
+    { href: "/members", label: tr("Members"), icon: "people", on: c.path.startsWith("/member") || c.path === "/groups" },
+    ...navLinks.map((l) => ({ href: l.href, label: tr(l.label), icon: "dot", on: c.path === l.href || c.path.startsWith(l.href + "/") })),
+    ...(u && c.access.moderatesAny ? [{ href: "/mod", label: cases ? tr`Moderation (${cases})` : tr("Moderation"), icon: "shield", on: c.path.startsWith("/mod") }] : []),
+    ...(c.access.isAdmin ? [{ href: "/admin", label: tr("Admin"), icon: "gear", on: c.path.startsWith("/admin") }] : []),
+  ];
+  const link = (x: Item, withIcon = false) => html`<a href="${x.href}"${x.on && raw(' aria-current="page"')}>${withIcon && icon(x.icon)}${x.label}</a>`;
   return html`<html lang="${language()}" data-accent="${s.accent}" data-theme="${u?.theme ?? "auto"}" data-size="${u?.font_size ?? "m"}">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${p.title === s.name ? p.title : `${p.title} – ${s.name}`}</title>
   ${head(p.title, c.path, c.page, p.meta)}
   ${icon512 ? html`<link rel="icon" href="${icon512}" type="image/png">` : html`<link rel="icon" href="/static/icon.svg" type="image/svg+xml">`}<link rel="apple-touch-icon" href="${icon512 || "/static/icon-192.png"}">
-  <link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="${barColor(s)}">
-  <link rel="stylesheet" href="/static/style.css">${look && html`<link rel="stylesheet" href="${look}" data-look-css>`}
-  ${language() !== "en" && html`<script src="/words/${language()}.js" defer></script>`}<script src="/static/app.js" defer></script>
+  <link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="${barColor(skin)}">
+  <link rel="stylesheet" href="/static/style.css">${look && html`<link rel="stylesheet" href="${look}" data-look-css>`}${styles.map((x) => html`<link rel="stylesheet" href="${x}">`)}
+  ${language() !== "en" && html`<script src="/words/${language()}.js" defer></script>`}<script src="/static/app.js" defer></script>${scripts.map((x) => html`<script src="${x}" defer></script>`)}
 </head>
-<body${u && html` data-user="${u.id}"`}${u && c.access.fileMb > 0 && !c.access.mustConfirm && html` data-upload="${c.access.fileMb}"`}${p.topic && html` data-topic="${p.topic.id}" data-last="${p.topic.last}"`}>
+<body data-layout="${t.layout}"${u && html` data-user="${u.id}"`}${u && c.access.fileMb > 0 && !c.access.mustConfirm && html` data-upload="${c.access.fileMb}"`}${p.topic && html` data-topic="${p.topic.id}" data-last="${p.topic.last}"`}>
   <a class="skip" href="#content">Skip to content</a>
   <header class="top"><div class="wrap">
     <a class="brand" href="/">${logo ? html`<img src="${logo}" alt="${s.name}">` : s.name}</a>
     <nav class="main" aria-label="Main menu">
-      ${nav("/", tr("Forums"), c.path === "/" || /^\/(forum|topic)/.test(c.path))}
-      ${nav("/new", u ? tr("New") : tr("Latest"), ["/new", "/unanswered", "/highlights"].includes(c.path))}
-      ${nav("/members", tr("Members"), c.path.startsWith("/member") || c.path === "/groups")}
-      ${navLinks.map((l) => nav(l.href, l.label))}
-      ${u && c.access.moderatesAny && nav("/mod", cases ? tr`Moderation (${cases})` : tr("Moderation"))}
-      ${c.access.isAdmin && nav("/admin", tr("Admin"))}
+      ${items.map((x) => link(x))}
     </nav>
     <form class="find" action="/search" role="search"><label class="sr" for="q">Search</label>${icon("search")}
       <input id="q" name="q" type="search" placeholder="Search" value="${c.path === "/search" ? c.q("q") : ""}"></form>
@@ -110,11 +144,13 @@ export function layout(c: Ctx, p: Page): Raw {
       <a class="ico" href="/notifications" aria-label="Notifications, ${n} unread">${icon("bell")}<b data-count="notices"${!n && raw(" hidden")}>${n}</b></a>
       <details class="menu"><summary aria-label="Account of ${u.username}">${avatar(u as any, "s")}</summary><div>
         <strong>${u.username}</strong>
-        <a href="${url("member", u.id, u.username)}">My profile</a><a href="/bookmarks">Bookmarks</a><a href="/following">Following</a>${mayInvite(c.access) && html`<a href="/invites">Invite someone</a>`}<a href="/drafts">Drafts</a><a href="/files">My files</a><a href="/account">Settings</a><a href="/account/security">Security</a>
+        <a href="${url("member", u.id, u.username)}">My profile</a><a href="/bookmarks">Bookmarks</a><a href="/following">Following</a>${mayInvite(c.access) && html`<a href="/invites">Invite someone</a>`}<a href="/drafts">Drafts</a><a href="/files">My files</a><a href="/account">Settings</a><a href="/account/security">Security</a>${block("menu", c, {})}
         <form method="post" action="/logout"><button class="plain">Log out</button></form></div></details>`
     : html`<a href="/login">Log in</a>${s.registration === "1" && html`<a class="btn light" href="/register">Sign up</a>`}`}</div>
   </div></header>
-  <main id="content" class="wrap${p.narrow ? " narrow" : ""}">
+  <div class="frame">${t.layout === "side" && sidebar(c, items, p.crumbs)}<main id="content" class="wrap${p.narrow ? " narrow" : ""}">
+    ${trying && html`<form method="post" action="/admin/themes/${skin}" class="note confirm"><span>You're trying out the theme <b>${tr(t.name)}</b>. Nobody else sees it.</span><button class="btn small" name="do" value="use">Use it for the forum</button><button class="btn quiet small" name="do" value="stop">Stop trying</button></form>`}
+    ${config.safeMode && c.access.isAdmin && html`<p class="note bad">The forum runs in safe mode, without extensions, themes and own CSS. Restart it without SAFE_MODE to leave.</p>`}
     ${p.crumbs && html`<nav class="crumbs" aria-label="Breadcrumb"><a href="/">Forums</a>${p.crumbs.map(([h, l]) => html`<a href="${h}">${l}</a>`)}</nav>`}
     ${u && mailEnabled && !u.email_verified_at && html`<form method="post" action="/account/confirm" class="note confirm"><span>${c.access.mustConfirm
       ? tr("Confirm your email address to start posting.") : tr("Confirm your email address to get notifications by email.")} Use the link we emailed to <b>${u.email}</b> or request a new one.</span>
@@ -124,11 +160,14 @@ export function layout(c: Ctx, p: Page): Raw {
     ${c.access.paused && c.path !== "/account/2fa" && html`<p class="note bad">Your team rights are on hold until you set up two-factor login. <a href="/account/security">Set it up now</a></p>`}
     ${current(u?.id ?? 0, c.cookie("closed")).map((a) => html`<section class="note announce" aria-label="Announcement"><div class="prose">${raw(a.html)}</div><form method="post" action="/announcement/${a.id}/close"><input type="hidden" name="back" value="${c.req.method === "GET" ? c.path + c.url.search : "/"}"><button class="btn quiet small">Close</button></form></section>`)}
     ${c.flash && html`<p class="note ok" role="status">${c.flash}</p>`}
-    ${p.body}
-  </main>
+    ${block("page.top", c, {})}${p.body}${block("page.bottom", c, {})}
+  </main></div>
   <footer class="wrap"><nav aria-label="About this forum">${pages.has("rules") && html`<a href="/rules">Rules</a>`}${pages.has("privacy") && html`<a href="/privacy">Privacy</a>`}${pages.has("imprint") && html`<a href="/imprint">Imprint</a>`}
-    <a href="/contact">Contact</a><a href="/report">Report illegal content</a><a href="/developers">For developers</a></nav><span>Powered by Denofy, free software under the MIT License</span>
+    <a href="/contact">Contact</a><a href="/report">Report illegal content</a><a href="/developers">For developers</a>${block("footer", c, {})}</nav><span>Powered by Denofy, free software under the MIT License</span>
     ${!u && languages.size > 1 && html`<form method="post" action="/language" class="speak"><input type="hidden" name="back" value="${c.path}"><label for="language">Language</label> <select id="language" name="language">${[...languages.values()].map((x) => html`<option value="${x.code}" lang="${x.code}"${x.code === language() && raw(" selected")}>${x.name}</option>`)}</select> <button class="btn quiet small">Change</button></form>`}</footer>
+  <nav class="dock" aria-label="Quick menu">${items.slice(0, 2).map((x) => link(x, true))}${u ? html`<a href="/new-topic" class="write">${icon("plus")}Write</a>
+    <a href="/notifications"${c.path === "/notifications" && raw(' aria-current="page"')}><span class="ico">${icon("bell")}<b data-count="notices"${!n && raw(" hidden")}>${n}</b></span>Alerts</a>` : link(items[2], true)}
+    <details class="menu"><summary>${icon("menu")}Menu</summary><div>${items.slice(2).map((x) => link(x, true))}${!u && html`<a href="/login">Log in</a>${s.registration === "1" && html`<a href="/register">Sign up</a>`}`}</div></details></nav>
 </body></html>`;
 }
 

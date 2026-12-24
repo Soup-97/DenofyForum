@@ -1,17 +1,23 @@
 import { db, type Row } from "./db.ts";
 
-export const ACCENTS: Record<string, string> = { green: "Bottle green", blue: "Ink blue", red: "Wine red", slate: "Slate" };
+export const ACCENTS: Record<string, string> = { green: "Bottle green", blue: "Ink blue", red: "Wine red", slate: "Slate", violet: "Violet", orange: "Burnt orange" };
 const defaults = {
   name: "Denofy",
   tagline: "A forum for everything that should outlast a chat.",
-  /** One of ACCENTS, or "own" for the two colours below. */
-  accent: "green",
+  /** A folder in themes/ or an uploaded theme, see themes.ts. */
+  theme: "modern",
+  /** Members may choose one of the installed themes for themselves. */
+  themeChoice: "0",
+  /** Empty = as the theme has it, one of ACCENTS, or "own" for the two colours below. */
+  accent: "",
   colorBar: "#174a38",
   colorAccent: "#17634a",
   /** See FONTS and CORNERS in style.ts. */
   font: "",
   fontHeads: "",
-  corners: "8",
+  corners: "",
+  /** Empty = as the theme has it, plain or color. */
+  header: "",
   css: "",
   registration: "1",
   /** How many approved posts a member needs before new ones appear right away. 0 = off. */

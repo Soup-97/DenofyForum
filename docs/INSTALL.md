@@ -32,7 +32,7 @@ To add your own extensions, put them in the folder `extensions/` and run the com
 
 ## Without Docker
 
-You need [Node.js](https://nodejs.org) 22.18 or later. These steps are for a Linux server with systemd.
+You need [Node.js](https://nodejs.org) 22.20 or later. These steps are for a Linux server with systemd.
 
 1. Create a user and put the source code in `/opt/denofy`:
 

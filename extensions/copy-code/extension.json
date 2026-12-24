@@ -1,0 +1,7 @@
+{
+  "denofy": 1,
+  "name": "Copy code",
+  "description": "Adds a button to code in posts that copies it.",
+  "version": "1.0.0",
+  "author": "Denofy"
+}

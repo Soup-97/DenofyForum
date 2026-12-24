@@ -9,6 +9,7 @@ import {
   SESSION_DAYS, createUser, deviceName, endSession, rememberDevice, login, needsSetup, resetUser, setPassword, signups, startSession, checkAccount, checkPassword,
 } from "../auth.ts";
 import { emit } from "../hooks.ts";
+import { hasTheme, themes } from "../themes.ts";
 import { deleteUser, exportUser, isLastAdmin } from "../privacy.ts";
 import { mailEnabled } from "../config.ts";
 import { sendConfirmation, sendPasswordChanged } from "../mails.ts";
@@ -183,6 +184,7 @@ const accountPage = (c: Ctx, error = "") => {
     ${C.fields().map((f) => ownField(f, db.value("SELECT value FROM profile_values WHERE user_id = ? AND field_id = ?", u.id, f.id) ?? ""))}
     ${select(tr("Text size"), "font_size", [["s", tr("Small")], ["m", tr("Normal")], ["l", tr("Large")], ["xl", tr("Very large")]], u.font_size)}
     ${select(tr("Appearance"), "theme", [["auto", tr("Same as device")], ["light", tr("Light")], ["dark", tr("Dark")]], u.theme)}
+    ${settings().themeChoice === "1" && select(tr("Theme"), "skin", [["", tr("The forum's theme")], ...themes().map((x): [string, string] => [x.id, tr(x.theme.name)])], u.skin)}
     ${languages.size > 1 && select(tr("Language"), "language", [["", tr("The forum's language")], ...[...languages.values()].map((l): [string, string] => [l.code, l.name])], u.language)}
     <button class="btn">Save profile</button></form>
   ${mailEnabled && html`<form method="post" action="/account/notifications" class="panel form"><h2>Email notifications</h2>
@@ -220,6 +222,7 @@ post("/account", async (c) => {
   for (const { x, v } of values) C.setValue(u.id, x.id, v);
   if (["s", "m", "l", "xl"].includes(f.str("font_size"))) db.run("UPDATE users SET font_size = ? WHERE id = ?", f.str("font_size"), u.id);
   if (f.has("language") && (f.str("language") === "" || languages.has(f.str("language")))) db.run("UPDATE users SET language = ? WHERE id = ?", f.str("language"), u.id);
+  if (settings().themeChoice === "1" && f.has("skin") && (f.str("skin") === "" || hasTheme(f.str("skin")))) db.run("UPDATE users SET skin = ? WHERE id = ?", f.str("skin"), u.id);
   db.run("UPDATE users SET title = ?, location = ?, bio = ?, theme = ? WHERE id = ?", f.str("title", 40), f.str("location", 60), f.text("bio").slice(0, 1000), theme, u.id);
   return c.redirect("/account", "Profile saved.");
 });

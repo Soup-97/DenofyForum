@@ -6,6 +6,7 @@ COPY src ./src
 COPY public ./public
 COPY extensions ./extensions
 COPY languages ./languages
+COPY themes ./themes
 RUN mkdir /data && chown node:node /data
 USER node
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=8000 FORUM_DB=/data/forum.db

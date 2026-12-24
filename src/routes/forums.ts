@@ -6,14 +6,14 @@ import { config } from "../config.ts";
 import { needsSetup } from "../auth.ts";
 import { settings } from "../settings.ts";
 import { Limiter, MIN, fmt, fullDate, plural, url } from "../util.ts";
-import { avatar, editor, field, goneTag, feedLink, icon, labelTag, layout, pager, problem, select, topicRows, userLink, when, type Crumb } from "../views/layout.ts";
+import { avatar, editor, field, goneTag, feedLink, forumSign, icon, labelTag, layout, pager, problem, select, topicRows, userLink, when, type Crumb } from "../views/layout.ts";
 import * as F from "../forum.ts";
 import * as M from "../moderation.ts";
 import * as P from "../posting.ts";
 import { bulkBar, mayMakeWiki } from "./tools.ts";
 import { isNewcomer, listTabs, support, watchMenu, welcome } from "./community.ts";
 import * as C from "../community.ts";
-import { emit } from "../hooks.ts";
+import { block, emit } from "../hooks.ts";
 import { dropDraft, schedule } from "../drafts.ts";
 import { ofPost } from "../files.ts";
 import { guest, shorten, topicMeta } from "../seo.ts";
@@ -32,7 +32,7 @@ function forumRow(c: Ctx, n: Row, unread: Set<number>, last: Map<number, Row>): 
   const kids = [...c.access.nodes.values()].filter((k) => k.parent_id === n.id && c.access.can("view", k.id));
   const t = last.get(n.last_topic_id);
   const fresh = [n, ...kids].some((k) => unread.has(k.id));
-  return html`<li class="forum${fresh ? " fresh" : ""}">
+  return html`<li class="forum${fresh ? " fresh" : ""}">${forumSign(n)}
     <div class="what"><h3><a href="${url("forum", n.id, n.title)}">${n.title}</a>${fresh && html`<span class="new">new</span>`}</h3>
       ${n.description && html`<p>${n.description}</p>`}
       ${kids.length > 0 && html`<p class="kids">${kids.map((k) => html`<a href="${url("forum", k.id, k.title)}">${k.title}</a>`)}</p>`}</div>
@@ -62,16 +62,16 @@ get("/", (c) => {
   const members = db.value("SELECT COUNT(*) FROM users WHERE deleted_at IS NULL");
   return c.html(layout(c, { title: s.name, meta: { description: tr(s.tagline), feed: { href: "/feed", title: tr("New topics") },
     data: [{ "@context": "https://schema.org", "@type": "WebSite", name: s.name, url: config.siteUrl + "/" }] }, body: html`
-    <div class="intro"><h1>${tr(s.tagline) || s.name}</h1>${c.user && html`<a class="btn" href="/new-topic">${icon("plus")}New topic</a>`}</div>${welcome(c)}
+    <div class="intro"><h1>${tr(s.tagline) || s.name}</h1>${c.user && html`<a class="btn" href="/new-topic">${icon("plus")}New topic</a>`}</div>${welcome(c)}${block("home.top", c, {})}
     <div class="split"><div>
       ${loose.length > 0 && forumRows(c, loose, unread)}
       ${sections.map(({ n, forums }) => html`<section><h2>${n.title}</h2>${forumRows(c, forums, unread)}</section>`)}
-      ${!loose.length && !sections.length && html`<p class="empty panel">There are no forums here yet.${c.access.isAdmin && html` <a href="/admin/forums">Create the first forum</a>`}</p>`}
-    </div><aside>
+      ${!loose.length && !sections.length && html`<p class="empty panel">There are no forums here yet.${c.access.isAdmin && html` <a href="/admin/forums">Create the first forum</a>`}</p>`}${block("home.bottom", c, {})}
+    </div><aside aria-label="${tr("Latest activity")}">
       ${active.length > 0 && html`<h2>Latest posts</h2><ul class="brief">${active.map((t) => html`<li>${avatar({ id: t.last_user_id, username: t.last_username, avatar_at: t.last_avatar_at }, "s")}
         <p><a href="/post/${t.last_post_id}">${t.title}</a><span>${t.last_username}, ${when(t.last_post_at)}</span></p></li>`)}</ul>`}
       <h2>Online now</h2><p class="online">${online.length ? online.map((u, i) => html`${i > 0 && ", "}${userLink(u.id, u.username)}`) : tr("Nobody is logged in")}</p>
-      <p class="hint">${plural(members, "member", "members")}</p>
+      <p class="hint">${plural(members, "member", "members")}</p>${block("home.aside", c, {})}
     </aside></div>` }));
 });
 
@@ -114,7 +114,7 @@ get("/forum/:id", (c) => {
     meta: { canonical: url("forum", n.id, n.title), description: shorten(n.description) || tr`Topics in ${n.title}`, hide: !open || !!label || votes, ...(open ? { feed: { href: `/forum/${n.id}/feed`, title: tr`New topics in ${n.title}` } } : {}) }, body: html`
     <div class="head"><div><h1>${n.title}</h1>${n.description && html`<p>${n.description}</p>`}</div>
       <div class="row">${c.access.can("topic", n.id) && html`<a class="btn" href="/new-topic?forum=${n.id}">${icon("plus")}New topic</a>`}${mod && !choose && total > 0 && html`<a class="btn quiet" href="?select=1${c.page > 1 && `&page=${c.page}`}">Choose topics</a>`}${watchMenu(c, "forum", n.id, n.title)}</div></div>
-    ${kids.length > 0 && html`<h2 class="sr">Forums</h2>${forumRows(c, kids, F.unreadForums(c.access))}`}
+    ${block("forum.top", c, { forum: n })}${kids.length > 0 && html`<h2 class="sr">Forums</h2>${forumRows(c, kids, F.unreadForums(c.access))}`}
     ${labels.length > 0 && html`<nav class="labels" aria-label="Filter by label">${label && html`<a href="${c.path}">All</a>`}${labels.map((l) => html`<a href="${c.path}?label=${l.id}"${l.id === label?.id && raw(' aria-current="true"')}>${labelTag(l.name, l.color)}</a>`)}${label && watchMenu(c, "label", label.id, label.name)}</nav>`}
     ${!!n.voting && html`<nav class="tabs" aria-label="Order"><a href="${sorted(false)}"${!votes && raw(' aria-current="page"')}>Latest activity</a><a href="${sorted(true)}"${votes && raw(' aria-current="page"')}>Most votes</a></nav>`}
     <h2 class="sr">Topics</h2>${choose ? html`<form method="post" action="/mod/topics">${topicRows(list, tr("No topics yet."), false, true)}${bulkBar(c, url("forum", n.id, n.title))}</form>` : topicRows(list, c.access.can("topic", n.id) ? tr("No topics yet. Start one!") : tr("No topics yet."))}${pager(c, c.page, pages)}${open && feedLink(`/forum/${n.id}/feed`, tr("Feed of new topics"))}` }));
@@ -235,31 +235,37 @@ interface Beside { marked: Set<number>; ranks: Row[]; fields: Map<number, Row[]>
 function postView(c: Ctx, p: Row, t: Row, nr: number, reactions: Row[], x: Beside): Raw {
   const act = (path: string, label: string, confirm = "") =>
     html`<form method="post" action="/post/${p.id}/${path}"${confirm && html` data-confirm="${confirm}"`}><button class="act">${label}</button></form>`;
-  const solved = t.solution_id === p.id;
+  const solved = t.solution_id === p.id, mine = p.user_id === c.user?.id;
+  const edit = mayEdit(c, p, t) && html`<a class="act" href="/post/${p.id}/edit">Edit</a>`;
+  /** What is needed less often waits in a menu. */
+  const more = [
+    !mine && edit,
+    mayMakeWiki(c, p, t) && act("wiki", p.wiki ? tr("Close wiki") : tr("Make wiki")),
+    mayDelete(c, p, t) && (mine ? act("delete", tr("Delete"), tr("Delete this post?")) : html`<a class="act" href="/post/${p.id}/remove">Remove</a>`),
+    c.access.isStaff && !p.is_staff && !mine && html`<a class="act" href="/member/${p.user_id}/warn?post=${p.id}">Warn</a>`,
+    (p.deleted_at || t.deleted_at) && c.access.can("moderate", t.forum_id) && ofPost(p.id).length > 0 && act("files/delete", tr("Delete files"), tr("Delete the files in this post for good? This can't be undone.")),
+    c.user && !mine && !p.deleted_at && html`<a class="act" href="/post/${p.id}/report">Report</a>`,
+    !c.user && html`<a class="act" href="/report?post=${p.id}" rel="nofollow">Report</a>`,
+  ].filter(Boolean);
   return html`<article class="post${p.deleted_at ? " gone" : ""}${solved ? " solved" : ""}" id="p${p.id}">
     <header>${avatar({ id: p.user_id, username: p.username, avatar_at: p.avatar_at }, "l")}
       <div>${userLink(p.user_id, p.username)}
         ${(p.title || C.rankFor(x.ranks, p.post_count)) && html`<span class="utitle">${p.title || C.rankFor(x.ranks, p.post_count)}</span>`}
         ${p.is_staff ? html`<span class="tag team">${tr(p.group_name)}</span>` : ""}${isNewcomer(p) && html`<span class="tag" title="Joined in the last 30 days. Be kind.">New here</span>`}
-        <span class="count">${plural(p.post_count, "post", "posts")}</span>${x.fields.get(p.user_id)?.map((f) => html`<span class="count">${f.title}: ${f.value.slice(0, 80)}</span>`)}</div></header>
+        <span class="count">${plural(p.post_count, "post", "posts")}</span>${x.fields.get(p.user_id)?.map((f) => html`<span class="count">${f.title}: ${f.value.slice(0, 80)}</span>`)}${block("post.author", c, { post: p, topic: t })}</div></header>
     <div class="content">
       <p class="meta"><a href="/post/${p.id}">${when(p.created_at)}</a>
         ${p.edited_at && html`<span>edited ${c.access.can("moderate", t.forum_id) || p.user_id === c.user?.id || (p.wiki && c.user) ? html`<a href="/post/${p.id}/history">${when(p.edited_at)}</a>` : when(p.edited_at)}</span>`}
         ${solved && html`<span class="tag good">${icon("check")}Solution</span>`}${p.wiki ? html`<span class="tag">Wiki</span>` : ""}${goneTag(p)}
         <a class="nr" href="/post/${p.id}" aria-label="Link to post ${nr}">#${nr}</a></p>
-      <div class="prose">${raw(p.html)}</div>
+      <div class="prose">${raw(p.html)}</div>${!p.deleted_at && block("post.bottom", c, { post: p, topic: t })}
       <footer>${!p.deleted_at && reactionBar(c, p, reactions)}<div class="acts">
         ${mayReply(c, t) && !p.deleted_at && html`<a class="act" href="?quote=${p.id}#reply" data-quote="${p.id}">Quote</a>`}
         ${c.user && !p.deleted_at && html`<a class="act" href="/post/${p.id}/bookmark">${x.marked.has(p.id) ? tr("Bookmarked") : tr("Bookmark")}</a>`}
         ${maySolve(c, t) && p.id !== t.first_post_id && !p.deleted_at && act("solution", solved ? tr("Unmark solution") : tr("Mark as solution"))}
-        ${mayEdit(c, p, t) && html`<a class="act" href="/post/${p.id}/edit">Edit</a>`}
-        ${mayMakeWiki(c, p, t) && act("wiki", p.wiki ? tr("Close wiki") : tr("Make wiki"))}
-        ${mayDelete(c, p, t) && (p.user_id === c.user!.id ? act("delete", tr("Delete"), tr("Delete this post?")) : html`<a class="act" href="/post/${p.id}/remove">Remove</a>`)}
-        ${c.access.isStaff && !p.is_staff && p.user_id !== c.user!.id && html`<a class="act" href="/member/${p.user_id}/warn?post=${p.id}">Warn</a>`}
+        ${mine && edit}
         ${p.deleted_at && c.access.can("moderate", t.forum_id) && act("restore", p.pending === 1 ? tr("Approve") : tr("Restore"))}
-        ${(p.deleted_at || t.deleted_at) && c.access.can("moderate", t.forum_id) && ofPost(p.id).length > 0 && act("files/delete", tr("Delete files"), tr("Delete the files in this post for good? This can't be undone."))}
-        ${c.user && p.user_id !== c.user.id && !p.deleted_at && html`<a class="act" href="/post/${p.id}/report">Report</a>`}
-        ${!c.user && html`<a class="act" href="/report?post=${p.id}" rel="nofollow">Report</a>`}
+        ${more.length === 1 ? more : more.length > 0 && html`<details class="menu more"><summary class="act" aria-label="More about post ${nr}">${icon("more")}</summary><div>${more}</div></details>`}
       </div></footer></div></article>`;
 }
 
@@ -357,7 +363,7 @@ function topicPage(c: Ctx, t: Row, draft = "", error = "", wanted = c.page): Raw
     ${solution && html`<div class="note solution"><p>${icon("check")}<b>Solved</b> by ${userLink(solution.user_id, solution.username)}. <a href="/post/${solution.id}">Go to solution</a></p></div>`}
     ${writer ? html`<p class="note">Only posts by ${writer.username}. <a href="${here}">Show all posts</a></p>` : support(c, t)}
     ${resume > 0 && html`<p class="note resume">You stopped reading at post ${fmt(resume)}. <a href="/post/${stopped}">Continue there</a></p>`}
-    ${page === 1 && !writer && pollView(c, t)}${pager(c, page, pages)}
+    ${block("topic.top", c, { topic: t })}${page === 1 && !writer && pollView(c, t)}${pager(c, page, pages)}
     <div data-posts>${view}</div>
     <p class="note live" role="status" hidden><a href="${here}?new=1">Show new posts</a></p>
     ${pager(c, page, pages, tr("Pages, below the posts"))}
@@ -365,7 +371,7 @@ function topicPage(c: Ctx, t: Row, draft = "", error = "", wanted = c.page): Raw
         ${editor(draft, `topic-${t.id}`, tr("Your reply"))}<button class="btn">Post reply</button></form></section>`
       : t.locked ? html`<p class="empty panel">This topic is locked. New replies are not possible.</p>`
       : !c.user ? html`<p class="empty panel"><a href="/login?next=${encodeURIComponent(here)}">Log in</a> to reply.</p>`
-      : html`<p class="empty panel">You can't reply in this forum.</p>`}${open && feedLink(`/topic/${t.id}/feed`, tr("Feed of new replies"))}` });
+      : html`<p class="empty panel">You can't reply in this forum.</p>`}${block("topic.bottom", c, { topic: t })}${open && feedLink(`/topic/${t.id}/feed`, tr("Feed of new replies"))}` });
 }
 
 get("/topic/:id", (c) => {

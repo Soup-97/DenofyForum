@@ -104,9 +104,11 @@ These promises apply to every release and settle arguments about new features.
 ## 0.8 Looks and languages
 
 - [x] Translations, starting with German; language per member
-- [ ] Style editor: colours, fonts, logo, own CSS
-- [ ] Extensions can add settings, blocks and themes, with a stable, versioned interface
-- [ ] Install as an app on the phone
+- [x] Style editor: colours, fonts, logo, own CSS
+- [x] A modern look with all forums at the side, and a quick menu on phones
+- [x] Themes: gallery, trying out, sharing as a file, choice for members
+- [x] Extensions can add settings, blocks and themes, with a stable, versioned interface. Switched on and off without a restart; safe mode for emergencies
+- [x] Install as an app on the phone
 
 ## 0.9 Hardening
 

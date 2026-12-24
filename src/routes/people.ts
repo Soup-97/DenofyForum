@@ -1,6 +1,7 @@
 import { LINE } from "../mails.ts";
 import { tr } from "../i18n.ts";
 import { get, post, forbidden, notFound, HttpError, type Ctx } from "../http.ts";
+import { block } from "../hooks.ts";
 import { html, raw, type Raw } from "../html.ts";
 import { db, type Row } from "../db.ts";
 import { idList } from "../access.ts";
@@ -67,7 +68,7 @@ get("/member/:id", (c) => {
         <div class="field"><label for="f-days">Duration</label><select id="f-days" name="days"><option value="1">1 day</option><option value="7">1 week</option><option value="30">30 days</option><option value="0">Permanent</option></select></div>
         ${field({ label: tr("Reason"), name: "reason", hint: tr("Shown when they try to log in."), attrs: 'required maxlength="200"' })}<button class="btn danger">Ban</button></form>`}
       ${!banned && !u.is_staff && (M.looksNew(u) || c.access.isAdmin) && html`<form method="post" action="/member/${u.id}/spam" class="panel form" data-confirm="Remove all posts by ${u.username} and ban the account?"><p>A spammer? This removes all their posts, topics and unanswered messages and bans the account.</p><button class="btn danger">Remove as spam</button></form>`}${memberTools(c, u)}</section>`}
-    ${c.user?.id === u.id && !u.is_staff && html`<section><h2>Your level: ${tr(LEVELS[trustOf(u)])}</h2><p>${nextLevel(u) || tr("You can improve wiki posts, and your reports count when posts are hidden automatically.")}</p></section>`}` }));
+    ${c.user?.id === u.id && !u.is_staff && html`<section><h2>Your level: ${tr(LEVELS[trustOf(u)])}</h2><p>${nextLevel(u) || tr("You can improve wiki posts, and your reports count when posts are hidden automatically.")}</p></section>`}${block("member.bottom", c, { member: u })}` }));
 });
 
 /* ---------- Notifications ---------- */

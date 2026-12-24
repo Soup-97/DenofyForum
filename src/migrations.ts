@@ -597,4 +597,14 @@ export const migrations: string[] = [
   -- Logo, icon and font file
   CREATE TABLE assets (name TEXT PRIMARY KEY, mime TEXT NOT NULL, data BLOB NOT NULL, updated_at INTEGER NOT NULL) WITHOUT ROWID;
   `,
+  /* 11: themes */
+  `
+  -- Uploaded themes, and the one a member chose
+  CREATE TABLE themes (id TEXT PRIMARY KEY, data TEXT NOT NULL, created_at INTEGER NOT NULL) WITHOUT ROWID;
+  ALTER TABLE users ADD COLUMN skin TEXT NOT NULL DEFAULT '';
+  -- An emoji in front of a forum
+  ALTER TABLE nodes ADD COLUMN icon TEXT NOT NULL DEFAULT '';
+  -- Green was stored as the standard before there were themes, which bring their own
+  DELETE FROM settings WHERE key = 'accent' AND value = 'green';
+  `,
 ];

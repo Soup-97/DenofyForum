@@ -6,7 +6,7 @@ Free forum software, written from scratch in TypeScript. One process, one SQLite
 
 ## Getting started
 
-You need [Node.js](https://nodejs.org) 22.18 or later.
+You need [Node.js](https://nodejs.org) 22.20 or later.
 
 ```bash
 npm start
@@ -60,7 +60,9 @@ The code only uses APIs that Deno provides too, and [deno.json](deno.json) conta
 - **Open to other software:** documented REST API with personal keys, signed webhooks for programs, Discord and Slack, see [docs/CONNECTING.md](docs/CONNECTING.md)
 - **Logging in:** passkeys, accounts from other services (OpenID Connect), and this forum as the login for your other sites
 - **Moving here:** import from phpBB, MyBB, Flarum, Discourse and XenForo with passwords and old links, see [docs/IMPORT.md](docs/IMPORT.md)
-- **Extensions:** custom pages, text filters and event handlers, see [docs/EXTENSIONS.md](docs/EXTENSIONS.md)
+- **Themes:** four included, your own as a single file, plus a style editor for colours, fonts, logo and CSS, see [docs/THEMES.md](docs/THEMES.md)
+- **Extensions:** settings, blocks, pages, filters and events through a stable interface, switched on without a restart, see [docs/EXTENSIONS.md](docs/EXTENSIONS.md)
+- **Your language:** English and German, more can be added, see [docs/TRANSLATING.md](docs/TRANSLATING.md)
 
 ## Server settings
 
@@ -75,6 +77,8 @@ The code only uses APIs that Deno provides too, and [deno.json](deno.json) conta
 | `FORUM_DB` | Path of the database | `data/forum.db` |
 | `FILES_DIR` | Folder for uploaded files | `files/` next to the database |
 | `FORUM_EXTENSIONS` | Folder with extensions | `extensions/` |
+| `FORUM_THEMES` | Folder with themes | `themes/` |
+| `SAFE_MODE` | `1` starts without extensions, themes and own CSS, to repair something | off |
 | `BACKUP_DIR` | Folder for the daily backups, `off` for none | `backups/` next to the database |
 | `PRIVATE_NETWORK` | `1` lets webhooks and login services reach addresses on your internal network | off |
 | `GUEST_LIMIT` | Pages per minute for a visitor without an account, `0` for no limit | `120` |
@@ -98,7 +102,7 @@ SMTP_URL="smtp://user:password@mail.example.org:587" MAIL_FROM="forum@example.or
 
 ## What's missing
 
-Translations, a style editor, a stable interface for extensions and tests with very large forums, among others. [ROADMAP.md](ROADMAP.md) lists everything with its order and the reasons behind it. [docs/COMPARISON.md](docs/COMPARISON.md) compares Denofy with other forums.
+Search filters, statistics, an independent security review and tests with very large forums, among others. [ROADMAP.md](ROADMAP.md) lists everything with its order and the reasons behind it. [docs/COMPARISON.md](docs/COMPARISON.md) compares Denofy with other forums.
 
 ## Contributing
 

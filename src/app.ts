@@ -16,6 +16,8 @@ import "./routes/developers.ts";
 import "./routes/connect.ts";
 import "./routes/language.ts";
 import "./routes/style.ts";
+import "./routes/themes.ts";
+import "./routes/extensions.ts";
 import { loadExtensions } from "./extension.ts";
 await loadExtensions();
 export { server } from "./http.ts";

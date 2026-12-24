@@ -5,15 +5,15 @@ import { html } from "../html.ts";
 import { db } from "../db.ts";
 import { logAction } from "../forum.ts";
 import { saveSettings, settings } from "../settings.ts";
-import { accents, asset, ASSETS, barColor, CORNERS, FONTS, isColor, kindOf, lookCss, styleSheet, type Look } from "../style.ts";
+import { accents, asset, ASSETS, barColor, CORNERS, FONTS, isColor, kindOf, lookCss, styleSheet, themeCss, type Look } from "../style.ts";
+import { cssProblem, hasTheme, theme } from "../themes.ts";
 import { fmt } from "../util.ts";
-import { problem, select } from "../views/layout.ts";
+import { problem, select, themeOf } from "../views/layout.ts";
 import { adminPage } from "./admin.ts";
 
 const CSS = { "Content-Type": "text/css; charset=utf-8" };
-const MAX_CSS = 100_000;
 
-get("/style.css", (c) => ({ status: 200, headers: { ...CSS, "Cache-Control": c.q("v") ? "public, max-age=31536000, immutable" : "no-cache" }, body: styleSheet(c.q("plain") !== "1") }));
+get("/style.css", (c) => ({ status: 200, headers: { ...CSS, "Cache-Control": c.q("v") ? "public, max-age=31536000, immutable" : "no-cache" }, body: styleSheet(hasTheme(c.q("theme")) ? c.q("theme") : undefined, c.q("plain") !== "1") }));
 get("/asset/:name", (c) => {
   const a = db.get("SELECT * FROM assets WHERE name = ?", c.params.name);
   if (!a) throw notFound();
@@ -23,8 +23,8 @@ get("/asset/:name", (c) => {
 const pick = (all: Record<string, unknown>, value: string, other: string) => Object.hasOwn(all, value) ? value : other;
 const color = (value: string, other: string) => isColor(value) ? value.toLowerCase() : other;
 function lookOf(read: (name: string) => string): Look {
-  return { accent: pick(accents(), read("accent"), "green"), colorBar: color(read("colorBar"), "#174a38"), colorAccent: color(read("colorAccent"), "#17634a"),
-    font: pick(FONTS, read("font"), ""), fontHeads: pick(FONTS, read("fontHeads"), ""), corners: pick(CORNERS, read("corners"), "8") };
+  return { accent: pick(accents(), read("accent"), ""), colorBar: color(read("colorBar"), "#174a38"), colorAccent: color(read("colorAccent"), "#17634a"),
+    font: pick(FONTS, read("font"), ""), fontHeads: pick(FONTS, read("fontHeads"), ""), corners: pick(CORNERS, read("corners"), ""), header: ["plain", "color"].includes(read("header")) ? read("header") : "" };
 }
 
 const SIZE = (n: number) => `${fmt(Math.round(n / 1000))} kB`;
@@ -38,24 +38,25 @@ function upload(name: string, title: string, hint: string, show: boolean) {
 function page(c: Ctx, error = "", css = settings().css) {
   const s = settings(), fonts = trPairs(Object.entries(FONTS).map(([k, [label]]): [string, string] => [k, label]));
   return adminPage(c, "Style", html`${problem(error)}
-    <form method="post" class="panel form" data-look><h2>Colours and fonts</h2><p>With JavaScript, this page shows your choice right away. Others see it once you save.</p>
+    <form method="post" class="panel form" data-look><h2>Colours and fonts</h2><p>These change the theme <b>${tr(theme(s.theme).name)}</b>. With JavaScript, this page shows your choice right away. Others see it once you save.</p>
       ${select(tr("Colours"), "accent", trPairs(Object.entries(accents())), s.accent)}
       <div class="row colors"><div class="field"><label for="f-colorBar">Your colour for the header</label><input id="f-colorBar" name="colorBar" type="color" value="${s.colorBar}"></div>
       <div class="field"><label for="f-colorAccent">Your colour for links and buttons</label><input id="f-colorAccent" name="colorAccent" type="color" value="${s.colorAccent}"></div></div>
       <p class="hint">Colours that would be hard to read are made darker, or lighter in dark mode.</p>
       ${select(tr("Font"), "font", fonts, s.font)}${select(tr("Font for headings"), "fontHeads", fonts, s.fontHeads)}
+      ${select(tr("Header"), "header", [["", tr("As the theme has it")], ["plain", tr("Like the panels")], ["color", tr("In the colour for the header")]], s.header)}
       ${select(tr("Corners"), "corners", trPairs(Object.entries(CORNERS)), s.corners)}
       <button class="btn">Save style</button></form>
-    ${upload("logo", tr("Logo"), tr`Shown in the header instead of the name, up to 36 pixels high. PNG, JPEG, WebP or SVG up to ${SIZE(ASSETS.logo.max)}. The header is always dark.`, true)}
+    ${upload("logo", tr("Logo"), tr`Shown in the header instead of the name, up to 36 pixels high. PNG, JPEG, WebP or SVG up to ${SIZE(ASSETS.logo.max)}.`, true)}
     ${upload("icon", tr("Icon"), tr("For browser tabs and the app on the phone. Will be cropped to a square of 512 pixels, so leave some space around your sign."), true)}
     ${upload("font", tr("Font file"), tr`WOFF2 up to ${SIZE(ASSETS.font.max)}. Check that its licence allows use on websites, then choose “Your own” above.`, false)}
     <form method="post" action="/admin/style/css" class="panel form"><h2>Own CSS</h2>
       <div class="field"><label for="f-css">CSS for all pages</label><textarea id="f-css" name="css" rows="14" class="mono" spellcheck="false" aria-describedby="h-css">${"\n"}${css}</textarea>
-      <small id="h-css">This page doesn't use it, so you can always repair mistakes here. The names of classes can change with updates, the variables listed in docs/STYLE.md don't.</small></div>
+      <small id="h-css">This page doesn't use it, so you can always repair mistakes here. The names of classes can change with updates, the variables listed in docs/THEMES.md don't.</small></div>
       <button class="btn">Save CSS</button></form>`);
 }
 get("/admin/style", (c) => { c.needAdmin(); return c.html(page(c)); });
-get("/admin/style/preview.css", (c) => { c.needAdmin(); return { status: 200, headers: { ...CSS, "Cache-Control": "no-store" }, body: lookCss(lookOf((n) => c.q(n))) }; });
+get("/admin/style/preview.css", (c) => { c.needAdmin(); return { status: 200, headers: { ...CSS, "Cache-Control": "no-store" }, body: themeCss(theme(themeOf(c))) + "\n" + lookCss(lookOf((n) => c.q(n)), theme(themeOf(c))) }; });
 post("/admin/style", async (c) => {
   const me = c.needAdmin(), f: Form = await c.form(), look = lookOf((n) => f.str(n));
   if ((look.font === "own" || look.fontHeads === "own") && !asset("font")) return c.html(page(c, "Upload your font first."), 422);
@@ -65,10 +66,8 @@ post("/admin/style", async (c) => {
 });
 post("/admin/style/css", async (c) => {
   const me = c.needAdmin(), css = (await c.form()).text("css");
-  if (css.length > MAX_CSS) return c.html(page(c, "That is too much CSS.", css), 422);
-  let open = 0;
-  for (const x of css.replace(/\/\*[\s\S]*?\*\/|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/g, "")) { if (x === "{") open++; else if (x === "}" && --open < 0) break; }
-  if (open || /\/\*(?![\s\S]*\*\/)/.test(css)) return c.html(page(c, "A bracket or comment isn't closed. Nothing was saved.", css), 422);
+  const wrong = cssProblem(css);
+  if (wrong) return c.html(page(c, wrong, css), 422);
   saveSettings({ css });
   logAction(me.id, "Style changed", tr("Own CSS"), "/admin/style");
   return c.redirect("/admin/style", "CSS saved.");
@@ -96,7 +95,7 @@ get("/manifest.webmanifest", () => {
   const s = settings(), own = asset("icon");
   return { status: 200, headers: { "Content-Type": "application/manifest+json", "Cache-Control": "no-cache" }, body: JSON.stringify({
     id: "/", name: s.name, short_name: s.name.length > 12 ? s.name.split(" ")[0].slice(0, 12) : s.name, description: tr(s.tagline), lang: language(), start_url: "/", scope: "/", display: "standalone",
-    theme_color: barColor(s), background_color: barColor(s),
+    theme_color: barColor(), background_color: barColor(),
     icons: own ? [{ src: own, sizes: "512x512", type: "image/png", purpose: "any" }, { src: own, sizes: "512x512", type: "image/png", purpose: "maskable" }]
       : [{ src: "/static/icon-192.png", sizes: "192x192", type: "image/png" }, { src: "/static/icon-512.png", sizes: "512x512", type: "image/png" }, { src: "/static/icon-maskable.png", sizes: "512x512", type: "image/png", purpose: "maskable" }],
     shortcuts: [{ name: tr("New"), url: "/new" }, { name: tr("Messages"), url: "/messages" }, { name: tr("Notifications"), url: "/notifications" }],

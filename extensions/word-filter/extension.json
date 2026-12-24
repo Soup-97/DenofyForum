@@ -1,0 +1,7 @@
+{
+  "denofy": 1,
+  "name": "Word filter",
+  "description": "Replaces unwanted words in titles, posts and messages with asterisks.",
+  "version": "2.0.0",
+  "author": "Denofy"
+}

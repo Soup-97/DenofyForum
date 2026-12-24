@@ -29,6 +29,9 @@ export const config = {
   privateNetwork: env.PRIVATE_NETWORK === "1",
   /** Pages a visitor without an account may open per minute. 0 = no limit. */
   guestLimit: Number(env.GUEST_LIMIT ?? 120),
+  /** Start without extensions, themes and own CSS, to repair a forum that no longer works. */
+  safeMode: env.SAFE_MODE === "1",
+  themesDir: env.FORUM_THEMES ?? fileURLToPath(new URL("../themes/", import.meta.url)),
   production: env.NODE_ENV === "production",
   postsPerPage: 20,
   topicsPerPage: 25,
