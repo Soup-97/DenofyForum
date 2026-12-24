@@ -63,7 +63,7 @@ export const groupsOf = (userId: number) => db.all("SELECT g.*, x.auto FROM user
 export function joinGroup(userId: number, groupId: number, auto = false) {
   db.tx(() => {
     // Team groups are given by administrators only, as a member's main group.
-    if (!db.get("SELECT 1 FROM groups WHERE id = ? AND builtin = 0 AND is_staff = 0", groupId)) return;
+    if (!db.get("SELECT 1 FROM groups WHERE id = ? AND builtin = 0 AND is_staff = 0 AND areas = ''", groupId)) return;
     db.run("INSERT OR IGNORE INTO user_groups VALUES (?, ?, ?, ?)", userId, groupId, auto ? 1 : 0, Date.now());
     db.run("DELETE FROM group_requests WHERE user_id = ? AND group_id = ?", userId, groupId);
   });
@@ -72,7 +72,7 @@ export const leaveGroup = (userId: number, groupId: number) => db.run("DELETE FR
 const REACTIONS = "(SELECT COUNT(DISTINCT r.user_id) FROM reactions r JOIN posts p ON p.id = r.post_id WHERE p.user_id = u.id AND p.deleted_at IS NULL)";
 /** Members enter automatic groups when they fulfil the rules, and leave when they no longer do. */
 export function promote(now = Date.now()) {
-  for (const g of db.all("SELECT * FROM groups WHERE joining = 'auto' AND is_staff = 0 AND builtin = 0")) {
+  for (const g of db.all("SELECT * FROM groups WHERE joining = 'auto' AND is_staff = 0 AND areas = '' AND builtin = 0")) {
     const fits = `u.deleted_at IS NULL AND u.banned_at IS NULL AND u.post_count >= ${g.need_posts} AND u.created_at <= ${now - g.need_days * DAY} AND (${g.need_reactions} = 0 OR ${REACTIONS} >= ${g.need_reactions})`;
     for (const u of db.all(`SELECT u.id FROM users u WHERE ${fits} AND NOT EXISTS (SELECT 1 FROM user_groups x WHERE x.user_id = u.id AND x.group_id = ?) LIMIT 1000`, g.id)) {
       joinGroup(u.id, g.id, true);

@@ -65,6 +65,8 @@ const defaults = {
   /** Shown to new members on the first page, with a link to the forum for introductions. */
   welcomeText: "Good to have you here. Have a look around, and don't be shy: nobody was born an expert.",
   introForum: "0",
+  /** First steps after the setup: open while they are offered. Forums from before never had it. */
+  guide: "",
   /** Created when needed. */
   pushKey: "",
   /** Signs logins for other sites. Created when needed. */

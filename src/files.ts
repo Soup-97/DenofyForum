@@ -38,7 +38,7 @@ export const usedBy = (userId: number): number => db.value("SELECT COALESCE(SUM(
 
 /** Stores a file. Returns an error message or the new file. `unlimited` ignores the size limits, for imports. */
 export function store(a: Access, rawName: string, data: Buffer, unlimited = false): string | Row {
-  if (!a.fileMb && !unlimited) return "Your group can't upload files.";
+  if (!unlimited && !(a.fileMb && a.fineSomewhere("attach"))) return "Your group can't upload files.";
   if (!data.length) return "The file is empty.";
   const name = basename(rawName.normalize("NFC").replaceAll("\\", "/")).replace(/[\p{Cc}\u202A-\u202E\u2066-\u2069]/gu, "").trim().slice(-120) || "file";
   let ext = /\.([a-z0-9]{1,8})$/i.exec(name)?.[1].toLowerCase() ?? "";
@@ -70,7 +70,7 @@ export async function read(f: Row): Promise<Buffer | null> {
 }
 
 /** Pages for certain groups, and those that aren't published, are only for administrators besides them. */
-export const maySeePage = (a: Access, p?: Row) => !!p && (!!a.group.is_admin || (!!p.live && (!p.groups || a.groups.some((g) => p.groups.split(",").includes(String(g.id))))));
+export const maySeePage = (a: Access, p?: Row) => !!p && (!!a.group.is_admin || a.areas.has("looks") || (!!p.live && (!p.groups || a.groups.some((g) => p.groups.split(",").includes(String(g.id))))));
 export function mayOpen(a: Access, f: Row): boolean {
   const mine = a.user?.id === f.user_id;
   const uses = db.all(

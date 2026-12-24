@@ -46,7 +46,7 @@ function show(c: Ctx, p: Row, first: boolean): Raw {
   // An area this visitor can't see leaves no empty heading behind
   const parts = list.map((b) => ({ b, body: inside(c, b) })).filter((x) => x.body.s);
   return layout(c, { title: p.title, meta: open ? { canonical: first ? "/" : O.href(p), description: p.description || undefined } : undefined, body: html`
-    ${!p.live && html`<p class="note">This page isn't published yet. Only administrators see it.</p>`}${c.access.isAdmin && html`<p class="edit"><a class="btn quiet small" href="/admin/pages/own/${p.id}">Edit page</a></p>`}
+    ${!p.live && html`<p class="note">This page isn't published yet. Only administrators see it.</p>`}${c.access.areas.has("looks") && html`<p class="edit"><a class="btn quiet small" href="/admin/pages/own/${p.id}">Edit page</a></p>`}
     ${banner ? html`<h1 class="sr">${p.title}</h1>` : html`<div class="head"><div><h1>${p.title}</h1>${p.description && html`<p>${p.description}</p>`}</div></div>`}${first && welcome(c)}
     <div class="blocks">${parts.map(({ b, body }) => html`<section class="w-${b.width}">${b.title && b.type !== "banner" && html`<h2>${b.title}</h2>`}${body}</section>`)}</div>` });
 }

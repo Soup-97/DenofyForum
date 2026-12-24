@@ -3,6 +3,7 @@ import { Access } from "./access.ts";
 import { isBanned } from "./auth.ts";
 import { config } from "./config.ts";
 import { db, type Row } from "./db.ts";
+import { filesRefused } from "./posting.ts";
 import { createTopic, type TopicExtras } from "./forum.ts";
 import { DAY } from "./util.ts";
 
@@ -49,6 +50,10 @@ export function publish(s: Row): number {
     return 0;
   }
   const x = extrasOf(s);
+  if ((x.poll && !a.fine("poll", s.forum_id)) || filesRefused(a, s.body, s.forum_id)) {
+    db.run("UPDATE scheduled SET error = 'Polls or files are no longer allowed for you there. Open the topic and take them out.' WHERE id = ?", s.id);
+    return 0;
+  }
   return db.tx(() => {
     db.run("DELETE FROM scheduled WHERE id = ?", s.id);
     return createTopic(s.forum_id, s.user_id, s.title, s.body, x);

@@ -659,4 +659,17 @@ export const migrations: string[] = [
   ALTER TABLE file_uses ADD COLUMN page_id INTEGER REFERENCES own_pages(id) ON DELETE CASCADE;
   CREATE INDEX file_uses_page ON file_uses(page_id) WHERE page_id IS NOT NULL;
   `,
+  /* 15: limited administrators, finer rights */
+  `
+  ALTER TABLE groups ADD COLUMN areas TEXT NOT NULL DEFAULT ''; -- of the administration, with commas, see admin-menu.ts
+  ALTER TABLE sessions ADD COLUMN admin_at INTEGER; -- when the password was last asked for, renewed by activity in the administration
+  -- Only what differs from the standard, see Fine in access.ts. Without a forum it counts everywhere
+  CREATE TABLE fine_rights (
+    group_id INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+    node_id INTEGER REFERENCES nodes(id) ON DELETE CASCADE,
+    name TEXT NOT NULL, value INTEGER NOT NULL
+  );
+  CREATE UNIQUE INDEX fine_rights_place ON fine_rights(group_id, COALESCE(node_id, 0), name);
+  CREATE INDEX fine_rights_node ON fine_rights(node_id) WHERE node_id IS NOT NULL;
+  `,
 ];

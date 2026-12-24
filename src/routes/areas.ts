@@ -8,7 +8,7 @@ import { logAction, render } from "../forum.ts";
 import { pictureOf, plain, shorten } from "../seo.ts";
 import { fmt, plural, shortDate, url } from "../util.ts";
 import { avatar, field, goneTag, icon, labelTags, problem, select, tally, userLink, when } from "../views/layout.ts";
-import { adminPage } from "./admin.ts";
+import { adminPage, forumOf } from "./admin.ts";
 
 /** At 220 words a minute. */
 export const readingTime = (markup: string) => { const n = Math.max(1, Math.round(plain(markup).split(" ").length / 220)); return tr`${plural(n, "minute", "minutes")} to read`; };
@@ -105,7 +105,7 @@ export function readExtras(n: Row | undefined, f: Form): Extras & { error: strin
 
 /* ---------- Admin: fields of a database ---------- */
 
-const areaOr404 = (c: Ctx): Row => { c.needAdmin(); const n = c.access.nodes.get(c.id); if (n?.kind !== "data") throw notFound(); return n; };
+const areaOr404 = (c: Ctx): Row => { c.needAdmin(); const n = forumOf(c, c.id); if (n?.kind !== "data") throw notFound(); return n; };
 function fieldsPage(c: Ctx, n: Row, error = "", v: Record<string, unknown> = {}): Raw {
   const list = A.fieldsOf(n.id);
   const form = (f: Partial<A.DataField>) => { const id = f.id ?? 0, at = (k: string) => `${k}-${id}`; return html`<form method="post" action="/admin/forums/${n.id}/fields" class="panel form">${id > 0 && html`<input type="hidden" name="id" value="${id}">`}

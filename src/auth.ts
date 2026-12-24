@@ -13,7 +13,7 @@ export function sessionUser(token: string): Row | null {
   if (!token) return null;
   const now = Date.now();
   const u = db.get(
-    "SELECT u.*, s.created_at session_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?", sha256(token), now);
+    "SELECT u.*, s.created_at session_at, s.admin_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?", sha256(token), now);
   if (!u || isBanned(u)) return null;
   if (now - u.last_seen_at > MIN) {
     if (u.last_seen_at < midnight(now)) count("active", now);
@@ -21,6 +21,18 @@ export function sessionUser(token: string): Row | null {
     db.run("UPDATE sessions SET used_at = ? WHERE token_hash = ?", now, sha256(token));
   }
   return u;
+}
+const ADMIN_FOR = HOUR, FRESH = 15 * MIN;
+export const confirmAdmin = (token: string) => db.run("UPDATE sessions SET admin_at = ? WHERE token_hash = ?", Date.now(), sha256(token));
+/**
+ * Whether this member proved lately that it is them, for the administration. Activity there keeps it alive.
+ * Who came through another service has no password to ask for, so a fresh login has to do.
+ */
+export function confirmed(u: Row, token: string): boolean {
+  const now = Date.now();
+  if (!(u.admin_at > now - ADMIN_FOR) && !(u.no_password && u.session_at > now - FRESH)) return false;
+  if (!(u.admin_at > now - MIN)) { confirmAdmin(token); u.admin_at = now; }
+  return true;
 }
 export const isBanned = (u: Row) => !!u.banned_at && (!u.banned_until || u.banned_until > Date.now());
 

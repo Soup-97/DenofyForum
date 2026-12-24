@@ -13,9 +13,13 @@ The first two numbers name the version. The last one is for repairs. Until 1.0 i
 - **Databases:** entries with fields of your own, as a table or cards, to sort, search and narrow down
 - **Own pages** put together from blocks: text, banner, latest topics or articles, links, forums, numbers. One of them can be the first page of the site
 - All of it uses the groups, permissions, reactions, search, moderation, feeds, API and data export of the forum. Nothing appears until you create it
+- **Administration:** a menu sorted by topic, a search across all settings, and first steps after setting up
+- **Limited administrators** who only look after some areas, for example the design but not the members
+- **Finer permissions** for own posts, files, polls, votes, reactions and private messages, per group and per forum. Copy the permissions of a forum to others, and see why somebody may do something or not
 
 **Please check**
 
+- The administration asks for your password again, and after an hour without activity
 - Extensions that show something on the first page (`home.top` and so on) appear at `/forums` as soon as an own page is the first page
 - Extensions with their own CSS for topics: articles have the class `article`, not `post`
 - With an https address, browsers now use only HTTPS for your domain. See [docs/INSTALL.md](docs/INSTALL.md) if something else runs there without it

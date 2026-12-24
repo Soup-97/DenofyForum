@@ -6,7 +6,7 @@ import { html, raw } from "../html.ts";
 import { db, type Row } from "../db.ts";
 import { avatar, field, layout, problem, select } from "../views/layout.ts";
 import {
-  SESSION_DAYS, createUser, deviceName, endSession, rememberDevice, login, needsSetup, resetUser, setPassword, signups, startSession, checkAccount, checkPassword, forgetDevices, otherLogins, removeOtherLogins, setupCode,
+  SESSION_DAYS, createUser, deviceName, endSession, rememberDevice, login, needsSetup, resetUser, setPassword, signups, startSession, checkAccount, checkPassword, forgetDevices, otherLogins, removeOtherLogins, setupCode, confirmAdmin,
 } from "../auth.ts";
 import { emit } from "../hooks.ts";
 import { readImage } from "../images.ts";
@@ -14,7 +14,7 @@ import { hasTheme, themes } from "../themes.ts";
 import { deleteUser, exportUser, isLastAdmin } from "../privacy.ts";
 import { mailEnabled } from "../config.ts";
 import { sendConfirmation, sendPasswordChanged } from "../mails.ts";
-import { settings } from "../settings.ts";
+import { saveSettings, settings } from "../settings.ts";
 import { agree, published, rulesPublished } from "../pages.ts";
 import * as C from "../community.ts";
 import { pushSection } from "./community.ts";
@@ -26,8 +26,10 @@ export function signIn(c: Ctx, userId: number) {
   const old = c.cookie("sid");
   if (old) endSession(old);
   const device = deviceName(String(c.req.headers["user-agent"] ?? ""));
-  c.setCookie("sid", startSession(userId, device), SESSION_DAYS * 86400);
+  const token = startSession(userId, device);
+  c.setCookie("sid", token, SESSION_DAYS * 86400);
   c.setCookie("dev", rememberDevice(db.get("SELECT * FROM users WHERE id = ?", userId)!, c.cookie("dev"), device), 365 * 86400);
+  return token;
 }
 
 const loginPage = (c: Ctx, next: string, name = "", error = "", objection = "") => layout(c, { title: tr("Log in"), narrow: true, body: html`
@@ -136,8 +138,9 @@ post("/setup", async (c) => {
   const { id, error } = await createUser(v.username, v.email, f.secret("password"), true);
   if (!id) return c.html(setupPage(c, v, error), 422);
   sendConfirmation(db.get("SELECT * FROM users WHERE id = ?", id)!);
-  signIn(c, id);
-  return c.redirect("/admin/forums", "All set. Now create your first forum.");
+  confirmAdmin(signIn(c, id));
+  saveSettings({ guide: "open" });
+  return c.redirect("/admin/start", "Welcome! Your forum is running.");
 });
 
 const forgetOthers = (u: Row, chosen: boolean) => otherLogins(u.id) && html`<label class="check"><input type="checkbox" name="others"${chosen && raw(" checked")}> Also remove my passkeys and connected accounts. Do this if somebody else could have used your account</label>`;

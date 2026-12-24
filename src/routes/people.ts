@@ -16,6 +16,7 @@ import { caseList } from "./public.ts";
 import { badgeView, fieldValue, peopleTabs, watchMenu } from "./community.ts";
 import * as C from "../community.ts";
 import { memberTools, teamBox, workloadView } from "./tools.ts";
+import { filesRefused } from "../posting.ts";
 import { checkText, REFUSED } from "../rules.ts";
 import { LEVELS, NEW, nextLevel, trustOf } from "../trust.ts";
 
@@ -34,7 +35,7 @@ get("/members", (c) => {
 });
 
 get("/member/:id", (c) => {
-  const u = db.get("SELECT u.*, g.name group_name, g.is_staff FROM users u JOIN groups g ON g.id = u.group_id WHERE u.id = ?", c.id);
+  const u = db.get("SELECT u.*, g.name group_name, (g.is_staff OR g.areas <> '') is_staff FROM users u JOIN groups g ON g.id = u.group_id WHERE u.id = ?", c.id);
   if (!u) throw notFound("This member doesn't exist.");
   if (u.deleted_at) throw notFound("This account was deleted.");
   const recent = db.all(
@@ -53,7 +54,7 @@ get("/member/:id", (c) => {
     ${u.cover_at && html`<img class="cover" src="/cover/${u.id}?v=${u.cover_at}" alt="" width="1200" height="300">`}<div class="profile panel">${avatar(u as any, "xl")}<div><h1>${u.username}</h1>
       <p>${title}${u.is_staff ? html` <span class="tag team">${tr(u.group_name)}</span>` : ""}${groups.map((g) => html` <span class="tag">${g.name}</span>`)}${banned && html` <span class="tag bad">Banned</span>`}</p>
       <p class="hint">${u.location && `${u.location}. `}Joined ${shortDate(u.created_at)}, last seen: ${when(u.last_seen_at)}${by && html`. Invited by ${userLink(by.id, by.username)}`}</p></div>
-      ${c.user && c.user.id !== u.id ? html`<a class="btn" href="/messages/new?to=${encodeURIComponent(u.username)}">Send message</a>
+      ${c.user && c.user.id !== u.id ? html`${c.access.fine("message") && html`<a class="btn" href="/messages/new?to=${encodeURIComponent(u.username)}">Send message</a>`}
         ${(blocked || !u.is_staff) && html`<form method="post" action="/member/${u.id}/block"><button class="btn quiet" name="on" value="${blocked ? 0 : 1}">${blocked ? tr("Unblock") : tr("Block")}</button></form>`}${watchMenu(c, "member", u.id, u.username)}` : ""}
       ${blogs.map((n) => html`<a class="btn quiet" href="${url("forum", n.id, n.title)}?by=${u.id}">${symbol(n.icon || "book")}${n.title}</a>`)}
       ${c.user?.id === u.id ? html`<a class="btn quiet" href="/account">Edit profile</a>` : ""}</div>
@@ -154,18 +155,19 @@ get("/messages", (c) => {
        (SELECT COUNT(*) FROM messages y WHERE y.conversation_id = c.id AND y.id > m.last_read_id) new_count
      FROM conversation_members m JOIN conversations c ON c.id = m.conversation_id JOIN messages x ON x.id = c.last_message_id JOIN users a ON a.id = x.user_id
      WHERE m.user_id = ? ORDER BY c.last_message_id DESC LIMIT 100`, u.id);
-  return c.html(layout(c, { title: tr("Messages"), narrow: true, body: html`<div class="head"><h1>Messages</h1><a class="btn" href="/messages/new">New message</a></div>
+  return c.html(layout(c, { title: tr("Messages"), narrow: true, body: html`<div class="head"><h1>Messages</h1>${c.access.fine("message") && html`<a class="btn" href="/messages/new">New message</a>`}</div>
     ${list.length ? html`<ul class="people one panel">${list.map((m) => html`<li${m.new_count > 0 && raw(' class="fresh"')}>${avatar({ id: m.user_id, username: m.username, avatar_at: m.avatar_at })}
       <p><a href="/messages/${m.id}"><b>${m.title}</b></a>${tally(m.new_count)}<span>${members(m.id).filter((x) => x.id !== u.id).map((x) => x.username).join(", ")}, ${when(m.created_at)}</span></p></li>`)}</ul>`
     : html`<p class="empty panel">No messages yet.</p>`}` }));
 });
 
-const newPage = (c: Ctx, v: { to?: string; title?: string; body?: string }, error = ""): Raw => layout(c, { title: tr("New message"), narrow: true, body: html`<h1>New message</h1>${problem(error)}
+const newPage = (c: Ctx, v: { to?: string; title?: string; body?: string }, error = ""): Raw => (c.noFiles = !c.access.fine("attach"), layout(c, { title: tr("New message"), narrow: true, body: html`<h1>New message</h1>${problem(error)}
   <form method="post" action="/messages/new" class="panel form">${field({ label: tr("To"), name: "to", value: v.to, hint: tr("Separate several names with commas, ten at most."), attrs: "required" })}
-    ${field({ label: tr("Subject"), name: "title", value: v.title, attrs: 'required minlength="3" maxlength="120"' })}${editor(v.body, "new-message")}<button class="btn">Send message</button></form>` });
-get("/messages/new", (c) => { c.need(); return c.html(newPage(c, { to: c.q("to").slice(0, 60) })); });
+    ${field({ label: tr("Subject"), name: "title", value: v.title, attrs: 'required minlength="3" maxlength="120"' })}${editor(v.body, "new-message")}<button class="btn">Send message</button></form>` }));
+const needMessages = (c: Ctx) => { const u = c.need(); if (!c.access.fine("message")) throw forbidden("You can answer messages, but not start new conversations."); return u; };
+get("/messages/new", (c) => { needMessages(c); return c.html(newPage(c, { to: c.q("to").slice(0, 60) })); });
 post("/messages/new", async (c) => {
-  const u = c.need();
+  const u = needMessages(c);
   const f = await c.form();
   const v = { to: f.str("to", 400), title: f.str("title", 400), body: f.text("body") };
   const names = [...new Set(v.to.split(",").map((s) => s.trim().replace(/^@/, "")).filter(Boolean))];
@@ -174,7 +176,7 @@ post("/messages/new", async (c) => {
   const ids = found.flatMap(([, x]) => (x && x.id !== u.id ? [x.id] : []));
   const error = missing.length ? tr`No member named ${missing.join(", ")}.` : !ids.length ? "Enter at least one other member."
     : refusing(u.id, ids) ? tr`${refusing(u.id, ids)} doesn't accept messages from you.`
-    : ids.length > 10 ? "Ten recipients at most." : F.checkTitle(v.title) || F.checkBody(v.body) || refused(c, `${v.title} ${v.body}`);
+    : ids.length > 10 ? "Ten recipients at most." : F.checkTitle(v.title) || F.checkBody(v.body) || refused(c, `${v.title} ${v.body}`) || filesRefused(c.access, v.body);
   if (error) return c.html(newPage(c, v, error), 422);
   pmThrottle(c);
   dropDraft(u.id, "new-message");
@@ -194,6 +196,7 @@ const conversationPage = (c: Ctx, x: Row, draft = "", error = "") => {
   const list = db.all("SELECT m.*, u.username, u.avatar_at FROM messages m JOIN users u ON u.id = m.user_id WHERE conversation_id = ? ORDER BY m.id LIMIT 30 OFFSET ?", x.id, (page - 1) * 30);
   db.run("UPDATE conversation_members SET last_read_id = MAX(last_read_id, ?) WHERE conversation_id = ? AND user_id = ?", list.at(-1)?.id ?? 0, x.id, c.user!.id);
   const pageLink = (n: number, l: string) => html`<a href="?page=${n}">${l}</a>`;
+  c.noFiles = !c.access.fine("attach");
   return layout(c, { title: x.title, narrow: true, body: html`<p><a href="/messages">All messages</a></p><h1>${x.title}</h1>
     <p class="hint">Participants: ${members(x.id).map((m, i) => html`${i > 0 && ", "}${userLink(m.id, m.username)}`)}</p>
     ${pages > 1 && html`<nav class="pager" aria-label="Pages">${page > 1 && pageLink(page - 1, tr("Older"))}${page < pages && pageLink(page + 1, tr("Newer"))}</nav>`}
@@ -214,7 +217,7 @@ post("/messages/:id", async (c) => {
 function messageProblem(c: Ctx, x: Row, body: string): string {
   const others = members(x.id).filter((m) => m.id !== c.user!.id);
   const blocker = others.length === 1 && refusing(c.user!.id, [others[0].id]);
-  return blocker ? tr`${blocker} doesn't accept messages from you.` : F.checkBody(body) || refused(c, body);
+  return blocker ? tr`${blocker} doesn't accept messages from you.` : F.checkBody(body) || refused(c, body) || filesRefused(c.access, body);
 }
 /** The same for the API. Returns the number of the new message. */
 export function sendTo(c: Ctx, x: Row, body: string): number {

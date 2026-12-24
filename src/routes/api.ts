@@ -139,7 +139,7 @@ call({ method: "POST", path: "/topics", scope: "write", about: "Start a topic. N
     const u = c.needConfirmed(), forum = f.int("forum");
     if (!c.access.can("topic", forum)) throw forbidden("You can't start topics in this forum.");
     const questions = P.questionsOf(c.access.nodes.get(forum)), answers = f.list("answers", "string").map((s) => lines(s).slice(0, 2000));
-    const v = { title: f.str("title"), body: f.text("text"), labels: f.list("labels", "number") as number[], answers, question: "", options: [], summary: f.text("summary"), values: valuesFrom(f, forum) }, body = P.withAnswers(questions, answers, v.body);
+    const v = { forum, title: f.str("title"), body: f.text("text"), labels: f.list("labels", "number") as number[], answers, question: "", options: [], summary: f.text("summary"), values: valuesFrom(f, forum) }, body = P.withAnswers(questions, answers, v.body);
     const error = P.topicProblem(c.access, v, body, questions);
     if (error) throw new HttpError(422, error);
     P.throttle(c.access);
@@ -213,8 +213,9 @@ call({ method: "DELETE", path: "/posts/:id", scope: "write", about: "Delete a po
     M.removePost(p, t, u.id, reason);
   } });
 const reacted = (c: Ctx, type: string) => {
-  const u = c.needConfirmed(), { p } = postOr404(c), old = db.value("SELECT type FROM reactions WHERE post_id = ? AND user_id = ?", p.id, u.id) ?? "";
+  const u = c.needConfirmed(), { p, t } = postOr404(c), old = db.value("SELECT type FROM reactions WHERE post_id = ? AND user_id = ?", p.id, u.id) ?? "";
   if (p.user_id === u.id || p.deleted_at) throw forbidden("You can't react to this post.");
+  if (type && !c.access.fine("react", t.forum_id)) throw forbidden("You can't react in this forum.");
   if (type && !Object.hasOwn(F.REACTIONS, type)) throw new HttpError(422, `Unknown reaction. Possible are ${Object.keys(F.REACTIONS).join(", ")}.`);
   if (old !== type) F.react(p, u.id, type || old);
   return postRow(c, p.id);
