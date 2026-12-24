@@ -167,13 +167,15 @@ export function safePath(p: string): string {
 type Handler = (c: Ctx) => Res | Promise<Res>;
 interface Route { pattern: string; method: string; re: RegExp; keys: string[]; fn: Handler; crossSite: boolean }
 const routes: Route[] = [];
-function add(method: string, pattern: string, fn: Handler, crossSite = false) {
+function add(method: string, pattern: string, fn: Handler, crossSite = false): () => void {
   const keys: string[] = [];
   const re = pattern.replace(/:(\w+)/g, (_, k) => {
     keys.push(k);
     return k === "id" ? String.raw`(\d{1,15})(?:-[^/]*)?` : "([^/]+)";
   });
-  routes.push({ pattern, method, re: new RegExp(`^${re}$`), keys, fn, crossSite });
+  const route = { pattern, method, re: new RegExp(`^${re}$`), keys, fn, crossSite };
+  routes.push(route);
+  return () => { const i = routes.indexOf(route); if (i >= 0) routes.splice(i, 1); };
 }
 export const get = (p: string, fn: Handler) => add("GET", p, fn);
 /** `crossSite` skips the CSRF check. Only for actions that prove themselves with a secret token. */

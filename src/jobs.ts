@@ -7,6 +7,7 @@ import { renderAgain } from "./forum.ts";
 import * as community from "./community.ts";
 import { pushDue } from "./push.ts";
 import { queueWeekly } from "./mails.ts";
+import { runJobs } from "./hooks.ts";
 import * as webhooks from "./webhooks.ts";
 import * as team from "./team.ts";
 import * as links from "./links.ts";
@@ -24,6 +25,7 @@ export function startJobs() {
     try { drafts.publishDue(); } catch (e) { logError("Scheduled topics", e); }
     try { community.remindDue(); } catch (e) { logError("Reminders", e); }
     try { await pushDue(); } catch (e) { logError("Push messages", e); }
+    void runJobs();
     try { await webhooks.deliver(); } catch (e) { logError("Webhooks", e); }
     try { await links.fetchLinks(renderAgain); } catch (e) { logError("Link previews", e); }
   };
