@@ -2,7 +2,7 @@
 import { tr } from "../i18n.ts";
 import { get, HttpError, post, type Ctx } from "../http.ts";
 import { html } from "../html.ts";
-import { config, mailEnabled } from "../config.ts";
+import { config, mailEnabled, VERSION } from "../config.ts";
 import { db } from "../db.ts";
 import { backup } from "../backup.ts";
 import { list } from "../backup-files.ts";
@@ -34,10 +34,11 @@ function problems(): string[] {
   ].filter((p) => typeof p === "string" && !!p) as string[];
 }
 
+const deno = (globalThis as { Deno?: { version: { deno: string } } }).Deno, runtime = deno ? `Deno ${deno.version.deno}` : `Node.js ${process.versions.node}`;
 const page = (c: Ctx) => {
   const s = settings(), files = list(), log = errors(), open = problems();
   return adminPage(c, tr("System"), html`
-    <section class="panel form"><h2>Checks</h2>${open.length ? html`<ul class="checks">${open.map((p) => html`<li>${tr(p)}</li>`)}</ul><p class="hint">All settings are explained in the README and in docs/INSTALL.md.</p>` : html`<p>Everything looks good.</p>`}</section>
+    <section class="panel form"><h2>Checks</h2><p>Version ${VERSION} <code>${runtime}</code></p>${open.length ? html`<ul class="checks">${open.map((p) => html`<li>${tr(p)}</li>`)}</ul><p class="hint">All settings are explained in the README and in docs/INSTALL.md.</p>` : html`<p>Everything looks good.</p>`}</section>
     <form method="post" action="/admin/system/maintenance" class="panel form"><h2>Maintenance mode</h2>
       <p>${s.maintenance === "1" ? html`<span class="tag bad">On</span> Only administrators can use the forum.` : tr("While it is on, only administrators can use the forum. Everyone else sees your message.")}</p>
       <div class="field"><label for="f-text">Message</label><textarea id="f-text" name="text" rows="2" maxlength="500" placeholder="We'll be back soon.">${"\n"}${s.maintenanceText}</textarea></div>

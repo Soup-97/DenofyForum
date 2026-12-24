@@ -29,6 +29,8 @@ Want sample content first? Run `npm run seed` before the first start. The demo a
 
 Denofy also runs on [Deno](https://deno.com) 2.9 or later: `deno task start`, and more in [deno.json](deno.json). All tests run on both. Node.js is what the forum is developed and measured with.
 
+**[Manual](docs/MANUAL.md)** for members, moderators and administrators · [Changes](CHANGELOG.md) · [Roadmap](ROADMAP.md)
+
 ## Features
 
 - **Forums:** categories, forums and subforums, permissions per group and forum
@@ -61,7 +63,7 @@ Denofy also runs on [Deno](https://deno.com) 2.9 or later: `deno task start`, an
 - **Open to other software:** documented REST API with personal keys, signed webhooks for programs, Discord and Slack, see [docs/CONNECTING.md](docs/CONNECTING.md)
 - **Logging in:** passkeys, accounts from other services (OpenID Connect), and this forum as the login for your other sites
 - **Moving here:** import from phpBB, MyBB, Flarum, Discourse and XenForo with passwords and old links, see [docs/IMPORT.md](docs/IMPORT.md)
-- **Themes:** four included, your own as a single file, plus a style editor for colours, fonts, logo and CSS, see [docs/THEMES.md](docs/THEMES.md)
+- **Themes:** five included, your own as a single file, plus a style editor for colours, fonts, logo and CSS, see [docs/THEMES.md](docs/THEMES.md)
 - **Extensions:** settings, blocks, pages, filters and events through a stable interface, switched on without a restart, see [docs/EXTENSIONS.md](docs/EXTENSIONS.md)
 - **Your language:** English and German, more can be added, see [docs/TRANSLATING.md](docs/TRANSLATING.md)
 

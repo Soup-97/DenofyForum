@@ -123,17 +123,19 @@ These promises apply to every release and settle arguments about new features.
 
 ## 1.0
 
-Stable interfaces for extensions and the API, supported updates from every version since 0.3, complete manual.
+- [x] Stable interfaces for extensions, themes, webhooks and the API. A test stops every change that would break them
+- [x] Updates from every version since 0.3, tested with every change
+- [x] Complete [manual](docs/MANUAL.md)
+- [ ] What is open under 0.9: the security review and the trial run
 
 ## After 1.0: more than a forum
 
 Built-in areas, as people know them from Invision Community. Each can be switched off, uses the same groups, rights, reactions, search, moderation and data export as the forum, and appears only where it is wanted. In this order:
 
-- **1.1 Clubs:** groups of members with their own forums, members, leaders and pages; open, on request, by invitation or hidden
-- **1.2 Articles and pages:** editorial articles, blogs of members, own pages put together from blocks, simple databases with own fields
-- **1.3 Events:** calendar with sign-up, reminders and calendar feeds
-- **1.4 Gallery and downloads:** albums; files with versions, change notes, ratings and support topic
-- **1.5 Paid memberships:** groups for money through a payment provider, with invoices and cancelling. Needs legal advice first
+- **1.1 Articles and pages:** editorial articles, blogs of members, own pages put together from blocks, simple databases with own fields
+- **1.2 Events:** calendar with sign-up, reminders and calendar feeds
+- **1.3 Gallery and downloads:** albums; files with versions, change notes, ratings and support topic
+- **1.4 Paid memberships:** groups for money through a payment provider, with invoices and cancelling. Needs legal advice first
 
 ## Later, or as an extension
 

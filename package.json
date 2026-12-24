@@ -1,6 +1,6 @@
 {
   "name": "denofy",
-  "version": "0.2.0",
+  "version": "0.9.0",
   "private": true,
   "license": "MIT",
   "description": "Forum software from scratch: TypeScript, SQLite, no dependencies",

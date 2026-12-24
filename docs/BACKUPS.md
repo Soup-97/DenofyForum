@@ -65,10 +65,10 @@ Accounts and posts that were deleted after the backup was made are back. If some
 
 ## Updating
 
-1. Read what has changed.
+1. Read [what has changed](../CHANGELOG.md).
 2. Get the new source code. With git: `git pull`
 3. Restart: `docker compose up -d --build`, or `sudo systemctl restart denofy`
 
-If the database has to change, Denofy does that at the start and makes a copy first, named `forum-…-before-update-…db`.
+If the database has to change, Denofy does that at the start and makes a copy first, named `forum-…-before-update-…db`. You can go from any version since 0.3 directly to the newest one. A test does this with every change: it updates a forum of each version, opens its pages and compares the database with a new one.
 
 **Going back:** an older version refuses a database that a newer one has changed. Put the old source code back, then restore the copy that was made before the update. What was written since then is lost.
