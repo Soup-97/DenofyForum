@@ -122,19 +122,19 @@ test("Every page of the administration has its place in the menu", async () => {
 test("The search finds fields by label, hint and answer, and leads to them", async () => {
   const find = async (q: string, b = boss) => [...(await b.get(`/admin/search?q=${encodeURIComponent(q)}`)).text.matchAll(/<h2 class="h3"><a href="([^"]+)">([^<]*)/g)].map((m) => [m[1], m[2]]);
   assert.ok((await find("menu entries")).some(([h]) => h === "/admin/home#f-menuLinks"));
-  assert.ok((await find("stopforumspam")).some(([h]) => h === "/admin#f-spamDb"));
-  assert.ok((await find("User-Agent")).some(([h]) => h === "/admin#f-blockedAgents"), "in the hint");
+  assert.ok((await find("stopforumspam")).some(([h]) => h === "/admin/settings#f-spamDb"));
+  assert.ok((await find("User-Agent")).some(([h]) => h === "/admin/settings#f-blockedAgents"), "in the hint");
   assert.ok((await find("permissions of")).some(([h]) => h === "/admin/groups/2/rights"));
   assert.ok((await find("two-factor")).some(([h]) => h === "/admin/members"), "a column of a table");
   assert.ok((await find("two hours nonsense")).length === 0);
-  assert.ok((await find("MB per file")).some(([h]) => h.startsWith("/admin/groups#")));
+  assert.ok((await find("MB per file")).some(([h]) => h.startsWith("/admin/groups/2/limits#")));
   for (const q of ["vote for topics", "MB per file", "upload", "permission"]) for (const [href] of await find(q)) {
     const [path, id] = href.replaceAll("&amp;", "&").split("#");
     if (id) assert.ok((await boss.get(path)).text.includes(` id="${id}"`), `${href} exists`);
   }
   await boss.post("/account/language", { language: "de" });
   db.run("UPDATE users SET language = 'de' WHERE id = 1");
-  assert.ok((await find("registrierung")).some(([h]) => h === "/admin#f-registration"), "in the language of the reader");
+  assert.ok((await find("registrierung")).some(([h]) => h === "/admin/settings#f-registration"), "in the language of the reader");
   db.run("UPDATE users SET language = '' WHERE id = 1");
   assert.match((await boss.get("/admin/search?q=%3Cscript%3Ealert(1)")).text, /&lt;script&gt;alert/);
   assert.equal((await anna.get("/admin/search?q=menu")).status, 403);
@@ -230,7 +230,8 @@ test("Nobody raises rights beyond their own, and full administrators are out of 
   assert.equal((await boss.post(`/admin/members/${b}/group`, { group: "2" })).status, 303);
   const list = (await lim.get("/admin/members")).text;
   assert.doesNotMatch(list, new RegExp(`action="/admin/members/${uid("Second")}/`));
-  assert.doesNotMatch(list, /<option value="4"/);
+  assert.doesNotMatch((await lim.get(`/admin/members/${uid("Second")}`)).text, new RegExp(`action="/admin/members/${uid("Second")}/`), "to look at, not to change");
+  assert.doesNotMatch((await lim.get(`/admin/members/${b}`)).text, /<option value="4"/); assert.match((await lim.get(`/admin/members/${b}`)).text, new RegExp(`action="/admin/members/${b}/group"`));
   setGroup("Second", 2);
 });
 test("Administrators of forums can't open what they can't see", async () => {
@@ -413,4 +414,51 @@ test("Without the right to start messages, neither profile nor card offers it", 
   db.run("INSERT INTO fine_rights (group_id, node_id, name, value) VALUES (?, NULL, 'message', 0)", g);
   assert.deepEqual([await offers(`/member/${at}`), await offers(`/member/${at}/card`)], [false, false]);
   db.run("DELETE FROM fine_rights WHERE group_id = ? AND name = 'message' AND node_id IS NULL", g);
+});
+
+test("Managing: the list of members filters, a member has a page, forums move in their rows", async () => {
+  const list = async (query: string) => [...(await boss.get(`/admin/members?${query}`)).text.matchAll(/href="\/admin\/members\/\d+"><b>([^<]+)</g)].map((m) => m[1]);
+  assert.ok((await list("")).includes("Anna")); assert.deepEqual(await list("name=ann"), ["Anna"]);
+  assert.ok((await list("state=team")).includes("Boss")); assert.ok(!(await list("state=team")).includes("Anna")); assert.deepEqual(await list("state=banned"), []);
+  assert.ok((await list("sort=name&state=nonsense&group=x")).length > 1, "unknown choices are ignored");
+  assert.equal((await anna.get(`/admin/members/${uid("Anna")}`)).status, 403); assert.equal((await anna.post("/admin/members/new", { username: "Sneak", email: "sneak@mail.example", password: PW })).status, 403);
+  assert.equal((await boss.post("/admin/members/new", { username: "x", email: "new@mail.example", password: PW })).status, 422);
+  const made = await boss.post("/admin/members/new", { username: "Newcomer", email: "new@mail.example", password: PW });
+  assert.equal(made.location, `/admin/members/${uid("Newcomer")}`); assert.equal(user("Newcomer").group_id, 2);
+  const sheet = (await boss.get(made.location)).text;
+  assert.match(sheet, /new@mail\.example/); assert.match(sheet, new RegExp(`action="/admin/members/${uid("Newcomer")}/group"`)); assert.match(sheet, new RegExp(`action="/member/${uid("Newcomer")}/ban"`));
+  assert.doesNotMatch((await boss.get(`/admin/members/${uid("Boss")}`)).text, /\/group"|\/ban"/, "not for oneself");
+  assert.equal((await boss.post(`/admin/members/${uid("Newcomer")}/group`, { group: "2", back: "1" })).location, `/admin/members/${uid("Newcomer")}`);
+  assert.equal((await boss.get("/admin/members/99999")).status, 404);
+  const a: number = db.run("INSERT INTO nodes (type, title, position) VALUES ('category', 'Move A', 900)").id, b: number = db.run("INSERT INTO nodes (type, title, position) VALUES ('category', 'Move B', 900)").id;
+  const order = () => db.all("SELECT id FROM nodes WHERE parent_id IS NULL ORDER BY position, id").map((n) => n.id as number).filter((id) => id === a || id === b);
+  assert.deepEqual(order(), [a, b]); assert.equal((await anna.post(`/admin/forums/${b}/move`, { to: "up" })).status, 403);
+  await boss.post(`/admin/forums/${b}/move`, { to: "up" }); assert.deepEqual(order(), [b, a]);
+  await boss.post(`/admin/forums/${b}/move`, { to: "up" }); await boss.post(`/admin/forums/${b}/move`, { to: "down" }); await boss.post(`/admin/forums/${a}/move`, { to: "down" }); assert.deepEqual(order(), [b, a], "the end stays the end");
+  db.run("DELETE FROM nodes WHERE id IN (?, ?)", a, b);
+});
+
+test("Managing: several members at once, address and deleting, groups, logs, a place for a forum", async () => {
+  for (const n of ["Bulk1", "Bulk2"]) await new Browser().post("/register", { username: n, email: `${n}@mail.example`, password: PW });
+  const one = uid("Bulk1"), two = uid("Bulk2"), bulk = (who: InstanceType<typeof Browser>, what: string, members: number[], reason = "") => who.post("/admin/members/bulk", Buffer.from(`do=${what}&reason=${encodeURIComponent(reason)}${members.map((m) => `&member=${m}`).join("")}`) as any, { "content-type": "application/x-www-form-urlencoded" });
+  assert.equal((await bulk(anna, "ban", [one], "Spam")).status, 403);
+  assert.equal((await bulk(boss, "ban", [one, two])).status, 422, "a ban needs a reason"); assert.equal(user("Bulk1").banned_at, null);
+  assert.equal((await bulk(boss, "ban", [one, two, uid("Boss"), 99999], "Spam")).status, 303); assert.ok(user("Bulk1").banned_at && user("Bulk2").banned_at); assert.equal(user("Boss").banned_at, null, "never oneself");
+  await bulk(boss, "unban", [one, two]); assert.equal(user("Bulk1").banned_at, null);
+  await bulk(boss, "group-3", [one, two]); assert.deepEqual([user("Bulk1").group_id, user("Bulk2").group_id], [3, 3]);
+  assert.equal((await bulk(boss, "ban", [one], "No")).status, 303); assert.equal(user("Bulk1").banned_at, null, "the team isn't banned in passing");
+  await bulk(boss, "group-2", [one, two]); assert.equal((await bulk(boss, "group-1", [one])).status, 404, "nobody becomes a guest"); assert.equal((await bulk(boss, "nonsense", [one])).status, 404);
+  assert.equal((await boss.post(`/admin/members/${one}/email`, { email: "Bulk2@mail.example" })).status, 422, "taken");
+  assert.equal((await anna.post(`/admin/members/${one}/email`, { email: "mine@mail.example" })).status, 403);
+  assert.equal((await boss.post(`/admin/members/${one}/email`, { email: "Moved@mail.example", sure: "on" })).status, 303); assert.equal(user("Bulk1").email, "moved@mail.example");
+  assert.equal((await anna.post(`/admin/members/${two}/delete`)).status, 403); assert.equal((await boss.post(`/admin/members/${uid("Boss")}/delete`)).status, 403, "not oneself");
+  assert.equal((await boss.post(`/admin/members/${two}/delete`)).status, 303); assert.ok(db.get("SELECT deleted_at FROM users WHERE id = ?", two)!.deleted_at); assert.equal((await boss.get(`/admin/members/${two}`)).status, 404);
+  assert.match((await boss.get("/admin/groups")).text, /href="\/admin\/groups\/2\/limits"/); assert.equal((await boss.get("/admin/groups/2/limits")).status, 200); assert.equal((await boss.get("/admin/groups/1/limits")).status, 404); assert.equal((await anna.get("/admin/groups/2/limits")).status, 403);
+  assert.match((await boss.get("/admin/log")).text, /Account deleted/); assert.doesNotMatch((await boss.get("/admin/log?q=nothing-like-this")).text, /Account deleted/);
+  for (const part of ["mail", "errors"]) assert.equal((await boss.get(`/admin/log?part=${part}`)).status, 200); assert.equal((await anna.get("/admin/log")).status, 403);
+  const ids = ["A", "B", "C"].map((t) => db.run("INSERT INTO nodes (type, title, position) VALUES ('category', ?, 950)", `Place ${t}`).id), order = () => db.all("SELECT id FROM nodes WHERE parent_id IS NULL ORDER BY position, id").map((n) => n.id as number).filter((id) => ids.includes(id));
+  const first = db.all("SELECT id FROM nodes WHERE parent_id IS NULL ORDER BY position, id").findIndex((n) => n.id === ids[0]);
+  await boss.post(`/admin/forums/${ids[2]}/move`, { place: String(first) }); assert.deepEqual(order(), [ids[2], ids[0], ids[1]]);
+  await boss.post(`/admin/forums/${ids[2]}/move`, { place: "9999" }); assert.deepEqual(order(), [ids[0], ids[1], ids[2]], "past the end is the end");
+  db.run(`DELETE FROM nodes WHERE id IN (${ids.join(",")})`);
 });

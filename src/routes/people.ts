@@ -84,7 +84,7 @@ const NOTICE: Record<string, (who: string, title: string) => Raw> = {
   reaction: (who, title) => html`${who} reacted to your post in <b>${title}</b>`, solution: (who, title) => html`${who} marked your reply as the solution in <b>${title}</b>`,
 };
 /** Actions are stored in English, some with a detail after a colon. */
-const logged = (action: string) => { const i = action.indexOf(": "); return i < 0 ? tr(action) : `${tr(action.slice(0, i))}: ${tr(action.slice(i + 2))}`; };
+export const logged = (action: string) => { const i = action.indexOf(": "); return i < 0 ? tr(action) : `${tr(action.slice(0, i))}: ${tr(action.slice(i + 2))}`; };
 get("/notifications", (c) => {
   c.need();
   const list = F.notices(c.access);
