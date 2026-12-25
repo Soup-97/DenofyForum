@@ -3,7 +3,10 @@ import { api, get, HttpError, notFound, forbidden, lines, oneLine, Redirect, typ
 import { html, type Raw } from "../html.ts";
 import { db, type Row } from "../db.ts";
 import { config } from "../config.ts";
-import { fieldsOf, readValues, valuesOf, type Values } from "../areas.ts";
+import * as X from "../attached.ts";
+import * as files from "../files.ts";
+import { uploads } from "./writing.ts";
+import { fieldsOf, needsFiles, readValues, valuesOf, type Values } from "../areas.ts";
 import * as F from "../forum.ts";
 import { forumJson, iso, memberJson, postJson, topicJson } from "../json.ts";
 import { SCOPES } from "../keys.ts";
@@ -47,7 +50,7 @@ class Input {
   }
   list(k: string, type: "number" | "string"): any[] {
     const v = this.data[k] ?? [];
-    if (!Array.isArray(v) || v.length > 50 || v.some((x) => typeof x !== type)) throw new HttpError(422, `“${k}” must be a list of ${type}s.`);
+    if (!Array.isArray(v) || v.length > 100 || v.some((x) => typeof x !== type)) throw new HttpError(422, `“${k}” must be a list of ${type}s.`);
     return v;
   }
 }
@@ -123,10 +126,18 @@ call({ method: "GET", path: "/topics", about: "Topics, those with the latest rep
     if (c.q("author")) where += ` AND t.user_id = ${Number(c.q("author")) || 0}`;
     if (c.q("label")) where += ` AND EXISTS (SELECT 1 FROM topic_labels x WHERE x.topic_id = t.id AND x.label_id = ${Number(c.q("label")) || 0})`;
     const order = Object.hasOwn(ORDER, c.q("sort")) ? ORDER[c.q("sort")] : ORDER.active;
-    return paged(c, "topics", (n, o) => F.topicList(c.access, where, order, n, o), topicJson);
+    return paged(c, "topics", (n, o) => F.topicList(c.access, where, order, n, o), (t) => topicJson(t, c.access));
   } });
-call({ method: "GET", path: "/topics/:id", about: "One topic, without its posts", gives: "A topic", fn: (c) => topicJson(one(c, topicOr404(c, c.id).id)) });
+call({ method: "GET", path: "/topics/:id", about: "One topic, without its posts", gives: "A topic", fn: (c) => topicJson(one(c, topicOr404(c, c.id).id), c.access) });
 const EXTRAS: Fields = { summary: ["string", "A few sentences about an article or blog entry, up to 300 characters"], fields: ["object", "For databases: names or numbers of the fields with their values. See the call for one forum"] };
+const SHELF: Fields = { files: ["array", "For albums and downloads: keys of uploaded files, in their order"], captions: ["array", "Texts below the pictures of an album, in the same order"], version: ["string", "For downloads: the version, for example 1.0"], link: ["string", "For downloads: where the files lie, if not here"] };
+/** Pictures of an album, or a version with its files. */
+function attachedFrom(f: Input, kind: string, before?: X.Attached): X.Attached | undefined {
+  if (!needsFiles(kind)) return undefined;
+  const captions = f.list("captions", "string") as string[], keys = f.has("files") || !before ? f.list("files", "string") as string[] : before.items!.map((i) => i.key);
+  const items = keys.map((key, i) => ({ key, note: f.has("captions") ? oneLine(captions[i] ?? "", 400) : before?.items?.find((x) => x.key === key)?.note ?? "" }));
+  return kind === "gallery" ? { items } : { items, version: { name: f.has("version") || !before ? f.str("version", 100) : before.version?.name ?? "", link: f.has("link") || !before ? f.str("link", 600) : before.version?.link ?? "" } };
+}
 /** Fields of a database entry. What isn't sent stays as it was. */
 function valuesFrom(f: Input, forum: number, before: Values = {}): Values {
   const sent = f.map("fields"), all = fieldsOf(forum), unknown = Object.keys(sent).find((k) => !all.some((x) => String(x.id) === k || x.title === k));
@@ -141,21 +152,21 @@ function answersFrom(f: Input, questions: Question[]): string[] {
   if (!Array.isArray(sent) || sent.length > 50 || sent.some((x) => x !== null && !simple(x) && !(Array.isArray(x) && x.length <= 50 && x.every(simple)))) throw new HttpError(422, "“answers” must be a list with one answer per question.");
   return questions.map((q, i) => sentFor(q, [sent[i] ?? ""].flat().map((x) => lines(String(x)))).slice(0, MAX_ANSWER(q)));
 }
-const NEW_TOPIC: Fields = { forum: ["integer", "Where to start it", true], title: ["string", "3 to 120 characters", true], text: ["string", "The first post, as Markdown", true], labels: ["array", "Up to three label numbers"], answers: ["array", "Answers to the questions of the forum, in their order. A list for “several”, true for “check”"], ...EXTRAS };
+const NEW_TOPIC: Fields = { forum: ["integer", "Where to start it", true], title: ["string", "3 to 120 characters", true], text: ["string", "The first post, as Markdown. Only albums can do without", true], labels: ["array", "Up to three label numbers"], answers: ["array", "Answers to the questions of the forum, in their order. A list for “several”, true for “check”"], ...EXTRAS, ...SHELF };
 call({ method: "POST", path: "/topics", scope: "write", about: "Start a topic. New members' topics may have to wait for a moderator: then “state” is “waiting”", body: NEW_TOPIC, gives: "The new topic",
   fn: (c, f) => {
     const u = c.needConfirmed(), forum = f.int("forum");
     if (!c.access.can("topic", forum)) throw forbidden("You can't start topics in this forum.");
     const questions = P.questionsOf(c.access.nodes.get(forum)), answers = answersFrom(f, questions);
-    const v = { forum, title: f.str("title"), body: f.text("text"), labels: f.list("labels", "number") as number[], answers, question: "", options: [], summary: f.text("summary"), values: valuesFrom(f, forum) }, body = P.withAnswers(questions, answers, v.body);
+    const v = { forum, title: f.str("title"), body: f.text("text"), labels: f.list("labels", "number") as number[], answers, question: "", options: [], summary: f.text("summary"), values: valuesFrom(f, forum), attached: attachedFrom(f, c.access.nodes.get(forum)?.kind) }, body = P.withAnswers(questions, answers, v.body);
     const error = P.topicProblem(c.access, v, body, questions);
     if (error) throw new HttpError(422, error);
     P.throttle(c.access);
-    const id = F.createTopic(forum, u.id, v.title, body, { labelIds: v.labels, pending: F.needsApproval(c.access, forum, P.allText(v, body)), summary: v.summary, values: v.values });
-    return topicJson(one(c, id));
+    const id = F.createTopic(forum, u.id, v.title, body, { labelIds: v.labels, pending: F.needsApproval(c.access, forum, P.allText(v, body)), summary: v.summary, values: v.values, attached: v.attached });
+    return topicJson(one(c, id), c.access);
   } });
 call({ method: "PATCH", path: "/topics/:id", scope: "write", about: "Change a topic. Pinning, locking and moving are for moderators", gives: "The topic",
-  body: { title: ["string", "New title"], labels: ["array", "New label numbers"], pinned: ["boolean", "Keep it at the top"], locked: ["boolean", "No more replies"], forum: ["integer", "Move it to this forum"], reveal: ["boolean", "Needed when a private topic moves to where others can read it"], ...EXTRAS },
+  body: { title: ["string", "New title"], labels: ["array", "New label numbers"], pinned: ["boolean", "Keep it at the top"], locked: ["boolean", "No more replies"], forum: ["integer", "Move it to this forum"], reveal: ["boolean", "Needed when a private topic moves to where others can read it"], ...EXTRAS, ...SHELF },
   fn: (c, f) => {
     const u = c.needConfirmed(), t = topicOr404(c, c.id), first = db.get("SELECT * FROM posts WHERE id = ?", t.first_post_id)!;
     const mod = c.access.can("moderate", t.forum_id), log = (what: string) => F.logAction(u.id, `Topic ${what}`, t.title, `/topic/${t.id}`, t.forum_id);
@@ -163,19 +174,19 @@ call({ method: "PATCH", path: "/topics/:id", scope: "write", about: "Change a to
     if (f.has("forum") && !c.access.can("moderate", f.int("forum"))) throw forbidden("You can't move topics to that forum.");
     if (f.has("forum") && !f.bool("reveal") && F.reveals(t, { forum_id: f.int("forum") })) throw new HttpError(422, "This topic is private, and others could read it there. Send “reveal” if that is intended.");
     const title = f.has("title") ? f.str("title") : undefined, labels = f.list("labels", "number") as number[], pinned = f.bool("pinned"), locked = f.bool("locked");
-    const extras = { summary: f.has("summary") ? f.text("summary") : undefined, values: f.has("fields") ? valuesFrom(f, t.forum_id, valuesOf([t.id]).get(t.id)) : undefined };
-    if (title !== undefined || f.has("labels") || extras.summary !== undefined || extras.values) {
+    const extras = { summary: f.has("summary") ? f.text("summary") : undefined, values: f.has("fields") ? valuesFrom(f, t.forum_id, valuesOf([t.id]).get(t.id)) : undefined, attached: Object.keys(SHELF).some((k) => f.has(k)) ? attachedFrom(f, c.access.nodes.get(t.forum_id)!.kind, X.attachedOf(first.id)) : undefined };
+    if (title !== undefined || f.has("labels") || extras.summary !== undefined || extras.values || extras.attached) {
       if (!P.mayChange(c.access, first, t)) throw forbidden();
       const error = P.editProblem(c.access, first, t, title, first.body, labels, extras);
       if (error) throw new HttpError(422, error);
-      db.tx(() => { if (title !== undefined) F.editPost(first, t, u.id, first.body, title); if (f.has("labels")) F.setLabels(t.id, labels); F.setExtras(t.id, extras); });
+      db.tx(() => { if (title !== undefined) F.editPost(first, t, u.id, first.body, title); if (f.has("labels")) F.setLabels(t.id, labels); F.setExtras(t.id, extras); if (extras.attached) F.editAttached(first, t, u.id, extras.attached); });
       if (t.user_id !== u.id) log("changed");
     }
     for (const [k, on, yes, no] of [["pinned", pinned, "pinned", "unpinned"], ["locked", locked, "locked", "unlocked"]] as const) {
       if (f.has(k) && !!t[k] !== on) { db.run(`UPDATE topics SET ${k} = ? WHERE id = ?`, on ? 1 : 0, t.id); log(on ? yes : no); }
     }
     if (f.has("forum") && f.int("forum") !== t.forum_id) { F.moveTopic(t, f.int("forum")); log("moved"); }
-    return topicJson(one(c, t.id));
+    return topicJson(one(c, t.id), c.access);
   } });
 call({ method: "DELETE", path: "/topics/:id", scope: "moderate", about: "Remove a topic. The author reads the reason", body: { reason: ["string", "Why. Required for topics of others"] }, gives: "",
   fn: (c, f) => {
@@ -194,14 +205,35 @@ for (const [method, on] of [["PUT", true], ["DELETE", false]] as const) {
 const postRow = (c: Ctx, id: number) => postJson(db.get("SELECT * FROM posts WHERE id = ?", id)!, c.user?.id);
 call({ method: "GET", path: "/topics/:id/posts", about: "The posts of a topic, oldest first", query: { after: ["integer", "Only posts with a higher number. Good for asking what is new"], order: ["string", "“votes” for the best answers first"], ...PAGING }, gives: "posts, page, more",
   fn: (c) => { const t = topicOr404(c, c.id); return paged(c, "posts", (n, o) => db.all("SELECT p.*, u.username FROM posts p JOIN users u ON u.id = p.user_id WHERE p.topic_id = ? AND p.deleted_at IS NULL AND p.id > ? ORDER BY " + (c.q("order") === "votes" ? F.bestOrder(t) : "p.id") + " LIMIT ? OFFSET ?", t.id, Number(c.q("after")) || 0, n, o), (p) => postJson(p, c.user?.id)); } });
-call({ method: "POST", path: "/topics/:id/posts", scope: "write", about: "Reply to a topic", body: { text: ["string", "Markdown", true] }, gives: "The new post",
+call({ method: "POST", path: "/topics/:id/posts", scope: "write", about: "Reply to a topic", body: { text: ["string", "Markdown", true], stars: ["integer", "For downloads: a rating from 1 to 5. Everybody can give one"] }, gives: "The new post",
   fn: (c, f) => {
-    const u = c.needConfirmed(), t = topicOr404(c, c.id), body = f.text("text");
+    const u = c.needConfirmed(), t = topicOr404(c, c.id), body = f.text("text"), stars = f.has("stars") ? f.int("stars") : undefined;
     if (!P.mayReply(c.access, t)) throw forbidden(P.whyNoReply(c.access, t));
+    if (stars !== undefined && (stars < 1 || stars > 5)) throw new HttpError(422, "“stars” must be a whole number from 1 to 5.");
+    if (stars && !P.mayRate(c.access, t)) throw forbidden("You can't rate this download, or have done it already.");
     const error = P.replyProblem(c.access, t, body);
     if (error) throw new HttpError(422, error);
     P.throttle(c.access);
-    return postRow(c, F.createReply(t, u.id, body, F.needsApproval(c.access, t.forum_id, body)));
+    return postRow(c, F.createReply(t, u.id, body, F.needsApproval(c.access, t.forum_id, body), stars ? { stars } : undefined));
+  } });
+call({ method: "POST", path: "/topics/:id/versions", scope: "write", about: "Publish a new version of a download. Those who follow it hear about it", gives: "The post that announces the version",
+  body: { version: ["string", "For example 1.1", true], text: ["string", "What is new, as Markdown", true], files: ["array", "Keys of uploaded files"], link: ["string", "Where the files lie, if not here"] },
+  fn: (c, f) => {
+    const u = c.needConfirmed(), t = topicOr404(c, c.id), body = f.text("text"), attached = attachedFrom(f, "downloads")!;
+    if (!P.mayRelease(c.access, t)) throw forbidden("You can't publish versions here.");
+    const error = P.versionProblem(c.access, t, body, attached);
+    if (error) throw new HttpError(422, error);
+    P.throttle(c.access);
+    return postRow(c, F.createReply(t, u.id, body, F.needsApproval(c.access, t.forum_id, `${body} ${X.attachedText(attached)}`), attached));
+  } });
+call({ method: "POST", path: "/files", scope: "write", about: "Upload a file. Send its content as the body, not as JSON. It is deleted after a week if nothing uses it", query: { name: ["string", "Name of the file with its ending"] }, gives: "key, name, url, and text to put into a post",
+  fn: async (c) => {
+    const u = c.needConfirmed(), data = await c.raw(c.access.fileMb * files.MB);
+    if (uploads.blocked(String(u.id))) throw new HttpError(429, "You've uploaded a lot in the last hour. Try again later.");
+    uploads.hit(String(u.id));
+    const r = files.store(c.access, c.q("name"), data);
+    if (typeof r === "string") throw new HttpError(422, r);
+    return { key: r.key, name: r.name, url: absolute(files.href(r)), text: files.markdown(r) };
   } });
 call({ method: "GET", path: "/posts/:id", about: "One post", gives: "A post", fn: (c) => postRow(c, postOr404(c).p.id) });
 call({ method: "PATCH", path: "/posts/:id", scope: "write", about: "Change the text of a post. The old text stays in its history", body: { text: ["string", "Markdown", true] }, gives: "The post",
@@ -237,7 +269,7 @@ for (const [method, on] of [["PUT", true], ["DELETE", false]] as const) {
       const u = c.needConfirmed(), { p, t } = postOr404(c);
       if (!P.maySolve(c.access, t) || p.id === t.first_post_id || p.deleted_at) throw forbidden();
       if ((t.solution_id === p.id) !== on) F.setSolution(t, p, u.id);
-      return topicJson(one(c, t.id));
+      return topicJson(one(c, t.id), c.access);
     } });
 }
 for (const [method, on] of [["PUT", true], ["DELETE", false]] as const) {

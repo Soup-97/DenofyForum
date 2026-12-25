@@ -20,6 +20,8 @@ const defaults = {
   header: "",
   /** Where the menu is: "top", "side", or empty for the theme's choice. */
   menu: "",
+  /** Where the author of a post stands: "flow" = above the text, "column" = beside it, with picture and rank, or empty for the theme's choice. */
+  posts: "",
   css: "",
   /** Text below the heading on the first page, on top of the picture if there is one. */
   bannerText: "",

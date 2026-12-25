@@ -9,7 +9,7 @@ import { migrations } from "../src/migrations.ts";
 import { hashPassword } from "../src/util.ts";
 
 /** Versions of Denofy and the step of the database they came with. Everything since 0.3 can be updated directly. */
-const RELEASES: [version: string, step: number][] = [["0.3", 5], ["0.4", 6], ["0.5", 7], ["0.6", 8], ["0.7", 9], ["0.8, first languages", 10], ["0.8", 11], ["0.9, new design", 12], ["0.9", 13], ["1.1", 14], ["1.2, first part", 15], ["1.2, second part", 16], ["1.2", 17]];
+const RELEASES: [version: string, step: number][] = [["0.3", 5], ["0.4", 6], ["0.5", 7], ["0.6", 8], ["0.7", 9], ["0.8, first languages", 10], ["0.8", 11], ["0.9, new design", 12], ["0.9", 13], ["1.1", 14], ["1.2, first part", 15], ["1.2, second part", 16], ["1.2", 17], ["1.3", 18]];
 
 const dir = mkdtempSync(join(tmpdir(), "denofy-update-")), hash = await hashPassword("a-long-test-password"), now = Date.now() - 86_400_000;
 after(() => rmSync(dir, { recursive: true, force: true }));

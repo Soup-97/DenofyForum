@@ -1,8 +1,9 @@
 /** Everything around the text box: files, drafts, scheduled topics, similar topics. */
 import { tr } from "../i18n.ts";
-import { get, HttpError, notFound, post, type Ctx } from "../http.ts";
+import { forbidden, get, HttpError, notFound, post, Redirect, type Ctx } from "../http.ts";
 import { html } from "../html.ts";
 import { db, type Row } from "../db.ts";
+import { countFile } from "../attached.ts";
 import * as D from "../drafts.ts";
 import * as files from "../files.ts";
 import { logAction, similar } from "../forum.ts";
@@ -12,7 +13,7 @@ import { topicForm } from "./forums.ts";
 
 /* ---------- Files ---------- */
 
-const uploads = new Limiter(100, HOUR);
+export const uploads = new Limiter(100, HOUR);
 
 /** The one file of a form that was sent without JavaScript. */
 export function fileOf(body: Buffer, type: string): { name: string; data: Buffer } | undefined {
@@ -32,8 +33,8 @@ export function fileOf(body: Buffer, type: string): { name: string; data: Buffer
 function filesPage(c: Ctx, error = "", fresh?: Row) {
   const u = c.need();
   const file_mb = c.access.fileMb, quota_mb = c.access.quotaMb;
-  const total: number = db.value("SELECT COUNT(*) FROM files WHERE user_id = ?", u.id);
-  const list = db.all("SELECT f.*, (SELECT post_id FROM file_uses x WHERE x.file_id = f.id AND post_id IS NOT NULL LIMIT 1) post, EXISTS (SELECT 1 FROM file_uses x WHERE x.file_id = f.id) used FROM files f WHERE user_id = ? ORDER BY id DESC LIMIT 50 OFFSET ?", u.id, (c.page - 1) * 50);
+  const total: number = db.value("SELECT COUNT(*) FROM files WHERE user_id = ? AND big_id IS NULL", u.id);
+  const list = db.all("SELECT f.*, (SELECT post_id FROM file_uses x WHERE x.file_id = f.id AND post_id IS NOT NULL LIMIT 1) post, EXISTS (SELECT 1 FROM file_uses x WHERE x.file_id = f.id) used FROM files f WHERE user_id = ? AND big_id IS NULL ORDER BY id DESC LIMIT 50 OFFSET ?", u.id, (c.page - 1) * 50);
   return layout(c, { title: tr("My files"), body: html`<h1>My files</h1>${problem(error)}
     ${fresh && html`<div class="note ok" role="status"><p>Uploaded. Copy this into your text:</p><pre>${files.markdown(fresh)}</pre></div>`}
     ${file_mb > 0 && html`<form method="post" action="/files" enctype="multipart/form-data" class="panel form"><div class="field"><label for="f-file">Upload a file</label><input id="f-file" name="file" type="file" required aria-describedby="h-file">
@@ -51,16 +52,23 @@ post("/files", async (c) => {
   const type = String(c.req.headers["content-type"] ?? "");
   const data = await c.raw(c.access.fileMb * files.MB + 20_000);
   if (uploads.blocked(String(u.id))) throw new HttpError(429, "You've uploaded a lot in the last hour. Try again later.");
-  uploads.hit(String(u.id));
+  // A small copy of a picture that was just uploaded, for lists. It belongs to the big one
+  const big = script && c.q("small") ? files.byKey(c.q("small")) : undefined;
+  if (script && c.q("small") && (!big || big.user_id !== u.id || big.big_id || !files.isImage(big) || db.get("SELECT 1 FROM files WHERE big_id = ?", big.id))) throw new HttpError(422, "There is no picture that needs this copy.");
+  if (!big) uploads.hit(String(u.id));
   const file = script ? { name: c.q("name"), data } : fileOf(data, type);
-  const r = file ? files.store(c.access, file.name, file.data) : "Choose a file.";
+  const r = file ? files.store(c.access, file.name, file.data, false, big) : "Choose a file.";
   if (typeof r === "string") { if (script) throw new HttpError(422, r); return c.html(filesPage(c, r), 422); }
-  return script ? c.json({ markdown: files.markdown(r) }) : c.redirect(`/files?new=${r.key}`);
+  return script ? c.json({ markdown: files.markdown(r), key: r.key, name: r.name, href: files.href(r), image: files.isImage(r) }) : c.redirect(`/files?new=${r.key}`);
 });
 
 get("/file/:name", async (c) => {
   const [key, ext] = c.params.name.split(".");
   const f = files.byKey(key);
+  if (f && f.ext === ext && !files.mayOpen(c.access, f) && files.mayOpen(c.access, f, false)) {
+    if (!c.user) throw new Redirect(`/login?next=${encodeURIComponent(c.path)}`);
+    throw forbidden("You can't download files here.");
+  }
   if (!f || f.ext !== ext || !files.mayOpen(c.access, f)) throw notFound("This file doesn't exist, or you're not allowed to see it.");
   const etag = `"${f.key}"`;
   const headers = {
@@ -70,6 +78,7 @@ get("/file/:name", async (c) => {
   if (c.req.headers["if-none-match"] === etag) return { status: 304, headers, body: "" };
   const body = await files.read(f);
   if (!body) throw notFound("This file is missing on the server.");
+  if (c.req.method === "GET" && c.user?.id !== f.user_id) countFile(f, String(c.user?.id ?? c.ip));
   return { status: 200, headers, body };
 });
 post("/file/:key/delete", (c) => {
@@ -134,7 +143,7 @@ post("/drafts/delete", async (c) => {
 const mine = (c: Ctx) => { const s = D.oneScheduled(c.need().id, c.id); if (!s) throw notFound(); return s; };
 get("/scheduled/:id", (c) => {
   const s = mine(c), x = D.extrasOf(s);
-  return c.html(topicForm(c, { forum: s.forum_id, title: s.title, body: s.body, labels: x.labelIds, question: x.poll?.question, options: x.poll?.options.join("\n"), multi: x.poll?.multi, days: x.poll?.days, at: s.publish_at, scheduled: s.id, summary: x.summary, values: x.values }));
+  return c.html(topicForm(c, { forum: s.forum_id, title: s.title, body: s.body, labels: x.labelIds, question: x.poll?.question, options: x.poll?.options.join("\n"), multi: x.poll?.multi, days: x.poll?.days, at: s.publish_at, scheduled: s.id, summary: x.summary, values: x.values, attached: x.attached }));
 });
 post("/scheduled/:id/publish", (c) => {
   const id = D.publish(mine(c));

@@ -41,6 +41,8 @@ const format = <T extends Intl.NumberFormat | Intl.DateTimeFormat>(kind: string,
   if (!formats.has(key)) formats.set(key, make(code === "en" ? "en-GB" : code));
   return formats.get(key) as T;
 };
+/** With one decimal, like 4.5. */
+export const fmt1 = (n: number) => format("number1", (l) => new Intl.NumberFormat(l, { minimumFractionDigits: 1, maximumFractionDigits: 1 })).format(n);
 export const fmt = (n: number) => format("number", (l) => new Intl.NumberFormat(l)).format(n);
 export const plural = (n: number, one: string, many: string) => `${fmt(n)} ${counted(n, one, many)}`;
 

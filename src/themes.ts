@@ -22,6 +22,8 @@ export interface Theme {
   layout: "side" | "top";
   /** A header in the colour `bar`, or one like the panels. */
   header: "plain" | "color";
+  /** Who wrote a post: above the text, or in a column of its own. */
+  posts: "flow" | "column";
   scheme: "both" | "light" | "dark";
   light: Colors; dark: Colors;
   font: string; fontHeads: string; corners: number;
@@ -64,7 +66,7 @@ export function parseTheme(x: unknown): Theme {
   if (loadsForeign(css)) throw new Error("Themes can't load anything from other sites.");
   return {
     name: text("name", 40), description: text("description", 200), author: text("author", 80), version: text("version", 20),
-    layout: x.layout === "top" ? "top" : "side", header: x.header === "color" ? "color" : "plain", scheme: x.scheme === "light" || x.scheme === "dark" ? x.scheme : "both",
+    layout: x.layout === "top" ? "top" : "side", header: x.header === "color" ? "color" : "plain", posts: x.posts === "column" ? "column" : "flow", scheme: x.scheme === "light" || x.scheme === "dark" ? x.scheme : "both",
     light: colors("light"), dark: colors("dark"), font: text("font", 20), fontHeads: text("fontHeads", 20),
     corners: Number.isInteger(x.corners) && (x.corners as number) >= 0 && (x.corners as number) <= 32 ? x.corners as number : 12, css,
   };

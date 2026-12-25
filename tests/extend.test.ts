@@ -161,14 +161,14 @@ test("A theme can't smuggle in anything", () => {
 });
 
 test("Choosing, trying out, uploading and deleting themes", async () => {
-  assert.match((await guest.get("/")).text, /data-layout="top"/); assert.match(await css(guest), /--top: var\(--bar\)/);
+  assert.match((await guest.get("/")).text, /data-layout="top" data-posts="flow"/); assert.doesNotMatch(await css(guest), /--top: var\(--bar\)/);
   assert.equal((await anna.get("/admin/themes")).status, 403); assert.equal((await anna.post("/admin/themes/classic", { do: "use" })).status, 403);
   await admin.post("/admin/themes/night", { do: "try" });
   assert.match((await admin.get("/")).text, /data-layout="side"[\s\S]*trying out the theme/); assert.match((await guest.get("/")).text, /data-layout="top"/);
   anna.jar.set("try", "night"); assert.match((await anna.get("/")).text, /data-layout="top"/); anna.jar.delete("try");
   await admin.post("/admin/themes/night", { do: "use" });
   assert.match((await guest.get("/")).text, /data-layout="side"[\s\S]*class="side"/); assert.doesNotMatch((await admin.get("/")).text, /trying out/); assert.doesNotMatch(await css(guest), /--top: var\(--bar\)/);
-  await admin.post("/admin/themes/classic", { do: "use" });
+  await admin.post("/admin/themes/classic", { do: "use" }); assert.match(await css(guest), /--top: var\(--bar\)/); assert.match((await guest.get("/")).text, /data-posts="column"/);
   assert.equal((await admin.post("/admin/themes/nothing", { do: "use" })).status, 404);
 
   const up = (b: Browser, x: unknown) => b.send("POST", "/admin/themes/upload", Buffer.from(typeof x === "string" ? x : JSON.stringify(x)), { accept: "application/json" });
@@ -219,6 +219,7 @@ test("Style editor: colours, fonts, own CSS, logo", async () => {
   const place = async () => /<body data-layout="(\w+)"/.exec((await guest.get("/")).text)?.[1], usual = await place(), other = usual === "side" ? "top" : "side";
   await admin.post("/admin/style", { menu: other }); assert.equal(await place(), other, "the menu goes where the administrator wants it");
   await admin.post("/admin/style", { menu: "nonsense" }); assert.equal(await place(), usual);
+  await admin.post("/admin/style", { posts: "column" }); assert.match((await guest.get("/")).text, /data-posts="column"/, "so does the author of a post");
   await admin.post("/admin/style", {}); await admin.post("/admin/style/css", { css: "" });
 });
 
@@ -226,10 +227,10 @@ test("Forums have a symbol, and an earlier emoji stays until another is chosen",
   const id = db.value("SELECT id FROM nodes WHERE title = 'Kitchen'"), icon = () => db.value("SELECT icon FROM nodes WHERE id = ?", id);
   db.run("UPDATE nodes SET icon = '🍳' WHERE id = ?", id);
   await admin.post(`/admin/forums/${id}`, { type: "forum", title: "Kitchen", icon: "🍳", "r-1-view": "on", "r-2-view": "on", "r-2-topic": "on", "r-2-reply": "on" }); assert.equal(icon(), "🍳");
-  assert.match((await guest.get("/")).text, /class="sign-f"[^>]*>🍳<\/span>/); assert.match((await admin.get(`/admin/forums/${id}`)).text, /value="🍳" checked/);
+  assert.match((await guest.get("/")).text, /class="sign-f fc\d"[^>]*>🍳<\/span>/); assert.match((await admin.get(`/admin/forums/${id}`)).text, /value="🍳" checked/);
   await admin.post("/admin/forums/new", { type: "forum", title: "<b>", icon: "<script>", "r-1-view": "on" }); assert.equal(db.value("SELECT icon FROM nodes WHERE title = '<b>'"), "");
   await admin.post(`/admin/forums/${id}`, { type: "forum", title: "Kitchen", icon: "coffee", "r-1-view": "on", "r-2-view": "on", "r-2-topic": "on", "r-2-reply": "on" }); assert.equal(icon(), "coffee");
-  assert.match((await guest.get("/")).text, /class="sign-f" aria-hidden="true"><svg class="icon"/);
+  assert.match((await guest.get("/")).text, /class="sign-f fc\d" aria-hidden="true"><svg class="icon"/);
 });
 
 test("First page: picture, news, own menu entries, colours of groups", async () => {

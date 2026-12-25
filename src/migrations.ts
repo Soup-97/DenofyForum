@@ -793,4 +793,27 @@ export const migrations: string[] = [
   ) WITHOUT ROWID;
   CREATE INDEX outside_pictures_used ON outside_pictures(used_at);
   `,
+  /* 18: gallery and downloads */
+  `
+  -- Pictures of albums and files of versions. Those within a text are only in file_uses
+  CREATE TABLE attachments (
+    post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+    file_id INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT '', downloads INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (post_id, file_id)
+  ) WITHOUT ROWID;
+  CREATE INDEX attachments_file ON attachments(file_id);
+  -- The post says what is new in the version. The link is for files that lie elsewhere
+  CREATE TABLE versions (
+    post_id INTEGER PRIMARY KEY REFERENCES posts(id) ON DELETE CASCADE,
+    name TEXT NOT NULL, link TEXT NOT NULL DEFAULT '', clicks INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE TABLE ratings (post_id INTEGER PRIMARY KEY REFERENCES posts(id) ON DELETE CASCADE, stars INTEGER NOT NULL CHECK (stars BETWEEN 1 AND 5));
+  ALTER TABLE files ADD COLUMN big_id INTEGER REFERENCES files(id) ON DELETE CASCADE; -- a small copy of this picture, for lists
+  CREATE INDEX files_big ON files(big_id) WHERE big_id IS NOT NULL;
+  ALTER TABLE nodes ADD COLUMN support_id INTEGER REFERENCES nodes(id) ON DELETE SET NULL; -- where downloads get their support topic
+  ALTER TABLE topics ADD COLUMN support_topic_id INTEGER REFERENCES topics(id) ON DELETE SET NULL;
+  CREATE INDEX topics_support ON topics(support_topic_id) WHERE support_topic_id IS NOT NULL;
+  CREATE INDEX nodes_support ON nodes(support_id) WHERE support_id IS NOT NULL;
+  `,
 ];

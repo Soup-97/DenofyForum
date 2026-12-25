@@ -6,8 +6,8 @@ import { tr } from "./i18n.ts";
 import { db, type Row } from "./db.ts";
 import { filterText } from "./hooks.ts";
 
-export type Kind = "" | "articles" | "blogs" | "data";
-export const KINDS: [Kind, string][] = [["", "Forum: topics and replies"], ["articles", "Articles: texts of the editors with comments"], ["blogs", "Blogs: every member writes under their own name"], ["data", "Database: entries with fields of your own"]];
+export type Kind = "" | "articles" | "blogs" | "data" | "gallery" | "downloads";
+export const KINDS: [Kind, string][] = [["", "Forum: topics and replies"], ["articles", "Articles: texts of the editors with comments"], ["blogs", "Blogs: every member writes under their own name"], ["data", "Database: entries with fields of your own"], ["gallery", "Gallery: albums with pictures"], ["downloads", "Downloads: files with versions and ratings"]];
 export const isKind = (s: string): s is Kind => KINDS.some(([k]) => k === s);
 /** In conditions: only real forums, where a topic waits for an answer. */
 export const FORUMS_ONLY = "+t.forum_id NOT IN (SELECT id FROM nodes WHERE kind <> '')";
@@ -17,8 +17,14 @@ export function words(kind: string) {
   const forum = { fresh: tr("New topic"), none: tr("No topics yet."), first: tr("No topics yet. Start one!"), list: tr("Topics"), send: tr("Post topic"), choose: tr("Choose topics"), feed: tr("Feed of new topics") };
   if (kind === "articles") return { ...forum, fresh: tr("New article"), none: tr("No articles yet."), first: tr("No articles yet. Write the first one!"), list: tr("Articles"), send: tr("Publish"), choose: tr("Choose articles"), feed: tr("Feed of new articles") };
   if (kind === "blogs" || kind === "data") return { ...forum, fresh: tr("New entry"), none: tr("No entries yet."), first: tr("No entries yet. Write the first one!"), list: tr("Entries"), send: tr("Publish"), choose: tr("Choose entries"), feed: tr("Feed of new entries") };
+  if (kind === "gallery") return { ...forum, fresh: tr("New album"), none: tr("No albums yet."), first: tr("No albums yet. Make the first one!"), list: tr("Albums"), send: tr("Publish"), choose: tr("Choose albums"), feed: tr("Feed of new albums") };
+  if (kind === "downloads") return { ...forum, fresh: tr("New download"), none: tr("No downloads yet."), first: tr("No downloads yet. Offer the first one!"), list: tr("Downloads"), send: tr("Publish"), choose: tr("Choose downloads"), feed: tr("Feed of new downloads") };
   return forum;
 }
+/** Kinds whose entries need files, so nothing but a person can start one. */
+export const needsFiles = (kind: string) => kind === "gallery" || kind === "downloads";
+/** Kinds that show who wrote here, and everything by one member. */
+export const byMember = (kind: string) => kind === "blogs" || needsFiles(kind);
 
 /* ---------- Fields of a database ---------- */
 
@@ -64,7 +70,8 @@ export function readValues(fields: DataField[], get: (f: DataField) => string): 
 }
 /** Everything besides title and text, for rules against spam and for the search. */
 export const extraText = (summary = "", values: Values = {}) => [summary, ...Object.values(values).filter((v) => v !== "1")].filter(Boolean).join("\n");
-export const storedText = (topicId: number): string => extraText(db.value("SELECT summary FROM topics WHERE id = ?", topicId) ?? "", valuesOf([topicId]).get(topicId));
+/** With the captions of the pictures. */
+export const storedText = (topicId: number): string => extraText(db.value("SELECT summary FROM topics WHERE id = ?", topicId) ?? "", valuesOf([topicId]).get(topicId)) + db.all("SELECT a.note FROM attachments a JOIN topics t ON t.first_post_id = a.post_id WHERE t.id = ? AND a.note <> '' ORDER BY a.position", topicId).map((a) => `\n${a.note}`).join("");
 
 export const MAX_SUMMARY = 300;
 /** Stores what is missing in `x` as it was. Inside a transaction of the caller. */

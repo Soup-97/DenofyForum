@@ -25,7 +25,7 @@ const pick = (all: Record<string, unknown>, value: string, other: string) => Obj
 const color = (value: string, other: string) => isColor(value) ? value.toLowerCase() : other;
 function lookOf(read: (name: string) => string): Look {
   return { accent: pick(accents(), read("accent"), ""), colorBar: color(read("colorBar"), "#174a38"), colorAccent: color(read("colorAccent"), "#17634a"),
-    font: pick(FONTS, read("font"), ""), fontHeads: pick(FONTS, read("fontHeads"), ""), corners: pick(CORNERS, read("corners"), ""), header: ["plain", "color"].includes(read("header")) ? read("header") : "", menu: ["top", "side"].includes(read("menu")) ? read("menu") : "" };
+    font: pick(FONTS, read("font"), ""), fontHeads: pick(FONTS, read("fontHeads"), ""), corners: pick(CORNERS, read("corners"), ""), header: ["plain", "color"].includes(read("header")) ? read("header") : "", menu: ["top", "side"].includes(read("menu")) ? read("menu") : "", posts: ["flow", "column"].includes(read("posts")) ? read("posts") : "" };
 }
 
 const SIZE = (n: number) => `${fmt(Math.round(n / 1000))} kB`;
@@ -46,6 +46,7 @@ function page(c: Ctx, error = "", css = settings().css) {
       <p class="hint">Colours that would be hard to read are made darker, or lighter in dark mode.</p>
       ${select(tr("Font"), "font", fonts, s.font)}${select(tr("Font for headings"), "fontHeads", fonts, s.fontHeads)}
       ${select(tr("Menu"), "menu", [["", tr("As the theme has it")], ["top", tr("At the top")], ["side", tr("At the left, with all forums")]], s.menu)}<p class="hint">On phones, the menu is always at the bottom. You see this change once you have saved.</p>
+      ${select(tr("Author of a post"), "posts", [["", tr("As the theme has it")], ["flow", tr("Above the text")], ["column", tr("In a column of their own, with picture and rank")]], s.posts)}
       ${select(tr("Header"), "header", [["", tr("As the theme has it")], ["plain", tr("Like the panels")], ["color", tr("In the colour for the header")]], s.header)}
       ${select(tr("Corners"), "corners", trPairs(Object.entries(CORNERS)), s.corners)}
       <button class="btn">Save style</button></form>

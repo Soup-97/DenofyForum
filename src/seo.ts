@@ -53,12 +53,12 @@ const person = (p: Row) => /^Deleted member \d+$/.test(p.username) ? { "@type": 
 const iso = (t: number) => new Date(t).toISOString();
 const likes = (n: number) => n ? { interactionStatistic: { "@type": "InteractionCounter", interactionType: "https://schema.org/LikeAction", userInteractionCount: n } } : {};
 
-const SCHEMA: Record<string, string> = { articles: "Article", blogs: "BlogPosting", forum: "DiscussionForumPosting" };
+const SCHEMA: Record<string, string> = { articles: "Article", gallery: "ImageGallery", blogs: "BlogPosting", forum: "DiscussionForumPosting" };
 /** https://developers.google.com/search/docs/appearance/structured-data/discussion-forum */
-export function topicMeta(t: Row, first: Row, shown: Row[], page: number, likesOf: (id: number) => number, crumbs: [string, string][], kind = "", home = "/"): Meta {
+export function topicMeta(t: Row, first: Row, shown: Row[], page: number, likesOf: (id: number) => number, crumbs: [string, string][], kind = "", home = "/", picture = pictureOf(first.html)): Meta {
   const path = url("topic", t.id, t.title);
   const text = plain(first.html);
-  const src = pictureOf(first.html);
+  const src = picture;
   const image = src?.startsWith("/") ? absolute(src) : src;
   const at = (p: Row) => absolute(path + (page > 1 ? `?page=${page}` : "") + `#p${p.id}`);
   return {

@@ -1,6 +1,7 @@
 /** Data export and account deletion (GDPR Art. 15, 17 and 20). */
 import { randomBytes } from "node:crypto";
 import { Access } from "./access.ts";
+import { itemsOf } from "./attached.ts";
 import { db, type Row } from "./db.ts";
 import * as files from "./files.ts";
 import { forgetVotes } from "./forum.ts";
@@ -19,10 +20,12 @@ export function exportUser(u: Row) {
     earlier_names: db.all("SELECT name, changed_at, by_id FROM old_names WHERE user_id = ? ORDER BY id", u.id).map((o) => ({ name: o.name, until: iso(o.changed_at), changed_by: o.by_id ? "administrators" : "me" })),
     posts: dated(titled(db.all("SELECT p.id, t.title topic, p.body, p.created_at, t.forum_id, t.user_id author_id FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.user_id = ? ORDER BY p.id", u.id))),
     entries: db.all("SELECT id, title, summary FROM topics t WHERE user_id = ? AND (summary <> '' OR EXISTS (SELECT 1 FROM data_values v WHERE v.topic_id = t.id)) ORDER BY id", u.id).map((t) => ({ title: t.title, summary: t.summary, fields: db.all("SELECT f.title name, v.value FROM data_values v JOIN data_fields f ON f.id = v.field_id WHERE v.topic_id = ? ORDER BY f.position, f.id", t.id) })),
+    albums_and_versions: db.all("SELECT p.id, v.name, v.link, r.stars FROM posts p LEFT JOIN versions v ON v.post_id = p.id LEFT JOIN ratings r ON r.post_id = p.id WHERE p.user_id = ? AND (v.post_id OR r.post_id OR EXISTS (SELECT 1 FROM attachments a WHERE a.post_id = p.id)) ORDER BY p.id", u.id)
+      .map((p) => ({ post_id: p.id, ...(p.name ? { version: p.name, link: p.link } : {}), ...(p.stars ? { stars: p.stars } : {}), files: itemsOf(p.id).map((f) => ({ name: f.name, caption: f.note })) })),
     messages: dated(db.all("SELECT c.title subject, m.html, m.created_at FROM messages m JOIN conversations c ON c.id = m.conversation_id WHERE m.user_id = ? ORDER BY m.id", u.id)),
     drafts: db.all("SELECT key, title, body, updated_at FROM drafts WHERE user_id = ?", u.id).map((d) => ({ ...d, updated_at: iso(d.updated_at) })),
     scheduled_topics: db.all("SELECT title, body, publish_at FROM scheduled WHERE user_id = ?", u.id).map((d) => ({ ...d, publish_at: iso(d.publish_at) })),
-    files: dated(db.all("SELECT * FROM files WHERE user_id = ? ORDER BY id", u.id).map((f) => ({ name: f.name, size: f.size, address: files.href(f), created_at: f.created_at }))),
+    files: dated(db.all("SELECT * FROM files WHERE user_id = ? AND big_id IS NULL ORDER BY id", u.id).map((f) => ({ name: f.name, size: f.size, address: files.href(f), created_at: f.created_at }))),
     reactions: dated(db.all("SELECT post_id, type, created_at FROM reactions WHERE user_id = ?", u.id)),
     votes: db.all("SELECT p.question, o.text answer FROM poll_votes v JOIN poll_options o ON o.id = v.option_id JOIN polls p ON p.topic_id = o.topic_id WHERE v.user_id = ?", u.id),
     followed_topics: titled(db.all("SELECT t.id, t.title, t.forum_id, t.user_id author_id FROM follows f JOIN topics t ON t.id = f.topic_id WHERE f.user_id = ?", u.id)),
@@ -80,10 +83,11 @@ export async function deleteUser(u: Row, withPosts: boolean) {
     files.removeUnusedOf(u.id);
     db.run("DELETE FROM old_ids WHERE kind IN ('member', 'name') AND new_id = ?", u.id);
     if (!withPosts) return;
-    for (const f of db.all("SELECT f.* FROM files f WHERE f.user_id = ? AND NOT EXISTS (SELECT 1 FROM file_uses x WHERE x.file_id = f.id AND (x.message_id IS NOT NULL OR x.page_id IS NOT NULL))", u.id)) files.remove(f);
+    for (const f of db.all("SELECT f.* FROM files f WHERE f.user_id = ? AND f.big_id IS NULL AND NOT EXISTS (SELECT 1 FROM file_uses x WHERE x.file_id = f.id AND (x.message_id IS NOT NULL OR x.page_id IS NOT NULL))", u.id)) files.remove(f);
     const mine = "(SELECT id FROM posts WHERE user_id = ?)";
     db.run("DELETE FROM data_values WHERE topic_id IN (SELECT id FROM topics WHERE user_id = ?)", u.id);
     db.run("UPDATE topics SET summary = '' WHERE user_id = ?", u.id);
+    for (const t of ["versions", "ratings", "attachments", "file_uses"]) db.run(`DELETE FROM ${t} WHERE post_id IN ${mine}`, u.id);
     db.run(`DELETE FROM revisions WHERE post_id IN ${mine}`, u.id);
     db.run(`UPDATE posts_fts SET body = '' WHERE rowid IN ${mine}`, u.id);
     db.run("UPDATE posts SET body = '*Removed at the request of the author.*', html = '<p><em>Removed at the request of the author.</em></p>' WHERE user_id = ?", u.id);

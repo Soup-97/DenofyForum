@@ -135,7 +135,7 @@ Built-in areas, as people know them from Invision Community. Each can be switche
 
 - **1.1 Articles and pages** (built, waiting for 1.0): editorial articles, blogs of members, own pages put together from blocks, simple databases with own fields
 - **1.2 Comfort and control** (proposed, see below): what people miss when they come from XenForo or WoltLab
-- **1.3 Gallery and downloads:** albums; files with versions, change notes, ratings and support topic
+- **1.3 Gallery and downloads** (built, waiting for 1.0): albums; files with versions, change notes, ratings and support topic
 - **1.4 Paid memberships:** groups for money through a payment provider, with invoices and cancelling. Needs legal advice first
 
 ### 1.2 in detail

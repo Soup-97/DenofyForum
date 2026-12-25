@@ -1,4 +1,5 @@
-import { LINE } from "../mails.ts";
+import { byMember } from "../areas.ts";
+import { lineOf } from "../mails.ts";
 import { tr } from "../i18n.ts";
 import { get, post, forbidden, notFound, HttpError, type Ctx } from "../http.ts";
 import { block } from "../hooks.ts";
@@ -12,6 +13,7 @@ import { avatar, editor, field, layout, pager, problem, tally, topicRows, userLi
 import * as F from "../forum.ts";
 import * as M from "../moderation.ts";
 import { dropDraft } from "../drafts.ts";
+import { attachedTo } from "./attached.ts";
 import { caseList } from "./public.ts";
 import { badgeView, fieldValue, peopleTabs, watchMenu } from "./community.ts";
 import * as C from "../community.ts";
@@ -49,7 +51,7 @@ get("/member/:id", (c) => {
   const history = c.access.isStaff ? db.all("SELECT * FROM decisions WHERE user_id = ? ORDER BY id DESC LIMIT 20", u.id) : [];
   const mayBan = c.access.isStaff && c.user!.id !== u.id && (!u.is_staff || c.access.isAdmin);
   const title = u.title || C.rankFor(C.ranks(), u.post_count), values = C.valuesFor(c.access, u.id), groups = all ? C.groupsOf(u.id) : [];
-  const blogs = [...c.access.nodes.values()].filter((n) => n.kind === "blogs" && c.access.can("view", n.id) && db.get(`SELECT 1 FROM topics t WHERE t.forum_id = ? AND t.user_id = ? AND ${F.visibleTopics(c.access)} LIMIT 1`, n.id, u.id));
+  const blogs = [...c.access.nodes.values()].filter((n) => byMember(n.kind) && c.access.can("view", n.id) && db.get(`SELECT 1 FROM topics t WHERE t.forum_id = ? AND t.user_id = ? AND ${F.visibleTopics(c.access)} LIMIT 1`, n.id, u.id));
   const by = c.access.isStaff && u.invited_by && db.get("SELECT id, username FROM users WHERE id = ?", u.invited_by);
   return c.html(layout(c, { title: u.username, body: html`
     ${u.cover_at && all && html`<img class="cover" src="/cover/${u.id}?v=${u.cover_at}" alt="" width="1200" height="300">`}<div class="profile panel">${avatar(u as any, "xl")}<div><h1>${u.username}</h1>
@@ -90,7 +92,7 @@ get("/notifications", (c) => {
   const list = F.notices(c.access);
   const alerts = db.all("SELECT * FROM alerts WHERE user_id = ? AND hidden = 0 ORDER BY id DESC LIMIT 30", c.user!.id);
   const activity = [...list.map((n) => ({ at: n.created_at as number, view: html`<li${!n.read_at && raw(' class="fresh"')}>${avatar({ id: n.actor_id, username: n.username, avatar_at: n.avatar_at })}
-      <p><a href="/notification/${n.id}">${NOTICE[n.type](n.username, n.title)}</a><span>${when(n.created_at)}</span></p></li>` })),
+      <p><a href="/notification/${n.id}">${n.version ? html`${n.username} published version ${n.version} of <b>${n.title}</b>` : NOTICE[n.type](n.username, n.title)}</a><span>${when(n.created_at)}</span></p></li>` })),
     ...alerts.map((a) => ({ at: a.created_at as number, view: html`<li${!a.read_at && raw(' class="fresh"')}><p><a href="/alert/${a.id}"><b>${a.text}</b></a><span>${when(a.created_at)}</span></p></li>` }))].sort((a, b) => b.at - a.at);
   const decisions = db.all("SELECT * FROM decisions WHERE user_id = ? ORDER BY id DESC LIMIT 20", c.user!.id);
   const waiting = db.all(`SELECT p.id, p.pending, t.pending topic_pending, t.title FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.user_id = ? AND (p.pending > 0 OR (t.pending > 0 AND t.first_post_id = p.id)) AND ${c.access.topics} ORDER BY p.id DESC LIMIT 20`, c.user!.id);
@@ -121,7 +123,7 @@ get("/alert/:id", (c) => {
 get("/api/news", (c) => {
   c.need();
   const [x, ...more] = F.newsToPush(c.access);
-  const title = !x ? tr("Something new on the forum") : x.source === "notice" ? LINE[x.type](x.username, x.title) : x.source === "decision" ? M.what(x) : x.source === "message" ? tr`${x.username} sent you a message: ${x.title}` : x.title;
+  const title = !x ? tr("Something new on the forum") : x.source === "notice" ? lineOf(x) : x.source === "decision" ? M.what(x) : x.source === "message" ? tr`${x.username} sent you a message: ${x.title}` : x.title;
   return c.json({ title, url: x ? `/${x.source === "message" ? "messages" : x.source === "notice" ? "notification" : x.source}/${x.id}` : "/notifications", body: more.length ? tr`and ${more.length} more` : "" });
 });
 post("/notifications/read", (c) => {
@@ -244,13 +246,13 @@ get("/mod", (c) => {
       <form method="post" action="/mod/objection/${d.id}"><div class="field"><label for="a-${d.id}">Answer to the member</label><textarea id="a-${d.id}" name="answer" rows="3" maxlength="3000" required></textarea></div>
         <div class="row"><button class="btn" name="action" value="withdraw">Withdraw the decision</button><button class="btn quiet" name="action" value="keep">Keep the decision</button></div></form></article>`)}`}
     ${waiting.length > 0 && html`<h2>Awaiting approval</h2>${waiting.map((w) => html`<article class="panel form report"><h3><a href="/post/${w.id}">${w.title}</a></h3>
-      <p class="hint">${userLink(w.user_id, w.username)}, ${when(w.created_at)}</p><div class="prose">${raw(w.html)}</div>${teamBox(c, `post:${w.id}`)}
+      <p class="hint">${userLink(w.user_id, w.username)}, ${when(w.created_at)}</p><div class="prose">${raw(w.html)}</div>${attachedTo(c, w.id)}${teamBox(c, `post:${w.id}`)}
       <div class="row">${w.topic_pending ? html`<form method="post" action="/topic/${w.topic_id}/moderate"><button class="btn" name="action" value="restore">Approve</button></form><a class="btn quiet" href="/topic/${w.topic_id}/remove">Reject</a>`
         : html`<form method="post" action="/post/${w.id}/restore"><button class="btn">Approve</button></form><a class="btn quiet" href="/post/${w.id}/remove">Reject</a>`}</div></article>`)}`}
     ${lonely.length > 0 && html`<h2>First topics without a reply</h2><p>These people are new here, and nobody has answered them for 12 hours.</p>${topicRows(lonely, "", true)}`}
     <h2>Open reports</h2>
     ${cases.length ? cases.map((all) => { const r = all[0]; return html`<article class="panel form report"><h3><a href="/post/${r.post_id}">${r.title}</a></h3>
-      ${all.map((x) => html`<p><b>${x.reporter}</b> reports: ${x.reason}</p>`)}<blockquote>${r.body.slice(0, 400)}</blockquote>
+      ${all.map((x) => html`<p><b>${x.reporter}</b> reports: ${x.reason}</p>`)}${r.body && html`<blockquote>${r.body.slice(0, 400)}</blockquote>`}${attachedTo(c, r.post_id)}
       <p class="hint">Written by ${userLink(r.author_id, r.author)}, reported ${when(r.created_at)}.${!!r.hidden && tr(" Hidden until you decide, because several regular members reported it.")}</p>${teamBox(c, `report:${r.id}`)}
       <form method="post" action="/mod/report/${r.id}"><div class="field"><label for="n-${r.id}">Note to ${all.length > 1 ? tr("everyone who reported it") : r.reporter} (optional)</label><input id="n-${r.id}" name="note" maxlength="300"></div><button class="btn">Leave the post online</button></form>
       <div class="row"><a class="btn quiet" href="/post/${r.post_id}/remove">Remove post</a>${c.access.isStaff && html`<a class="btn quiet" href="/member/${r.author_id}/warn?post=${r.post_id}">Warn ${r.author}</a>`}</div></article>`; }) : html`<p class="empty panel">All done.</p>`}

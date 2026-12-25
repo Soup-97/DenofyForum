@@ -1,5 +1,6 @@
 /** Topics from feeds of other sites. */
 import { Access } from "./access.ts";
+import { needsFiles } from "./areas.ts";
 import { isBanned } from "./auth.ts";
 import { config } from "./config.ts";
 import { db, type Row } from "./db.ts";
@@ -57,7 +58,7 @@ export function whyNot(f: Row): string {
   if (!u || isBanned(u)) return "The account that should write the topics is banned or gone.";
   const a = new Access(u);
   const n = a.nodes.get(f.forum_id);
-  if (n?.type !== "forum" || n.kind === "data") return "Choose a forum. Databases don't work, because their entries have fields of their own.";
+  if (n?.type !== "forum" || n.kind === "data" || needsFiles(n.kind)) return "Choose a forum. Databases, galleries and downloads don't work, because their entries need more than a text.";
   return a.can("topic", f.forum_id) ? "" : "The account that should write the topics may not start topics in this forum.";
 }
 const running = new Set<number>();
