@@ -5,7 +5,7 @@ import { nameKey } from "./auth.ts";
 import { config } from "./config.ts";
 import { db, type Row } from "./db.ts";
 import { emit, filterText } from "./hooks.ts";
-import { setAttached, type Attached } from "./attached.ts";
+import { attachedOf, setAttached, type Attached } from "./attached.ts";
 import * as files from "./files.ts";
 import { cardOf, ownTitle, queueLinks } from "./links.ts";
 import { renderMarkdown, withoutSpoilers } from "./markdown.ts";
@@ -87,11 +87,14 @@ function notify(userId: number, actorId: number, type: NoticeType, postId: numbe
   db.run("INSERT INTO notifications (user_id, actor_id, type, post_id, created_at, hidden) VALUES (?, ?, ?, ?, ?, ?)", userId, actorId, type, postId, Date.now(), to.hidden);
   tellUser(userId, to.push);
 }
+/** A title as the text of a link in Markdown. */
+/** A title as the text of a link in Markdown, where square brackets can't stand. */
+const nameIn = (title: string) => title.replace(/[\\[\]]/g, (c) => ({ "[": "(", "]": ")" })[c] ?? "/");
 /** Questions about a download get a topic of their own, if its area says where. Never for private ones: the title would tell others. */
 function openSupport(topic: Row) {
   const t = db.get("SELECT t.*, n.support_id, n.private_topics FROM topics t JOIN nodes n ON n.id = t.forum_id WHERE t.id = ? AND n.kind = 'downloads'", topic.id);
-  if (!t?.support_id || t.support_topic_id || t.private_topics || !db.get("SELECT 1 FROM nodes WHERE id = ? AND type = 'forum' AND kind = ''", t.support_id)) return;
-  const name = t.title.replace(/[\\\[\]]/g, "\\$&"), id = createTopic(t.support_id, t.user_id, t.title, inLanguage(settings().language, () => tr`Questions and answers about [${name}](/topic/${t.id}).`));
+  if (!t?.support_id || t.support_topic_id || t.private_topics || !db.get("SELECT 1 FROM nodes WHERE id = ? AND type = 'forum' AND kind = '' AND private_topics = 0", t.support_id)) return;
+  const id = createTopic(t.support_id, t.user_id, t.title, inLanguage(settings().language, () => tr`Questions and answers about [${nameIn(t.title)}](/topic/${t.id}).`));
   db.run("UPDATE topics SET support_topic_id = ? WHERE id = ?", id, t.id);
 }
 function canSee(userId: number, topicId: number): boolean {
@@ -110,11 +113,12 @@ function announce(topic: Row, postId: number, authorId: number, r: { mentions: n
     told.add(id);
     notify(id, authorId, "mention", postId);
   }
-  // At most one unread reply notification per topic, or the list would overflow.
+  // At most one unread reply notification per topic, or the list would overflow. Unread comments don't hide a new version.
+  const version = db.get("SELECT 1 FROM versions WHERE post_id = ?", postId) ? " AND EXISTS (SELECT 1 FROM versions v WHERE v.post_id = n.post_id)" : "";
   const followers = db.all(
     `SELECT user_id FROM follows f WHERE topic_id = ? AND NOT EXISTS (
        SELECT 1 FROM notifications n JOIN posts p ON p.id = n.post_id
-       WHERE n.user_id = f.user_id AND n.type = 'reply' AND n.read_at IS NULL AND p.topic_id = f.topic_id)`, topic.id);
+       WHERE n.user_id = f.user_id AND n.type = 'reply' AND n.read_at IS NULL AND p.topic_id = f.topic_id${version})`, topic.id);
   for (const { user_id } of followers) {
     if (!told.has(user_id) && canSee(user_id, topic.id) && watching(user_id, "member", authorId) >= 0) notify(user_id, authorId, "reply", postId);
   }
@@ -242,9 +246,9 @@ export function editPost(post: Row, topic: Row, editorId: number, body: string, 
     if (title !== undefined && title !== topic.title) {
       db.run("UPDATE topics SET title = ? WHERE id = ?", title, topic.id);
       db.run("UPDATE posts_fts SET title = ? WHERE rowid = ?", title, post.id);
-      // The support topic of a download follows it, unless somebody gave it a name of its own
-      const s = topic.support_topic_id && db.get("SELECT * FROM topics WHERE id = ? AND title = ?", topic.support_topic_id, topic.title), first = s && db.get("SELECT * FROM posts WHERE id = ?", s.first_post_id);
-      if (first) editPost(first, s, editorId, first.body, title);
+      // The support topic of a download follows it, unless somebody gave it a name of its own, or others may no longer know the name
+      const s = topic.support_topic_id && !isPrivate(topic.forum_id) && db.get("SELECT * FROM topics WHERE id = ? AND title = ?", topic.support_topic_id, topic.title), first = s && db.get("SELECT * FROM posts WHERE id = ?", s.first_post_id);
+      if (first) editPost(first, s, editorId, first.body.replace(`[${nameIn(topic.title)}](/topic/${topic.id})`, () => `[${nameIn(title)}](/topic/${topic.id})`), title);
     }
     if (body === post.body) return;
     const now = Date.now();
@@ -254,6 +258,19 @@ export function editPost(post: Row, topic: Row, editorId: number, body: string, 
     db.run("UPDATE posts_fts SET body = ? WHERE rowid = ?", searchable(post, topic, body), post.id);
     files.bind("post_id", post.id, r.files, editorId);
     if (!post.deleted_at) { queueLinks(post.id, topic.forum_id, r.links); emit("post.edited", { topicId: topic.id, postId: post.id, byId: editorId }); }
+  });
+}
+
+/** Pictures, version or stars of a post. A change counts like one of the text: people see it, and the post can be reported again. */
+export function editAttached(post: Row, topic: Row, editorId: number, x: Attached) {
+  db.tx(() => {
+    const before = JSON.stringify(attachedOf(post.id));
+    setAttached(post.id, x, editorId);
+    if (JSON.stringify(attachedOf(post.id)) === before) return;
+    db.run("UPDATE posts SET edited_at = ?, edited_by = ? WHERE id = ?", Date.now(), editorId, post.id);
+    const now = db.get("SELECT p.body, t.summary FROM posts p JOIN topics t ON t.id = p.topic_id WHERE p.id = ?", post.id)!;
+    if (post.id === topic.first_post_id) setExtras(topic.id, { summary: now.summary }); // the search finds captions
+    if (!post.deleted_at && now.body === post.body) emit("post.edited", { topicId: topic.id, postId: post.id, byId: editorId });
   });
 }
 
@@ -358,6 +375,8 @@ export function mergeTopics(from: Row, to: Row) {
     for (const t of ["topic_votes", "topic_labels"]) db.run(`DELETE FROM ${t} WHERE topic_id = ?`, from.id);
     countVotes(to.id);
     if (!to.solution_id && from.solution_id) db.run("UPDATE topics SET solution_id = ? WHERE id = ?", from.solution_id, to.id);
+    db.run("UPDATE topics SET support_topic_id = ? WHERE support_topic_id = ? AND id <> ?", to.id, from.id, to.id);
+    if (from.support_topic_id && from.support_topic_id !== to.id) db.run("UPDATE topics SET support_topic_id = COALESCE(support_topic_id, ?) WHERE id = ?", from.support_topic_id, to.id);
     db.run("UPDATE topics SET merged_into = ? WHERE merged_into = ?", to.id, from.id);
     db.run("UPDATE topics SET merged_into = ?, deleted_at = ?, pending = 0, pinned = 0, first_post_id = NULL, solution_id = NULL, reply_count = 0, view_count = 0 WHERE id = ?", to.id, Date.now(), from.id);
     db.run("UPDATE topics SET view_count = view_count + ? WHERE id = ?", from.view_count, to.id);

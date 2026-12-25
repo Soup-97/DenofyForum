@@ -1,10 +1,11 @@
 /** How the forum looks to other programs: for the API and for webhooks. */
-import type { Access } from "./access.ts";
+import { Access } from "./access.ts";
 import { itemsOf, ratingOf, starsOf, versionOf, versionsOf } from "./attached.ts";
 import * as files from "./files.ts";
 import { fieldsOf, optionsOf, valuesOf } from "./areas.ts";
 import { db, type Row } from "./db.ts";
 import { labelsOf } from "./forum.ts";
+import { mayLoad } from "./posting.ts";
 import { questionsOf } from "./questions.ts";
 import { absolute, guest } from "./seo.ts";
 import { url } from "./util.ts";
@@ -25,18 +26,19 @@ function entryFields(t: Row) {
   return v ? fieldsOf(t.forum_id).filter((f) => v[f.id]).map((f) => ({ id: f.id, name: f.title, value: v[f.id] })) : [];
 }
 const filesJson = (postId: number) => itemsOf(postId).map((f) => ({ key: f.key, name: f.name, caption: f.note, size: f.size, downloads: f.downloads, url: absolute(files.href(f)) }));
-/** Only where a topic has any: pictures of an album, versions and rating of a download. */
-function shelf(t: Row) {
-  const versions = versionsOf(t.id);
+/** Only where a topic has any: pictures of an album, versions and rating of a download. The link only for those who may download. */
+function shelf(t: Row, a: Access) {
+  const versions = versionsOf(t.id), may = versions.length > 0 && mayLoad(a, t);
   if (!versions.length) { const pictures = t.first_post_id ? filesJson(t.first_post_id) : []; return pictures.length ? { pictures } : {}; }
   const r = ratingOf(t.id);
-  return { versions: versions.map((v) => ({ name: v.name, post_id: v.post_id, created_at: iso(v.created_at), downloads: v.downloads, link: v.link || null, files: filesJson(v.post_id) })), rating: { average: Math.round(r.average * 100) / 100, count: r.count }, support_topic_id: t.support_topic_id };
+  return { versions: versions.map((v) => ({ name: v.name, post_id: v.post_id, created_at: iso(v.created_at), downloads: v.downloads, link: (may && v.link) || null, files: filesJson(v.post_id) })), rating: { average: Math.round(r.average * 100) / 100, count: r.count }, support_topic_id: t.support_topic_id };
 }
-export const topicJson = (t: Row) => ({
+/** Without `a`, what guests may see. */
+export const topicJson = (t: Row, a = new Access(null)) => ({
   id: t.id, forum_id: t.forum_id, title: t.title, summary: t.summary, fields: entryFields(t), author: person(t.user_id, t.username), created_at: iso(t.created_at), first_post_id: t.first_post_id,
   last_post: { id: t.last_post_id, author: person(t.last_user_id, t.last_username), created_at: iso(t.last_post_at) },
   replies: t.reply_count, views: t.view_count, votes: t.vote_count, pinned: !!t.pinned, locked: !!t.locked || !!t.comments_off, solution_id: t.solution_id,
-  labels: labelsOf(t.id).map((l) => ({ id: l.id, name: l.name })), state: state(t), ...shelf(t), url: absolute(url("topic", t.id, t.title)),
+  labels: labelsOf(t.id).map((l) => ({ id: l.id, name: l.name })), state: state(t), ...shelf(t, a), url: absolute(url("topic", t.id, t.title)),
 });
 export function postJson(p: Row, userId = 0) {
   const reactions = db.all("SELECT type, COUNT(*) n, MAX(user_id = ?) mine FROM reactions WHERE post_id = ? GROUP BY type", userId, p.id);

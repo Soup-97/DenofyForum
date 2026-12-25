@@ -138,6 +138,18 @@ Finer permissions decide who can edit and delete their own posts and for how lon
 - **Show in the menu** puts an area at the top. A forum can become another kind later, and back.
 - Moving a topic to another area hides its fields. They come back when it returns.
 
+### Gallery and downloads
+
+Two more kinds of areas, made in the same way. What members add there are their own files, so the limits per group count.
+
+- **Gallery:** every topic is an album with up to 100 pictures. The text is optional. Pictures can have captions, their order can be changed, and the first one stands for the album. Every picture has a page of its own.
+- **Downloads:** every topic is something to download. It has versions, each with files, a link, or both, and a text about what is new. The author adds one with **New version**, and everyone who follows the download hears about it. Older versions stay available until somebody deletes them.
+- **Ratings:** everyone except the author can give one to five stars together with a comment, once. Editing the comment changes the stars. Deleted comments don't count.
+- **Counting:** a download counts once a day per person, and not for its author.
+- **Who may download:** everyone who can read the area. Untick **Guests may download** to keep files for members. For single groups, use **Download files of versions** under the finer permissions.
+- **Support topics:** choose a forum, and every new download gets a topic for questions there. Everybody who reads that forum sees the names of the downloads. In areas with private topics, no support topics are made.
+- Without JavaScript, upload the files under **My files** first, then tick them in the form.
+
 ### Own pages
 
 **Admin → Pages → New page** puts a page together from blocks. Add, move and remove them, choose how wide each one is, and save. Until **Published** is ticked, only administrators see the page.

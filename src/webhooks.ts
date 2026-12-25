@@ -38,8 +38,8 @@ function aboutPost(event: string, postId: number, text: (name: string, title: st
   if (!wanted()) return;
   const p = db.get("SELECT p.*, u.username FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id = ?", postId), t = p && db.get(TOPIC, p.topic_id);
   if (!p || !t) return;
-  const post = postJson(p);
-  queue({ event, forum: t.forum_id, text: inLanguage(settings().language, () => text(p.username, t.title)) + (event === "report.created" ? "" : `: ${shorten(plain(p.html), 200)}`), url: post.url,
+  const post = postJson(p), words = event === "report.created" ? "" : shorten(plain(p.html), 200);
+  queue({ event, forum: t.forum_id, text: inLanguage(settings().language, () => text(p.username, t.title)) + (words && `: ${words}`), url: post.url,
     data: { forum_node: forumJson(db.get("SELECT * FROM nodes WHERE id = ?", t.forum_id)!), topic: topicJson(t), post } });
 }
 on("topic.published", (e) => aboutPost("topic.created", e.postId, (n, t) => tr`${n} started “${t}”`));

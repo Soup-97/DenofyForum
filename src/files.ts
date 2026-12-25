@@ -74,8 +74,9 @@ export async function read(f: Row): Promise<Buffer | null> {
 
 /** Pages for certain groups, and those that aren't published, are only for administrators besides them. */
 export const maySeePage = (a: Access, p?: Row) => !!p && (!!a.group.is_admin || a.areas.has("looks") || (!!p.live && (!p.groups || a.groups.some((g) => p.groups.split(",").includes(String(g.id))))));
+/** `download` = false leaves out whether versions may be downloaded, to tell those who may not. */
 export function mayOpen(a: Access, f: Row, download = true): boolean {
-  if (f.big_id) return mayOpen(a, db.get("SELECT * FROM files WHERE id = ?", f.big_id)!);
+  if (f.big_id) return mayOpen(a, db.get("SELECT * FROM files WHERE id = ?", f.big_id)!, download);
   const mine = a.user?.id === f.user_id;
   const uses = db.all(
     `SELECT EXISTS (SELECT 1 FROM versions v JOIN attachments x ON x.post_id = v.post_id WHERE v.post_id = u.post_id AND x.file_id = u.file_id) version, u.message_id, u.page_id, p.deleted_at, p.pending, t.deleted_at topic_deleted, t.pending topic_pending, t.forum_id, t.user_id FROM file_uses u
@@ -83,7 +84,7 @@ export function mayOpen(a: Access, f: Row, download = true): boolean {
   if (!uses.length) return mine;
   return uses.some((u) => u.page_id ? maySeePage(a, db.get("SELECT * FROM own_pages WHERE id = ?", u.page_id)) : u.message_id
     ? !!a.user && !!db.get("SELECT 1 FROM messages m JOIN conversation_members c ON c.conversation_id = m.conversation_id WHERE m.id = ? AND c.user_id = ?", u.message_id, a.user.id)
-    : a.sees(u) && (!u.version || mine || !download || a.fine("download", u.forum_id)) && ((!u.deleted_at && !u.topic_deleted) || (mine && (u.pending || u.topic_pending)) || a.can("moderate", u.forum_id)));
+    : a.sees(u) && (!u.version || mine || !download || a.user?.id === u.user_id || a.fine("download", u.forum_id)) && ((!u.deleted_at && !u.topic_deleted) || (mine && (u.pending || u.topic_pending)) || a.can("moderate", u.forum_id)));
 }
 
 /** Remembers which files a post or message contains. Only files the writer can open count, so guessing or passing on addresses opens nothing. */
@@ -101,6 +102,7 @@ export function bind(kind: "post_id" | "message_id" | "page_id", id: number, key
 /** `forGood` skips the trash, for illegal content. */
 export function remove(f: Row, forGood = false) {
   for (const s of db.all("SELECT * FROM files WHERE big_id = ?", f.id)) remove(s, forGood);
+  db.run("UPDATE versions SET clicks = clicks + (SELECT a.downloads FROM attachments a WHERE a.post_id = versions.post_id AND a.file_id = ?1) WHERE post_id IN (SELECT post_id FROM attachments WHERE file_id = ?1)", f.id);
   db.run("DELETE FROM files WHERE id = ?", f.id);
   if (forGood) { rmSync(path(f), { force: true }); rmSync(trash(f), { force: true }); return; }
   if (!existsSync(path(f))) return;

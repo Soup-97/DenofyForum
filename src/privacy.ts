@@ -87,7 +87,7 @@ export async function deleteUser(u: Row, withPosts: boolean) {
     const mine = "(SELECT id FROM posts WHERE user_id = ?)";
     db.run("DELETE FROM data_values WHERE topic_id IN (SELECT id FROM topics WHERE user_id = ?)", u.id);
     db.run("UPDATE topics SET summary = '' WHERE user_id = ?", u.id);
-    for (const t of ["versions", "ratings", "attachments"]) db.run(`DELETE FROM ${t} WHERE post_id IN ${mine}`, u.id);
+    for (const t of ["versions", "ratings", "attachments", "file_uses"]) db.run(`DELETE FROM ${t} WHERE post_id IN ${mine}`, u.id);
     db.run(`DELETE FROM revisions WHERE post_id IN ${mine}`, u.id);
     db.run(`UPDATE posts_fts SET body = '' WHERE rowid IN ${mine}`, u.id);
     db.run("UPDATE posts SET body = '*Removed at the request of the author.*', html = '<p><em>Removed at the request of the author.</em></p>' WHERE user_id = ?", u.id);

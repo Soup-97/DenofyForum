@@ -29,7 +29,7 @@ function words(r: Reason, forumId: number): { yes?: boolean; text: Raw } {
 }
 
 /** What has to be allowed in the forum before a finer right can count. */
-const BASE: Partial<Record<Fine, Right>> = { edit: "reply", delete: "reply", poll: "topic", vote: "reply", react: "view", attach: "reply" };
+const BASE: Partial<Record<Fine, Right>> = { edit: "reply", delete: "reply", poll: "topic", vote: "reply", react: "view", download: "view", attach: "reply" };
 
 export function explain(u: Row | null, forumId: number, right: Right | Fine): Answer {
   const why: Answer["why"] = [], say = (yes: boolean | undefined, text: Raw) => { why.push({ yes, text }); };

@@ -569,8 +569,8 @@ post("/post/:id/edit", async (c) => {
   if (error) return c.html(editPage(c, p, t, { ...v, ...more, attached: attached ?? old }, error, labels), 422);
   db.tx(() => {
     F.editPost(p, t, u.id, v.body, first ? v.title : undefined);
-    if (attached) X.setAttached(p.id, attached, u.id);
     if (first) F.setExtras(t.id, more);
+    if (attached) F.editAttached(p, t, u.id, attached);
   });
   if (first && f.has("labels")) F.setLabels(t.id, labels);
   if (p.user_id !== u.id && !p.wiki) F.logAction(u.id, "Post edited", t.title, `/post/${p.id}`, t.forum_id);
