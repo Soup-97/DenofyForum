@@ -36,7 +36,7 @@ export function pictureFor(postId: number, markup: string, small = true): string
 function grid(postId: number, list: Row[]): Raw {
   return html`<ul class="album${list.length === 1 ? " single" : ""}">${list.map((f, i) => html`<li><a href="/picture/${postId}/${f.key}"><img src="${list.length === 1 ? files.href(f) : X.smallHref(f)}" alt="${f.note || tr`Picture ${i + 1} of ${list.length}`}" loading="lazy" width="${f.width}" height="${f.height}"></a>${f.note && html`<p aria-hidden="true">${f.note}</p>`}</li>`)}</ul>`;
 }
-const mayLoad = (c: Ctx, t: Row) => c.access.fine("download", t.forum_id) || (!!c.user && c.user.id === t.user_id);
+const mayLoad = (c: Ctx, t: Row) => P.mayLoad(c.access, t);
 const needLogin = (c: Ctx, t: Row) => c.user ? html`<p class="hint">${tr("You can't download files here.")}</p>` : html`<p class="hint"><a href="/login?next=${encodeURIComponent(url("topic", t.id, t.title))}">Log in</a> to download.</p>`;
 /** What can be downloaded with one version. */
 function loads(postId: number, v: X.Version | Row, list: Row[], big = false): Raw {
@@ -51,6 +51,11 @@ export function attachedView(c: Ctx, p: Row, t: Row, kind: string): Raw {
   if (v) return kind === "downloads" && first ? html`` : mayLoad(c, t) ? loads(p.id, v, all) : needLogin(c, t);
   const pictures = all.filter(files.isImage), rest = all.filter((f) => !files.isImage(f));
   return html`${pictures.length > 0 && grid(p.id, pictures)}${rest.length > 0 && loads(p.id, { name: "", link: "" }, rest)}`;
+}
+/** Outside of its topic, for moderators who have to decide about a post. */
+export function attachedTo(c: Ctx, postId: number): Raw {
+  const p = { id: postId } as Row, t = db.get("SELECT t.* FROM topics t JOIN posts p ON p.topic_id = t.id WHERE p.id = ?", postId)!;
+  return html`${X.versionOf(postId) || X.starsOf(postId) ? html`<p>${attachedTags(p)}</p>` : ""}${attachedView(c, p, t, "")}`;
 }
 /** Signs next to the date of a post: its version or its stars. */
 export function attachedTags(p: Row): Raw {
@@ -105,14 +110,15 @@ export function onlyBy(n: Row, by: number): Raw {
  */
 export function itemsField(c: Ctx, kind: string, items: X.Item[] = []): Raw {
   const album = kind === "gallery", max = album ? X.MAX_PICTURES : X.MAX_FILES, all = items.map((i) => ({ i, f: files.byKey(i.key) })).filter((x) => x.f);
-  const free = c.user ? db.all(`SELECT * FROM files f WHERE user_id = ? AND big_id IS NULL AND (mime LIKE 'image/%') = ${album ? 1 : 0} AND NOT EXISTS (SELECT 1 FROM file_uses u WHERE u.file_id = f.id) ORDER BY id DESC LIMIT 40`, c.user.id).filter((f) => !items.some((i) => i.key === f.key)) : [];
+  const free = c.user ? db.all(`SELECT * FROM files f WHERE user_id = ? AND big_id IS NULL ${album ? "AND mime LIKE 'image/%' " : ""}AND NOT EXISTS (SELECT 1 FROM file_uses u WHERE u.file_id = f.id) ORDER BY id DESC LIMIT 40`, c.user.id).filter((f) => !items.some((i) => i.key === f.key)) : [];
   const small = (f: Row) => X.smallHref({ ...f, small: db.value("SELECT key || '.' || ext FROM files WHERE big_id = ?", f.id) });
-  const row = (key: string, name: string, src: string, note: string) => html`<li>${src ? html`<img src="${src}" alt="">` : html`<span class="kind">${/[^.]*$/.exec(name)![0].slice(0, 5)}</span>`}<div><b>${name}</b><input type="hidden" name="item" value="${key}">
-    ${album && html`<input name="note-${key}" value="${note}" maxlength="${X.MAX_NOTE}" placeholder="${tr("Caption (optional)")}" aria-label="${tr`Caption of ${name}`}">`}<label class="check"><input type="checkbox" name="drop" value="${key}"> Take out</label></div></li>`;
+  const caption = (key: string, name: string, note = "") => album && html`<input name="note-${key}" value="${note}" maxlength="${X.MAX_NOTE}" placeholder="${tr("Caption (optional)")}" aria-label="${tr`Caption of ${name}`}">`;
+  const row = (key: string, name: string, src: string, note: string, place: number) => html`<li>${src ? html`<img src="${src}" alt="">` : html`<span class="kind">${/[^.]*$/.exec(name)![0].slice(0, 5)}</span>`}<div><b>${name}</b><input type="hidden" name="item" value="${key}">
+    ${caption(key, name, note)}<label class="check"><input type="checkbox" name="drop" value="${key}"> Take out</label><noscript><label>${tr("Position")} <input type="number" name="at-${key}" value="${place}" min="1" max="${max}"></label></noscript></div></li>`;
   return html`<fieldset class="attach" data-attach="${album ? "pictures" : "files"}" data-max="${max}"><legend>${album ? tr("Pictures") : tr("Files")}</legend>
-    <ul>${all.map(({ i, f }) => row(f!.key, f!.name, files.isImage(f!) ? small(f!) : "", i.note))}</ul>
+    <ul>${all.map(({ i, f }, n) => row(f!.key, f!.name, files.isImage(f!) ? small(f!) : "", i.note, n + 1))}</ul>
     ${c.noFiles || !c.access.fileMb ? html`<p class="hint">${tr("You can't attach files here.")}</p>` : html`<div class="drop" hidden><button type="button" class="btn quiet" data-add>${icon("plus")}${album ? tr("Add pictures") : tr("Add files")}</button><span>or drag them here</span></div><p class="hint" role="status" data-status></p>
-    <noscript>${free.length > 0 && html`<p>Your latest files that aren't used anywhere:</p>${free.map((f) => html`<label class="check"><input type="checkbox" name="item" value="${f.key}"> ${f.name} <span class="hint">${files.size(f.size)}</span></label>`)}`}<p><a href="/files">Upload files</a> first, then choose them here.</p></noscript>
+    <noscript>${free.length > 0 && html`<p>Your latest files that aren't used anywhere:</p>${free.map((f) => html`<label class="check"><input type="checkbox" name="item" value="${f.key}"> ${f.name} <span class="hint">${files.size(f.size)}</span></label>${caption(f.key, f.name)}`)}`}<p><a href="/files">Upload files</a> first, then choose them here.</p></noscript>
     <small>${tr`Up to ${c.access.fileMb} MB each.`} ${album ? tr("The first picture stands for the album. Place, time and camera are removed from photos.") : files.fileTypes().length ? tr`Allowed are images, ${files.fileTypes().join(", ")}.` : tr("Allowed are images.")}</small>`}</fieldset>`;
 }
 /** What albums and downloads ask for besides title and text. */
@@ -123,8 +129,10 @@ export function attachedFields(c: Ctx, kind: string, x: X.Attached = {}): Raw {
 }
 export function readAttached(kind: string, f: Form): X.Attached | undefined {
   if (!needsFiles(kind)) return undefined;
-  const out = new Set(f.all("drop")), keys = [...new Set(f.all("item"))].filter((k) => /^[\w-]{22}$/.test(k) && !out.has(k));
-  const items = keys.map((key) => ({ key, note: f.str(`note-${key}`, 400) }));
+  const out = new Set(f.all("drop")), keys = [...new Set(f.all("item"))].filter((k) => /^[\w-]{22}$/.test(k));
+  // Without JavaScript the order comes as numbers. What was moved goes in front of what stood there, or behind it on the way down
+  const place = (key: string, i: number) => { const at = f.int(`at-${key}`); return at > 0 ? at + Math.sign(at - i - 1) / 2 : i + 1; };
+  const items = keys.map((key, i) => ({ key, note: f.str(`note-${key}`, 400), at: place(key, i) })).filter((x) => !out.has(x.key)).sort((a, b) => a.at - b.at).map(({ key, note }) => ({ key, note }));
   return kind === "downloads" ? { items, version: { name: f.str("version", 100), link: f.str("link", 600) } } : { items };
 }
 
@@ -141,7 +149,7 @@ export function rateField(c: Ctx, t: Row, now = 0): Raw {
 /* ---------- One picture ---------- */
 
 get("/picture/:id/:key", (c) => {
-  const { p, t } = postOr404(c), list = X.itemsOf(p.id).filter(files.isImage), i = list.findIndex((f) => f.key === c.params.key), f = list[i];
+  const { p, t } = postOr404(c), list = X.versionOf(p.id) ? [] : X.itemsOf(p.id).filter(files.isImage), i = list.findIndex((f) => f.key === c.params.key), f = list[i];
   if (!f) throw notFound("This picture doesn't exist any more.");
   const at = (n: number) => `/picture/${p.id}/${list[n].key}`, back = p.id === t.first_post_id ? url("topic", t.id, t.title) : `/post/${p.id}`, title = f.note || t.title;
   return c.html(layout(c, { title, crumbs: [...crumbs(c, c.access.nodes.get(t.forum_id)), [back, t.title]], meta: { hide: true }, body: html`<div class="head"><div><h1>${title}</h1><p>${tr`Picture ${i + 1} of ${list.length}`} · ${userLink(p.user_id, db.value("SELECT username FROM users WHERE id = ?", p.user_id))}, ${when(p.created_at)}</p></div>
@@ -159,7 +167,7 @@ get("/download/:id", (c) => {
   if (!v?.link) throw notFound("This download doesn't exist any more.");
   refuseLoad(c, t);
   if (c.user?.id !== p.user_id) X.countLink(p.id, String(c.user?.id ?? c.ip));
-  return { status: 302, headers: { Location: v.link, "Referrer-Policy": "no-referrer", "Cache-Control": "no-store" }, body: "" };
+  return { status: 302, headers: { Location: new URL(v.link).href, "Referrer-Policy": "no-referrer", "Cache-Control": "no-store" }, body: "" };
 });
 /** Says why, and leads guests to the login. */
 export function refuseLoad(c: Ctx, t: Row) {

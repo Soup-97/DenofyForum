@@ -104,6 +104,7 @@ export function extraFields(n: Row, x: Extras): Raw {
 }
 export function readExtras(n: Row | undefined, f: Form): Extras & { error: string } {
   if (!n?.kind) return { error: "" };
+  if (n.kind === "gallery") return { error: "" };
   if (n.kind !== "data") return { summary: f.text("summary"), error: "" };
   return A.readValues(A.fieldsOf(n.id), (x) => f.text(`d${x.id}`));
 }

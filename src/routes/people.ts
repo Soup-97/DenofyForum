@@ -13,6 +13,7 @@ import { avatar, editor, field, layout, pager, problem, tally, topicRows, userLi
 import * as F from "../forum.ts";
 import * as M from "../moderation.ts";
 import { dropDraft } from "../drafts.ts";
+import { attachedTo } from "./attached.ts";
 import { caseList } from "./public.ts";
 import { badgeView, fieldValue, peopleTabs, watchMenu } from "./community.ts";
 import * as C from "../community.ts";
@@ -245,13 +246,13 @@ get("/mod", (c) => {
       <form method="post" action="/mod/objection/${d.id}"><div class="field"><label for="a-${d.id}">Answer to the member</label><textarea id="a-${d.id}" name="answer" rows="3" maxlength="3000" required></textarea></div>
         <div class="row"><button class="btn" name="action" value="withdraw">Withdraw the decision</button><button class="btn quiet" name="action" value="keep">Keep the decision</button></div></form></article>`)}`}
     ${waiting.length > 0 && html`<h2>Awaiting approval</h2>${waiting.map((w) => html`<article class="panel form report"><h3><a href="/post/${w.id}">${w.title}</a></h3>
-      <p class="hint">${userLink(w.user_id, w.username)}, ${when(w.created_at)}</p><div class="prose">${raw(w.html)}</div>${teamBox(c, `post:${w.id}`)}
+      <p class="hint">${userLink(w.user_id, w.username)}, ${when(w.created_at)}</p><div class="prose">${raw(w.html)}</div>${attachedTo(c, w.id)}${teamBox(c, `post:${w.id}`)}
       <div class="row">${w.topic_pending ? html`<form method="post" action="/topic/${w.topic_id}/moderate"><button class="btn" name="action" value="restore">Approve</button></form><a class="btn quiet" href="/topic/${w.topic_id}/remove">Reject</a>`
         : html`<form method="post" action="/post/${w.id}/restore"><button class="btn">Approve</button></form><a class="btn quiet" href="/post/${w.id}/remove">Reject</a>`}</div></article>`)}`}
     ${lonely.length > 0 && html`<h2>First topics without a reply</h2><p>These people are new here, and nobody has answered them for 12 hours.</p>${topicRows(lonely, "", true)}`}
     <h2>Open reports</h2>
     ${cases.length ? cases.map((all) => { const r = all[0]; return html`<article class="panel form report"><h3><a href="/post/${r.post_id}">${r.title}</a></h3>
-      ${all.map((x) => html`<p><b>${x.reporter}</b> reports: ${x.reason}</p>`)}<blockquote>${r.body.slice(0, 400)}</blockquote>
+      ${all.map((x) => html`<p><b>${x.reporter}</b> reports: ${x.reason}</p>`)}${r.body && html`<blockquote>${r.body.slice(0, 400)}</blockquote>`}${attachedTo(c, r.post_id)}
       <p class="hint">Written by ${userLink(r.author_id, r.author)}, reported ${when(r.created_at)}.${!!r.hidden && tr(" Hidden until you decide, because several regular members reported it.")}</p>${teamBox(c, `report:${r.id}`)}
       <form method="post" action="/mod/report/${r.id}"><div class="field"><label for="n-${r.id}">Note to ${all.length > 1 ? tr("everyone who reported it") : r.reporter} (optional)</label><input id="n-${r.id}" name="note" maxlength="300"></div><button class="btn">Leave the post online</button></form>
       <div class="row"><a class="btn quiet" href="/post/${r.post_id}/remove">Remove post</a>${c.access.isStaff && html`<a class="btn quiet" href="/member/${r.author_id}/warn?post=${r.post_id}">Warn ${r.author}</a>`}</div></article>`; }) : html`<p class="empty panel">All done.</p>`}

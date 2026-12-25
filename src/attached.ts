@@ -33,7 +33,8 @@ export function setItems(postId: number, items: Item[], writerId: number) {
     db.run("UPDATE files SET used_at = ? WHERE id = ?", Date.now(), f.id);
   }
   const text: string = db.value("SELECT body FROM posts WHERE id = ?", postId) ?? "";
-  for (const id of before.keys()) if (!kept.has(id)) {
+  for (const [id, a] of before) if (!kept.has(id)) {
+    db.run("UPDATE versions SET clicks = clicks + ? WHERE post_id = ?", a.downloads, postId); // the version was downloaded all the same
     db.run("DELETE FROM attachments WHERE post_id = ? AND file_id = ?", postId, id);
     const f = db.get("SELECT key FROM files WHERE id = ?", id);
     if (f && !text.includes(f.key)) db.run("DELETE FROM file_uses WHERE post_id = ? AND file_id = ?", postId, id);
@@ -51,8 +52,9 @@ export function setAttached(postId: number, x: Attached, writerId: number) {
   else if (x.stars === 0) db.run("DELETE FROM ratings WHERE post_id = ?", postId);
 }
 
-/** The first picture of an album. */
-export const coverOf = (postId: number): Row | undefined => itemsOf(postId).find(files.isImage);
+/** The first picture of an album. Pictures in a version are files to download, and not everybody may do that. */
+export const coverOf = (postId: number): Row | undefined => db.get(
+  "SELECT f.*, (SELECT s.key || '.' || s.ext FROM files s WHERE s.big_id = f.id LIMIT 1) small FROM attachments a JOIN files f ON f.id = a.file_id WHERE a.post_id = ? AND f.mime LIKE 'image/%' AND NOT EXISTS (SELECT 1 FROM versions v WHERE v.post_id = a.post_id) ORDER BY a.position, f.id LIMIT 1", postId);
 export const picturesIn = (postId: number): number => db.value("SELECT COUNT(*) FROM attachments a JOIN files f ON f.id = a.file_id WHERE a.post_id = ? AND f.mime LIKE 'image/%'", postId);
 
 /* ---------- Versions ---------- */
@@ -81,20 +83,19 @@ export function countLink(postId: number, visitor: string) { if (first(`l${postI
 export const starsOf = (postId: number): number | undefined => db.value("SELECT stars FROM ratings WHERE post_id = ?", postId);
 /** The review somebody wrote for this download, if it is still there. */
 export const reviewBy = (topicId: number, userId: number): Row | undefined => db.get("SELECT p.id, r.stars FROM posts p JOIN ratings r ON r.post_id = p.id WHERE p.topic_id = ? AND p.user_id = ? AND (p.deleted_at IS NULL OR p.pending > 0) ORDER BY p.id DESC LIMIT 1", topicId, userId);
-/** Per person only the latest one counts. */
+/** After merging topics somebody can have two, or one for their own work: per person only the latest counts, and none by the author. Needs the topic `t`. */
+const VALID = "(SELECT MAX(p.id), r.stars FROM posts p JOIN ratings r ON r.post_id = p.id WHERE p.topic_id = t.id AND p.user_id <> t.user_id AND p.deleted_at IS NULL GROUP BY p.user_id)";
 export function ratingOf(topicId: number): { count: number; average: number; spread: number[] } {
-  const latest = new Map(db.all("SELECT p.user_id, r.stars FROM posts p JOIN ratings r ON r.post_id = p.id WHERE p.topic_id = ? AND p.deleted_at IS NULL ORDER BY p.id", topicId).map((r) => [r.user_id as number, r.stars as number]));
-  const all = [...latest.values()], spread = [1, 2, 3, 4, 5].map((n) => all.filter((s) => s === n).length);
+  const all: number[] = JSON.parse(db.value(`SELECT (SELECT json_group_array(stars) FROM ${VALID}) FROM topics t WHERE t.id = ?`, topicId) ?? "[]"), spread = [1, 2, 3, 4, 5].map((n) => all.filter((s) => s === n).length);
   return { count: all.length, average: all.length ? all.reduce((a, b) => a + b, 0) / all.length : 0, spread };
 }
 
 /* ---------- Order of lists ---------- */
 
-const RATINGS = "FROM posts p JOIN ratings r ON r.post_id = p.id WHERE p.topic_id = t.id AND p.deleted_at IS NULL";
 /** One perfect rating doesn't beat fifty good ones: everybody starts with three average votes. */
 const ORDERS: Record<string, string> = {
   updated: "(SELECT MAX(v.post_id) FROM versions v JOIN posts p ON p.id = v.post_id WHERE p.topic_id = t.id AND p.deleted_at IS NULL) DESC",
-  rating: `(SELECT (SUM(r.stars) + 10.5) / (COUNT(*) + 3) ${RATINGS}) DESC`,
+  rating: `(SELECT (COALESCE(SUM(stars), 0) + 10.5) / (COUNT(*) + 3) FROM ${VALID}) DESC`,
   downloads: "(SELECT COALESCE(SUM(v.clicks), 0) + COALESCE(SUM((SELECT SUM(a.downloads) FROM attachments a WHERE a.post_id = v.post_id)), 0) FROM versions v JOIN posts p ON p.id = v.post_id WHERE p.topic_id = t.id AND p.deleted_at IS NULL) DESC",
   title: "t.title COLLATE NOCASE",
 };

@@ -6,7 +6,7 @@ import { esc } from "../html.ts";
 import { db, type Row } from "../db.ts";
 import { AI_AGENTS } from "../agents.ts";
 import { all as allPages, front, href as pageHref } from "../own-pages.ts";
-import { itemsOf } from "../attached.ts";
+import { itemsOf, versionOf } from "../attached.ts";
 import { href, isImage, maySeePage } from "../files.ts";
 import { published } from "../pages.ts";
 import { absolute, guest } from "../seo.ts";
@@ -29,7 +29,8 @@ const iso = (t: number) => new Date(t).toISOString();
 /** Links within the forum need the domain when read elsewhere. */
 const content = (html: string) => html.replace(/(href|src)="\/(?!\/)/g, `$1="${esc(absolute("/"))}`);
 
-const pictures = (postId: number) => itemsOf(postId).filter(isImage).map((f) => `<figure><img src="${href(f)}" alt="${esc(f.note)}">${f.note ? `<figcaption>${esc(f.note)}</figcaption>` : ""}</figure>`).join("");
+/** Those of albums. Files of versions are to download, and not for everybody. */
+const pictures = (postId: number) => (versionOf(postId) ? [] : itemsOf(postId)).filter(isImage).map((f) => `<figure><img src="${href(f)}" alt="${esc(f.note)}">${f.note ? `<figcaption>${esc(f.note)}</figcaption>` : ""}</figure>`).join("");
 
 const POSTS = "SELECT p.id, p.html, p.created_at, p.edited_at, u.username, t.id topic_id, t.title, t.last_post_at, CASE WHEN p.id = t.first_post_id THEN t.summary ELSE '' END summary FROM posts p JOIN topics t ON t.id = p.topic_id JOIN users u ON u.id = p.user_id WHERE p.deleted_at IS NULL AND t.deleted_at IS NULL";
 const NEWEST = " ORDER BY p.id DESC LIMIT 30";
