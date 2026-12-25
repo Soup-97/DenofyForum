@@ -1464,7 +1464,6 @@
   "Deleted": "Gelöscht",
   "Choose {0}": "{0} auswählen",
   "{0}Solved": "{0}Gelöst",
-  "in <1>{0}</1>": "in <1>{0}</1>",
   "Guests": "Gäste",
   "Moderators": "Moderatoren",
   "Administrators": "Administratoren",
@@ -1588,10 +1587,6 @@
   "people have": {
    "one": "Person hat",
    "other": "Personen haben"
-  },
-  "views": {
-   "one": "Aufruf",
-   "other": "Aufrufe"
   },
   "results": {
    "one": "Ergebnis",
@@ -2743,7 +2738,6 @@
   "Denofy {0}": "Denofy {0}",
   "Nothing. Everything is taken care of.": "Nichts. Alles ist erledigt.",
   "Nothing yet.": "Noch nichts.",
-  "Clear blocks on a calm background under a header in the colour of the forum.": "Klare Blöcke auf ruhigem Grund unter einer Kopfzeile in der Farbe des Forums.",
   "cases wait": {
    "one": "Fall wartet",
    "other": "Fälle warten"
@@ -2952,6 +2946,18 @@
   "pictures": {
    "one": "Bild",
    "other": "Bilder"
-  }
+  },
+  "Our community": "Unsere Community",
+  "Views": "Aufrufe",
+  "Started": "Begonnen",
+  "About this topic": "Über dieses Thema",
+  "Replies": "Antworten",
+  "Taking part": "Dabei",
+  "Author of a post": "Verfasser eines Beitrags",
+  "Above the text": "Über dem Text",
+  "In a column of their own, with picture and rank": "In einer eigenen Spalte, mit Bild und Rang",
+  "Topics and forums": "Themen und Foren",
+  "{0} replied <1>{1}</1>": "{0} antwortete <1>{1}</1>",
+  "Lots of air, clear type and a colour for every forum.": "Viel Luft, klare Schrift und eine Farbe für jedes Forum."
  }
 }

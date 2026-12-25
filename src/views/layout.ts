@@ -145,8 +145,8 @@ export function layout(c: Ctx, p: Page): Raw {
   ];
   // What doesn't fit at the top goes to "More": about 8 pixels for a letter, 26 around a word
   const mainly = items.filter((x) => x.tool === undefined);
-  let room = 650, fits = mainly.findIndex((x) => (room -= x.label.length * 8 + 26) < 0);
-  if (fits < 0) fits = mainly.length;
+  const fit = (room: number) => { const i = mainly.findIndex((x) => (room -= x.label.length * 8 + 26) < 0); return i < 0 ? mainly.length : i; };
+  const fits = fit(650) === mainly.length ? mainly.length : fit(570);
   const railed = at === "top" && (p.rail || RAILED.test(c.path));
   const quick = [items[0], items.find((x) => x.href === (first ? "/forums" : "/new"))!];
   const link = (x: Item, withIcon = false) => html`<a href="${x.href}"${x.on && raw(' aria-current="page"')}>${withIcon && itemSign(x)}${x.label}</a>`;

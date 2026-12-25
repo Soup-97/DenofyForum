@@ -46,7 +46,7 @@ function page(c: Ctx, error = "", css = settings().css) {
       <p class="hint">Colours that would be hard to read are made darker, or lighter in dark mode.</p>
       ${select(tr("Font"), "font", fonts, s.font)}${select(tr("Font for headings"), "fontHeads", fonts, s.fontHeads)}
       ${select(tr("Menu"), "menu", [["", tr("As the theme has it")], ["top", tr("At the top")], ["side", tr("At the left, with all forums")]], s.menu)}<p class="hint">On phones, the menu is always at the bottom. You see this change once you have saved.</p>
-      ${select(tr("Author of a post"), "posts", [["", tr("As in the theme")], ["flow", tr("Above the text")], ["column", tr("In a column of their own, with picture and rank")]], s.posts)}
+      ${select(tr("Author of a post"), "posts", [["", tr("As the theme has it")], ["flow", tr("Above the text")], ["column", tr("In a column of their own, with picture and rank")]], s.posts)}
       ${select(tr("Header"), "header", [["", tr("As the theme has it")], ["plain", tr("Like the panels")], ["color", tr("In the colour for the header")]], s.header)}
       ${select(tr("Corners"), "corners", trPairs(Object.entries(CORNERS)), s.corners)}
       <button class="btn">Save style</button></form>

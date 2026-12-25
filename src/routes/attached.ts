@@ -73,9 +73,9 @@ export function downloadBox(c: Ctx, t: Row): Raw {
 
 /** Albums as tiles with their first picture. */
 export function albums(list: Row[], area?: Row): Raw {
-  return html`<ul class="shelf">${list.map((t) => {
+  return html`<ul class="wall">${list.map((t) => {
     const cover = X.coverOf(t.first_post_id), n = X.picturesIn(t.first_post_id), src = cover ? X.smallHref(cover) : pictureOf(db.value("SELECT html FROM posts WHERE id = ?", t.first_post_id) ?? "");
-    return html`<li class="panel${t.new_count > 0 ? " fresh" : ""}${t.deleted_at ? " gone" : ""}"><div class="pic">${src ? html`<img src="${src}" alt="" loading="lazy">` : html`<span class="none c${t.id % 5}" aria-hidden="true">${symbol(area?.icon || "camera")}</span>`}${n > 0 && html`<span class="many">${plural(n, "picture", "pictures")}</span>`}</div>
+    return html`<li${(t.new_count > 0 || t.deleted_at) && html` class="${t.new_count > 0 ? "fresh" : ""}${t.deleted_at ? " gone" : ""}"`}><div class="pic">${src ? html`<img src="${src}" alt="" loading="lazy">` : html`<span class="none c${t.id % 5}" aria-hidden="true">${symbol(area?.icon || "camera")}</span>`}${n > 0 && html`<span class="many">${plural(n, "picture", "pictures")}</span>`}</div>
       <div class="text"><h3><a href="${link(t)}">${t.title}</a>${tally(t.new_count)}</h3>${tags(t).s ? html`<p class="tags">${tags(t)}</p>` : ""}<p class="hint">${userLink(t.user_id, t.username)}, ${when(t.created_at)}${t.reply_count > 0 && html` · ${plural(t.reply_count, "comment", "comments")}`}</p></div></li>`; })}</ul>`;
 }
 /** Downloads as rows with version, stars and numbers. */
