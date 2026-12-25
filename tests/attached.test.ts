@@ -85,7 +85,7 @@ test("An album has an order, captions and a cover", async () => {
   const seen = (await guest.get(`/topic/${t.id}`)).text;
   assert.match(seen, /<ul class="album">/); assert.match(seen, /alt="At the xylolake"/); assert.match(seen, /alt="Picture 2 of 3"/); assert.match(seen, /"@type":"ImageGallery"/); assert.match(seen, new RegExp(`og:image" content="[^"]*${one.key}`));
   const list = (await guest.get(`/forum/${gallery}`)).text;
-  assert.match(list, /<ul class="shelf">/); assert.match(list, new RegExp(`<img src="/file/${one.key}`)); assert.match(list, /3 pictures/);
+  assert.match(list, /<ul class="wall">/); assert.match(list, new RegExp(`<img src="/file/${one.key}`)); assert.match(list, /3 pictures/);
   // Editing: the order as with JavaScript, then with numbers and a tick
   const edit = (x: Pairs, who: Name = "Anna") => form(b[who], `/post/${t.first_post_id}/edit`, [["title", "Summer"], ["body", ""], ["attached", "1"], ...x]);
   assert.equal((await edit([["item", three.key], ["item", one.key], ["item", two.key], [`note-${two.key}`, "Evening"], [`note-${one.key}`, "Quux"]])).status, 303);
@@ -105,7 +105,7 @@ test("An album has an order, captions and a cover", async () => {
 });
 
 test("Every picture has a page of its own", async () => {
-  const [one, two] = [await file("Anna", "one.png"), await file("Anna", "two.png")], t = await album("Anna", "Pages", [one, two], [[`note-${two.key}`, "<b>Bold</b>"]]), at = `/picture/${t.first_post_id}`;
+  const [one, two] = [await file("Anna", "one.png"), await file("Anna", "two.png")], t = await album("Anna", "Pages", [one, two], [[`note-${two.key}`, "<b>Bold</b>"]]), at = `/album/${t.first_post_id}`;
   const first = (await guest.get(`${at}/${one.key}`)).text, second = (await guest.get(`${at}/${two.key}`)).text;
   assert.match(first, /<h1>Pages</); assert.match(first, /Picture 1 of 2/); assert.match(first, /rel="next"/); assert.doesNotMatch(first, /rel="prev"/); assert.match(second, /<h1>&lt;b&gt;Bold/); assert.match(second, /rel="prev"/); assert.match(second, /content="noindex"/);
   assert.equal((await guest.get(`${at}/${"A".repeat(22)}`)).status, 404);
@@ -132,8 +132,8 @@ test("Pictures wait together with the text of a new member, and moderators see b
   const f = await file("Cleo", "new.png");
   assert.match((await sendAlbum("Cleo", "My first", [["item", f.key], [`note-${f.key}`, "Judge me"]])).location, /^\/forum\//);
   const t = titled("My first");
-  assert.deepEqual([...await status(guest, f.href), ...await status(b.Anna, f.href, `/picture/${t.first_post_id}/${f.key}`), ...await status(b.Cleo, f.href), ...await status(b.Mod, f.href)], [404, 404, 404, 200, 200]);
-  const mod = (await b.Mod.get("/mod")).text; assert.match(mod, new RegExp(`/picture/${t.first_post_id}/${f.key}`)); assert.match(mod, /Judge me/);
+  assert.deepEqual([...await status(guest, f.href), ...await status(b.Anna, f.href, `/album/${t.first_post_id}/${f.key}`), ...await status(b.Cleo, f.href), ...await status(b.Mod, f.href)], [404, 404, 404, 200, 200]);
+  const mod = (await b.Mod.get("/mod")).text; assert.match(mod, new RegExp(`/album/${t.first_post_id}/${f.key}`)); assert.match(mod, /Judge me/);
   saveSettings({ approval: "0" });
   await b.Mod.post(`/topic/${t.id}/moderate`, { action: "restore" }); assert.equal((await guest.get(f.href)).status, 200); assert.doesNotMatch((await b.Mod.get("/mod")).text, /Judge me/);
   await b.Anna.post(`/post/${t.first_post_id}/report`, { reason: "Not nice at all" }); assert.match((await b.Mod.get("/mod")).text, /Judge me/, "a report without words shows what it is about");

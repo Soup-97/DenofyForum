@@ -513,7 +513,7 @@ PLAN
     (
       umask 077
       {
-        echo "# Settings of Denofy, explained in the README. After changing something: systemctl restart denofy"
+        echo "# Settings of Denofy, explained in docs/SETTINGS.md. After changing something: systemctl restart denofy"
         echo "NODE_ENV=production"
         echo "BASE_URL=$(quoted "$url")"
         echo "PORT=$port"

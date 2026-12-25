@@ -10,7 +10,7 @@ import * as F from "../forum.ts";
 import * as P from "../posting.ts";
 import { symbol } from "../icons.ts";
 import { pictureOf, plain, shorten } from "../seo.ts";
-import { fmt, plural, url } from "../util.ts";
+import { fmt, fmt1, plural, url } from "../util.ts";
 import { avatar, editor, field, goneTag, icon, labelTags, layout, problem, tally, userLink, when } from "../views/layout.ts";
 import { crumbs, postOr404, postUrl, throttle, topicOr404, WAITING } from "./forums.ts";
 
@@ -21,10 +21,10 @@ const tags = (t: Row) => html`${t.pinned ? html`<span class="tag">${icon("pin")}
 
 /** `value` from 0 to 5, shown to the nearest half. */
 export const stars = (value: number, count?: number): Raw => {
-  const text = count === undefined ? tr`${value} of 5 stars` : tr`${value.toFixed(1)} of 5 stars, ${plural(count, "rating", "ratings")}`;
+  const text = count === undefined ? tr`${value} of 5 stars` : tr`${fmt1(value)} of 5 stars, ${plural(count, "rating", "ratings")}`;
   return html`<span class="stars s${Math.round(value * 2)}" role="img" aria-label="${text}" title="${text}"></span>`;
 };
-const rated = (t: Row) => { const r = X.ratingOf(t.id); return r.count ? html`<span class="rated">${stars(r.average, r.count)} <span aria-hidden="true">${r.average.toFixed(1)} (${fmt(r.count)})</span></span>` : html``; };
+const rated = (t: Row) => { const r = X.ratingOf(t.id); return r.count ? html`<span class="rated">${stars(r.average, r.count)} <span aria-hidden="true">${fmt1(r.average)} (${fmt(r.count)})</span></span>` : html``; };
 
 /** The picture that stands for an entry in lists and link previews. */
 export function pictureFor(postId: number, markup: string, small = true): string | undefined {
@@ -34,7 +34,7 @@ export function pictureFor(postId: number, markup: string, small = true): string
 
 /** Pictures of one post as a grid. Each leads to its own page. */
 function grid(postId: number, list: Row[]): Raw {
-  return html`<ul class="album${list.length === 1 ? " single" : ""}">${list.map((f, i) => html`<li><a href="/picture/${postId}/${f.key}"><img src="${list.length === 1 ? files.href(f) : X.smallHref(f)}" alt="${f.note || tr`Picture ${i + 1} of ${list.length}`}" loading="lazy" width="${f.width}" height="${f.height}"></a>${f.note && html`<p aria-hidden="true">${f.note}</p>`}</li>`)}</ul>`;
+  return html`<ul class="album${list.length === 1 ? " single" : ""}">${list.map((f, i) => html`<li><a href="/album/${postId}/${f.key}"><img src="${list.length === 1 ? files.href(f) : X.smallHref(f)}" alt="${f.note || tr`Picture ${i + 1} of ${list.length}`}" loading="lazy" width="${f.width}" height="${f.height}"></a>${f.note && html`<p aria-hidden="true">${f.note}</p>`}</li>`)}</ul>`;
 }
 const mayLoad = (c: Ctx, t: Row) => P.mayLoad(c.access, t);
 const needLogin = (c: Ctx, t: Row) => c.user ? html`<p class="hint">${tr("You can't download files here.")}</p>` : html`<p class="hint"><a href="/login?next=${encodeURIComponent(url("topic", t.id, t.title))}">Log in</a> to download.</p>`;
@@ -70,7 +70,7 @@ export function downloadBox(c: Ctx, t: Row): Raw {
   return html`<section class="panel release" aria-label="${tr("Download")}"><div class="now">
       ${now ? html`<h2>${tr`Version ${now.name}`}</h2><p class="hint">${when(now.created_at)}${now.post_id !== t.first_post_id && html` · <a href="/post/${now.post_id}">What's new</a>`}</p>${may ? loads(now.post_id, now, X.itemsOf(now.post_id), true) : needLogin(c, t)}` : html`<p>${tr("No version is available at the moment.")}</p>`}
       ${P.mayRelease(c.access, t) && html`<p><a class="btn quiet" href="/topic/${t.id}/version">${icon("plus")}New version</a></p>`}</div>
-    <dl class="known"><div><dt>Downloads</dt><dd>${fmt(total)}</dd></div><div><dt>Rating</dt><dd>${r.count ? html`${stars(r.average, r.count)} <span class="hint">${tr`${r.average.toFixed(1)} from ${plural(r.count, "rating", "ratings")}`}</span>` : tr("Not rated yet")}</dd></div>
+    <dl class="known"><div><dt>Downloads</dt><dd>${fmt(total)}</dd></div><div><dt>Rating</dt><dd>${r.count ? html`${stars(r.average, r.count)} <span class="hint">${tr`${fmt1(r.average)} from ${plural(r.count, "rating", "ratings")}`}</span>` : tr("Not rated yet")}</dd></div>
       <div><dt>First published</dt><dd>${when(t.created_at)}</dd></div>${seen && html`<div><dt>Support</dt><dd><a href="${url("topic", help.id, help.title)}">Questions and answers</a> <span class="hint">${plural(help.reply_count, "reply", "replies")}</span></dd></div>`}</dl>
     ${r.count > 1 && html`<details><summary>How it was rated</summary><ul class="spread">${[5, 4, 3, 2, 1].map((n) => html`<li>${stars(n)}<progress max="${r.count}" value="${r.spread[n - 1]}" aria-label="${plural(n, "star", "stars")}"></progress><span>${fmt(r.spread[n - 1])}</span></li>`)}</ul></details>`}
     ${list.length > 1 && html`<details><summary>${tr`All versions (${list.length})`}</summary><div class="scroll"><table><thead><tr><th>Version</th><th>Published</th><th class="right">Downloads</th><th>Files</th></tr></thead><tbody>${list.map((v) => html`<tr><td><a href="/post/${v.post_id}"><b>${v.name}</b></a></td><td>${when(v.created_at)}</td><td class="right">${fmt(v.downloads)}</td><td>${may ? loads(v.post_id, v, X.itemsOf(v.post_id)) : "–"}</td></tr>`)}</tbody></table></div></details>`}</section>`;
@@ -148,10 +148,10 @@ export function rateField(c: Ctx, t: Row, now = 0): Raw {
 
 /* ---------- One picture ---------- */
 
-get("/picture/:id/:key", (c) => {
+get("/album/:id/:key", (c) => {
   const { p, t } = postOr404(c), list = X.versionOf(p.id) ? [] : X.itemsOf(p.id).filter(files.isImage), i = list.findIndex((f) => f.key === c.params.key), f = list[i];
   if (!f) throw notFound("This picture doesn't exist any more.");
-  const at = (n: number) => `/picture/${p.id}/${list[n].key}`, back = p.id === t.first_post_id ? url("topic", t.id, t.title) : `/post/${p.id}`, title = f.note || t.title;
+  const at = (n: number) => `/album/${p.id}/${list[n].key}`, back = p.id === t.first_post_id ? url("topic", t.id, t.title) : `/post/${p.id}`, title = f.note || t.title;
   return c.html(layout(c, { title, crumbs: [...crumbs(c, c.access.nodes.get(t.forum_id)), [back, t.title]], meta: { hide: true }, body: html`<div class="head"><div><h1>${title}</h1><p>${tr`Picture ${i + 1} of ${list.length}`} · ${userLink(p.user_id, db.value("SELECT username FROM users WHERE id = ?", p.user_id))}, ${when(p.created_at)}</p></div>
       <div class="row"><a class="btn quiet" href="${back}">${icon("left")}${p.id === t.first_post_id ? tr("Whole album") : tr("Back to the post")}</a><a class="btn quiet" href="${files.href(f)}">Full size</a></div></div>
     <figure class="viewer" data-viewer><img src="${files.href(f)}" alt="${f.note || tr`Picture ${i + 1} of ${list.length}`}" width="${f.width}" height="${f.height}">

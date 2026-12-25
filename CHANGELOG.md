@@ -8,7 +8,9 @@ The first two numbers name the version. The last one is for repairs. Until 1.0 i
 
 **New**
 
-- **A new look:** forums are rows in blocks per category with their numbers and the last post, posts show their author in a column of their own, and the menu of the theme Modern is in a coloured header. Who prefers the menu at the side chooses it under Admin, Style
+- **A new look** for the forum and the administration: white and calm, clear type, and a colour for every forum. The forums and ways to look at topics are at the left, topics and posts stand without boxes, and what you can do with a topic is beside it. The theme Modern is now version 2
+- **Who wrote a post** stands above the text, or in a column beside it with a large picture: **Admin → Style**. The theme Classic has the column. Themes can say so with `posts`
+- **A new icon** for forums that haven't uploaded their own
 - **Administration:** it opens with an overview of members, posts, what waits for you and all its parts. The settings moved to their own page, with the name of each at the left
 - **Managing members:** the list filters by group and status and sorts; every member has a page with group, name, login, two-factor login and ban in one place; administrators can add a member
 - **Managing forums:** move forums up and down, add a subforum and open or edit a forum right in its row, or drag it to its place
@@ -26,7 +28,6 @@ The first two numbers name the version. The last one is for repairs. Until 1.0 i
 - **Members:** a card with the most important facts when pointing at a name, choices for every kind of notification (here, by email, on the device), and privacy settings for the profile, being online and private messages. Everybody's choices about emails stay as they were
 - **Names** can be changed by administrators, and by members if you allow it under **Admin → General**. Old names stay reserved
 - **Filters** for the topics of a forum: last post, author, unanswered or solved, order
-- **The theme “Modern” looks fresher:** white cards on a soft background, a banner in colour, and coloured covers for articles without a picture
 - **Menu at the top or at the left**, whatever the theme has: **Admin → Style**. What doesn't fit at the top is under “More”
 - **Administration:** a menu sorted by topic, a search across all settings, and first steps after setting up
 - **Limited administrators** who only look after some areas, for example the design but not the members
@@ -48,6 +49,7 @@ The first two numbers name the version. The last one is for repairs. Until 1.0 i
 - Extensions that change the text field of the editor by script: send the event `filled` to it afterwards, so that the finished text follows
 - Extensions that use `alert()` can give the kind of news as the fourth parameter, for example `"badge"`. Without it, the news counts as “everything else”
 - Extensions with their own CSS for topics: articles have the class `article`, not `post`
+- Your own CSS and themes: look at your forum after the update. Many class names of the page changed with the new look, the colours and variables in [docs/THEMES.md](docs/THEMES.md) didn't
 - If you turn on pictures through your server: extensions that load pictures from other sites in their own scripts can use `/picture?url=…`
 - With an https address, browsers now use only HTTPS for your domain. See [docs/INSTALL.md](docs/INSTALL.md) if something else runs there without it
 

@@ -12,7 +12,7 @@ import { config } from "./config.ts";
 import { db, type Row } from "./db.ts";
 import { readImage, type Image } from "./images.ts";
 import { settings } from "./settings.ts";
-import { DAY } from "./util.ts";
+import { DAY, fmt1 } from "./util.ts";
 
 export const MB = 1024 * 1024;
 /** Unused files disappear after this time, deleted ones stay in the trash as long as there are backups that need them. */
@@ -33,7 +33,7 @@ export const href = (f: Row) => `/file/${f.key}.${f.ext}`;
 export const isImage = (f: Row) => f.mime.startsWith("image/");
 /** What to put into a text to show or link the file. */
 export const markdown = (f: Row) => `${isImage(f) ? "!" : ""}[${f.name.replace(/[\[\]\n]/g, "")}](${href(f)})`;
-export const size = (n: number) => n < MB / 10 ? `${Math.max(1, Math.round(n / 1024))} kB` : `${(n / MB).toFixed(1)} MB`;
+export const size = (n: number) => n < MB / 10 ? `${Math.max(1, Math.round(n / 1024))} kB` : `${fmt1(n / MB)} MB`;
 
 export const byKey = (key: string) => db.get("SELECT * FROM files WHERE key = ?", key);
 export const usedBy = (userId: number): number => db.value("SELECT COALESCE(SUM(size), 0) FROM files WHERE user_id = ?", userId);

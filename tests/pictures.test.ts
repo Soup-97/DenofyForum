@@ -75,6 +75,11 @@ test("Only real pictures", async () => {
   assert.equal(files().length, 2);
 });
 
+test("A signature may look like the number of a post", async () => {
+  let n = 0; while (!/^\/picture\/\d+-/.test(P.signed(at(`/like${n}`)))) n++;
+  answer = {}; assert.equal((await get(at(`/like${n}`))).status, 200);
+});
+
 test("Never too many at once", async () => {
   most = 0; answer = { wait: 40 }; const all = await Promise.all(Array.from({ length: 90 }, (_, i) => get(at(`/many${i}`)))); answer = {};
   assert.ok(most <= 6, `${most} at once`); const n = all.filter((r) => r.status === 200).length; assert.ok(n >= 60 && all.every((r) => r.status === 200 || r.status === 503), String(n)); assert.equal((await get(at("/many89"))).status, 200, "later there is room again");
