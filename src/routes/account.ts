@@ -34,7 +34,7 @@ export function signIn(c: Ctx, userId: number) {
   return token;
 }
 
-const loginPage = (c: Ctx, next: string, name = "", error = "", objection = "") => layout(c, { title: tr("Log in"), narrow: true, body: html`
+const loginPage = (c: Ctx, next: string, name = "", error = "", objection = "") => layout(c, { title: tr("Log in"), narrow: true, tight: true, body: html`
   <h1>Log in</h1>${problem(error)}${objection && html`<p><a href="/objection/${objection}">See the details or object to this decision</a></p>`}
   <form method="post" action="/login" class="panel form"><input type="hidden" name="next" value="${next}">
     ${field({ label: tr("Name or email"), name: "name", value: name, attrs: 'required autocomplete="username"' })}
@@ -70,7 +70,7 @@ const accountFields = (v: { username?: string; email?: string }) => html`
   ${field({ label: tr("Email"), name: "email", type: "email", value: v.email, hint: tr("Only administrators can see this."), attrs: 'required autocomplete="email"' })}
   ${field({ label: tr("Password"), name: "password", type: "password", hint: tr("At least 10 characters."), attrs: 'required minlength="10" autocomplete="new-password"' })}`;
 
-const registerPage = (c: Ctx, v = {}, error = "", i?: Row) => layout(c, { title: tr("Sign up"), narrow: true, body: html`
+const registerPage = (c: Ctx, v = {}, error = "", i?: Row) => layout(c, { title: tr("Sign up"), narrow: true, tight: true, body: html`
   <h1>Create account</h1>${i && html`<p class="note"><b>${i.username}</b> has invited you.</p>`}${problem(error)}
   <form method="post" action="/register" class="panel form">${i && html`<input type="hidden" name="invite" value="${i.token}">`}${accountFields(v)}
     ${settings().signupQuestion && field({ label: settings().signupQuestion, name: "answer", hint: tr("This keeps out automated sign-ups."), attrs: 'required autocomplete="off"' })}
@@ -128,7 +128,7 @@ post("/register", async (c) => {
   return c.redirect("/", tr`Welcome, ${v.username}!`);
 });
 
-const setupPage = (c: Ctx, v: { username?: string; email?: string } = {}, error = "") => layout(c, { title: tr("Setup"), narrow: true, body: html`
+const setupPage = (c: Ctx, v: { username?: string; email?: string } = {}, error = "") => layout(c, { title: tr("Setup"), narrow: true, tight: true, body: html`
   <h1>Set up forum</h1><p>Create the first account. It will administer the forum.</p>${problem(error)}
   <form method="post" action="/setup" class="panel form">${accountFields(v)}<button class="btn">Set up forum</button></form>` });
 get("/setup", (c) => { if (!needsSetup()) throw notFound(); return c.html(setupPage(c)); });
@@ -145,7 +145,7 @@ post("/setup", async (c) => {
 });
 
 const forgetOthers = (u: Row, chosen: boolean) => otherLogins(u.id) && html`<label class="check"><input type="checkbox" name="others"${chosen && raw(" checked")}> Also remove my passkeys and connected accounts. Do this if somebody else could have used your account</label>`;
-const resetPage = (c: Ctx, u: Row, error = "") => layout(c, { title: tr("New password"), narrow: true, body: html`
+const resetPage = (c: Ctx, u: Row, error = "") => layout(c, { title: tr("New password"), narrow: true, tight: true, body: html`
   <h1>New password for ${u.username}</h1>${problem(error)}<form method="post" class="panel form">
     ${field({ label: tr("New password"), name: "password", type: "password", hint: tr("At least 10 characters."), attrs: 'required minlength="10" autocomplete="new-password"' })}
     ${forgetOthers(u, true)}<button class="btn">Save password</button></form>` });

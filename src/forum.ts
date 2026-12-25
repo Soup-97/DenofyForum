@@ -430,7 +430,7 @@ export function topicList(a: Access, where: string, order: string, limit: number
   const uid = Number(a.user?.id ?? 0);
   const readAll = a.user ? Number(a.user.read_all_id) : Number.MAX_SAFE_INTEGER;
   return db.all(
-    `SELECT t.*, u.username, u.avatar_at, lu.username last_username, lu.avatar_at last_avatar_at, n.title forum_title, n.voting, n.kind,
+    `SELECT t.*, u.username, u.avatar_at, lu.username last_username, lu.avatar_at last_avatar_at, n.title forum_title, n.icon forum_icon, n.voting, n.kind,
        (SELECT json_group_array(json_object('name', name, 'color', color)) FROM (SELECT l.name, l.color FROM topic_labels x JOIN labels l ON l.id = x.label_id WHERE x.topic_id = t.id ORDER BY l.name)) labels,
        (SELECT COUNT(*) FROM posts p WHERE p.topic_id = t.id AND p.deleted_at IS NULL
           AND p.id > MAX(${readAll}, COALESCE(r.last_post_id, 0))) new_count

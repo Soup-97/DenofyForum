@@ -1,5 +1,5 @@
 import { SYMBOLS, icon, isSymbol, site, symbol } from "../icons.ts";
-import { asset, barColor, layoutOf, styleLink } from "../style.ts";
+import { asset, barColor, layoutOf, postsOf, styleLink } from "../style.ts";
 import { DEFAULT_THEME, hasTheme, theme } from "../themes.ts";
 import { counted, language, languages, tr } from "../i18n.ts";
 import { mayInvite } from "../community.ts";
@@ -9,7 +9,8 @@ import { db, type Row } from "../db.ts";
 import { html, raw, type Raw } from "../html.ts";
 import { config, mailEnabled } from "../config.ts";
 import { settings } from "../settings.ts";
-import { lonely, unreadConversations, unreadNotices } from "../forum.ts";
+import { lonely, unreadConversations, unreadForums, unreadNotices } from "../forum.ts";
+import { words } from "../areas.ts";
 import { openCases } from "../moderation.ts";
 import { head, type Meta } from "../seo.ts";
 import { published } from "../pages.ts";
@@ -24,8 +25,10 @@ export function avatar(u: { id: number; username: string; avatar_at?: number | n
   if (u.avatar_at) return html`<img class="av av-${size}" data-m="${u.id}" src="/avatar/${u.id}?v=${u.avatar_at}" alt="" loading="lazy">`;
   return html`<span class="av av-${size} av-c${u.id % 6}" data-m="${u.id}" aria-hidden="true">${[...u.username].slice(0, 2).join("").toUpperCase()}</span>`;
 }
+/** Every forum has a colour of its own, which it keeps. */
+export const hue = (id: number) => `fc${id % 8}`;
 /** The symbol of a forum. */
-export const forumSign = (n: Row) => html`<span class="sign-f" aria-hidden="true">${symbol(n.icon || "chat")}</span>`;
+export const forumSign = (n: Row) => html`<span class="sign-f ${hue(n.id ?? 7)}" aria-hidden="true">${symbol(n.icon || "chat")}</span>`;
 /** Choice of a symbol. An emoji from earlier stays until something else is chosen. */
 export const symbolPicker = (now: string) => html`<fieldset class="symbols"><legend>Symbol</legend><div>${[...(now && !isSymbol(now) ? [[now, now] as const] : []), ...Object.entries(SYMBOLS).map(([k, x]) => [k, tr(x.label)] as const)].map(([k, l]) =>
   html`<label title="${l}"><input type="radio" name="icon" value="${k}"${k === (now || "chat") && raw(" checked")}><span class="sr">${l}</span>${isSymbol(k) ? symbol(k) : html`<span aria-hidden="true">${k}</span>`}</label>`)}</div></fieldset>`;
@@ -57,7 +60,7 @@ export function pager(c: Ctx, page: number, pages: number, label = "Pages"): Raw
 export const feedLink = (href: string, label: string) => html`<p class="feed"><a href="${href}">${icon("feed")}${label}</a></p>`;
 
 export type Crumb = [href: string, label: string];
-interface Page { title: string; body: Raw; crumbs?: Crumb[]; narrow?: boolean; side?: Raw; topic?: { id: number; last: number };
+interface Page { title: string; body: Raw; crumbs?: Crumb[]; narrow?: boolean; /** One small form in the middle, like the login. */ tight?: boolean; side?: Raw; rail?: boolean; topic?: { id: number; last: number };
   /** Pages that search engines may list. Everything without it is marked as not for them. */
   meta?: Meta }
 
@@ -70,7 +73,7 @@ export function themeOf(c: Ctx): string {
   return [trying, own, s.theme].find((x) => x && hasTheme(x)) ?? DEFAULT_THEME;
 }
 
-interface Item { href: string; label: string; icon: string; on: boolean; text?: string; sign?: string }
+interface Item { href: string; label: string; icon: string; on: boolean; text?: string; sign?: string; /** For the team: a symbol of its own at the right. */ tool?: number }
 /** The administrators' own entries for the menu. */
 export const ownLinks = (text: string): Item[] => text.split("\n").flatMap((line) => {
   const [label, href = "", sign = ""] = line.split("|").map((x) => x.trim());
@@ -86,6 +89,19 @@ function sidebar(c: Ctx, items: Item[], crumbs: Crumb[] = []): Raw {
   const loose = inside(null);
   return html`<nav class="side" aria-label="Menu and forums"><ul>${items.map((x) => html`<li><a href="${x.href}"${x.on && !(here && x.href === forumsAt(c)) && raw(' aria-current="page"')}>${itemSign(x)}<span>${x.text ?? x.label}</span></a></li>`)}</ul>
     ${loose.length > 0 && list(loose)}${all.filter((n) => n.type === "category").map((n) => { const f = inside(n.id); return f.length > 0 && html`<h2>${n.title}</h2>${list(f)}`; })}${block("side", c, {})}</nav>`;
+}
+
+/** With the menu at the top: writing, ways to look at topics and all forums beside the lists. */
+const RAILED = /^\/(forum\/\d+[^/]*|new|unanswered|highlights|following|bookmarks)$/;
+function rail(c: Ctx): Raw {
+  const here = Number(/^\/forum\/(\d+)/.exec(c.path)?.[1]), unread = unreadForums(c.access), all = [...c.access.nodes.values()], may = c.access.forums("topic");
+  const inside = (parent: number | null) => all.filter((n) => n.parent_id === parent && n.type === "forum" && !n.menu && c.access.can("view", n.id));
+  const list = (forums: Row[]): Raw => html`<ul>${forums.map((n) => { const kids = inside(n.id); return html`<li><a href="${url("forum", n.id, n.title)}"${n.id === here && raw(' aria-current="page"')}${unread.has(n.id) && raw(' class="unread"')}>${forumSign(n)}<span>${n.title}</span></a>${kids.length > 0 && list(kids)}</li>`; })}</ul>`;
+  const ways: [string, string, string][] = [["/new", "news", c.user ? tr("New") : tr("Latest")], ["/unanswered", "replies", tr("Unanswered")], ["/highlights", "starred", tr("Highlights")], ...(c.user ? [["/following", "bell", tr("Following")], ["/bookmarks", "star", tr("Bookmarks")]] as [string, string, string][] : [])];
+  const loose = inside(null);
+  return html`<nav class="rail" aria-label="${tr("Topics and forums")}">${c.user ? may.length > 0 && html`<a class="btn" href="/new-topic${may.includes(here) ? `?forum=${here}` : ""}">${icon("plus")}${words(c.access.nodes.get(may.includes(here) ? here : 0)?.kind ?? "").fresh}</a>` : settings().registration === "1" && html`<a class="btn" href="/register">Join in</a>`}
+    <ul>${ways.map(([href, sign, label]) => html`<li><a href="${href}"${c.path === href && raw(' aria-current="page"')}>${isSymbol(sign) ? symbol(sign) : icon(sign)}<span>${label}</span></a></li>`)}</ul>
+    ${loose.length > 0 && html`<h2>Forums</h2>${list(loose)}`}${all.filter((n) => n.type === "category").map((n) => { const f = inside(n.id); return f.length > 0 && html`<h2>${n.title}</h2>${list(f)}`; })}${block("side", c, {})}</nav>`;
 }
 
 /** Addresses of profiles elsewhere, one per line. */
@@ -124,12 +140,14 @@ export function layout(c: Ctx, p: Page): Raw {
     { href: "/members", label: tr("Members"), icon: "people", on: c.path.startsWith("/member") || c.path === "/groups" },
     ...navLinks.map((l) => ({ href: l.href, label: tr(l.label), icon: "dot", on: c.path === l.href || c.path.startsWith(l.href + "/") })),
     ...ownLinks(s.menuLinks).map((x) => ({ ...x, on: c.path === x.href })),
-    ...(u && c.access.moderatesAny ? [{ href: "/mod", label: cases ? tr`Moderation (${cases})` : tr("Moderation"), icon: "shield", on: c.path.startsWith("/mod") }] : []),
-    ...(c.access.areas.size ? [{ href: "/admin", label: tr("Admin"), icon: "gear", on: c.path.startsWith("/admin") }] : []),
+    ...(u && c.access.moderatesAny ? [{ href: "/mod", label: cases ? tr`Moderation (${cases})` : tr("Moderation"), tool: cases, icon: "shield", on: c.path.startsWith("/mod") }] : []),
+    ...(c.access.areas.size ? [{ href: "/admin", label: tr("Admin"), tool: 0, icon: "gear", on: c.path.startsWith("/admin") }] : []),
   ];
   // What doesn't fit at the top goes to "More": about 8 pixels for a letter, 26 around a word
-  let room = 720, fits = items.findIndex((x) => (room -= x.label.length * 8 + 26) < 0);
-  if (fits < 0) fits = items.length;
+  const mainly = items.filter((x) => x.tool === undefined);
+  let room = 650, fits = mainly.findIndex((x) => (room -= x.label.length * 8 + 26) < 0);
+  if (fits < 0) fits = mainly.length;
+  const railed = at === "top" && (p.rail || RAILED.test(c.path));
   const quick = [items[0], items.find((x) => x.href === (first ? "/forums" : "/new"))!];
   const link = (x: Item, withIcon = false) => html`<a href="${x.href}"${x.on && raw(' aria-current="page"')}>${withIcon && itemSign(x)}${x.label}</a>`;
   return html`<html lang="${language()}" data-accent="${s.accent}" data-theme="${u?.theme ?? "auto"}" data-size="${u?.font_size ?? "m"}">
@@ -142,16 +160,16 @@ export function layout(c: Ctx, p: Page): Raw {
   <link rel="stylesheet" href="/static/style.css">${look && html`<link rel="stylesheet" href="${look}" data-look-css>`}${styles.map((x) => html`<link rel="stylesheet" href="${x}">`)}
   ${language() !== "en" && html`<script src="/words/${language()}.js" defer></script>`}<script src="/static/app.js" defer></script>${scripts.map((x) => html`<script src="${x}" defer></script>`)}
 </head>
-<body data-layout="${at}"${u && html` data-user="${u.id}"`}${u && c.access.fileMb > 0 && !c.access.mustConfirm && !c.noFiles && c.access.fineSomewhere("attach") && html` data-upload="${c.access.fileMb}"`}${p.topic && html` data-topic="${p.topic.id}" data-last="${p.topic.last}"`}>
+<body data-layout="${at}" data-posts="${postsOf(t)}"${u && html` data-user="${u.id}"`}${u && c.access.fileMb > 0 && !c.access.mustConfirm && !c.noFiles && c.access.fineSomewhere("attach") && html` data-upload="${c.access.fileMb}"`}${p.topic && html` data-topic="${p.topic.id}" data-last="${p.topic.last}"`}>
   <a class="skip" href="#content">Skip to content</a>
   <header class="top"><div class="wrap">
-    <a class="brand" href="/">${logo ? html`<img src="${logo}" alt="${s.name}">` : s.name}</a>
+    <a class="brand" href="/">${logo ? html`<img src="${logo}" alt="${s.name}">` : html`<span class="logo" aria-hidden="true">${[...s.name][0]?.toUpperCase()}</span><span class="name">${s.name}</span>`}</a>
     <nav class="main" aria-label="Main menu">
-      <div class="strip">${items.slice(0, fits).map((x) => link(x))}</div>${fits < items.length && html`<details class="menu rest"><summary${items.slice(fits).some((x) => x.on) && raw(' class="on"')}>More</summary><div>${items.slice(fits).map((x) => link(x))}</div></details>`}
+      <div class="strip">${mainly.slice(0, fits).map((x) => link(x))}</div>${fits < mainly.length && html`<details class="menu rest"><summary${mainly.slice(fits).some((x) => x.on) && raw(' class="on"')}>More</summary><div>${mainly.slice(fits).map((x) => link(x))}</div></details>`}
     </nav>
     <form class="find" action="/search" role="search"><label class="sr" for="q">Search</label>${icon("search")}
       <input id="q" name="q" type="search" placeholder="Search" value="${c.path === "/search" ? c.q("q") : ""}"></form>
-    <div class="me">${u ? html`
+    <div class="me">${items.filter((x) => x.tool !== undefined).map((x) => html`<a class="ico tool" href="${x.href}" title="${x.label}" aria-label="${x.label}"${x.on && raw(' aria-current="page"')}>${icon(x.icon)}${!!x.tool && html`<b>${x.tool}</b>`}</a>`)}${u ? html`
       <a class="ico" href="/messages" aria-label="Messages, ${m} unread">${icon("mail")}<b data-count="messages"${!m && raw(" hidden")}>${m}</b></a>
       <a class="ico" href="/notifications" aria-label="Notifications, ${n} unread">${icon("bell")}<b data-count="notices"${!n && raw(" hidden")}>${n}</b></a>
       <details class="menu"><summary aria-label="Account of ${u.username}">${avatar(u as any, "s")}</summary><div>
@@ -160,7 +178,7 @@ export function layout(c: Ctx, p: Page): Raw {
         <form method="post" action="/logout"><button class="plain">Log out</button></form></div></details>`
     : html`<a href="/login">Log in</a>${s.registration === "1" && html`<a class="btn light" href="/register">Sign up</a>`}`}</div>
   </div></header>
-  <div class="frame">${at === "side" && (p.side ?? sidebar(c, items, p.crumbs))}<main id="content" class="wrap${p.narrow ? " narrow" : ""}">
+  <div class="frame${railed ? " railed" : ""}">${at === "side" ? p.side ?? sidebar(c, items, p.crumbs) : railed && rail(c)}<main id="content" class="wrap${p.narrow ? " narrow" : ""}${p.tight ? " tight" : ""}">
     ${trying && html`<form method="post" action="/admin/themes/${skin}" class="note confirm"><span>You're trying out the theme <b>${tr(t.name)}</b>. Nobody else sees it.</span><button class="btn small" name="do" value="use">Use it for the forum</button><button class="btn quiet small" name="do" value="stop">Stop trying</button></form>`}
     ${config.safeMode && c.access.isAdmin && html`<p class="note bad">The forum runs in safe mode, without extensions, themes and own CSS. Restart it without SAFE_MODE to leave.</p>`}
     ${p.crumbs && html`<nav class="crumbs" aria-label="Breadcrumb"><a href="${forumsAt(c)}">Forums</a>${p.crumbs.map(([h, l]) => html`<a href="${h}">${l}</a>`)}</nav>`}
@@ -228,9 +246,8 @@ export function topicRow(t: Row, withForum = false, choose = false): Raw {
     <div class="what"><h3>${choose && html`<input type="checkbox" name="topic" value="${t.id}" aria-label="Choose ${t.title}"> `}<a href="${href}">${t.title}</a>${tally(t.new_count)}</h3>
       <p>${t.pinned ? html`<span class="tag">${icon("pin")}Pinned</span>` : ""}${t.locked ? html`<span class="tag">${icon("lock")}Locked</span>` : ""}${
         t.solution_id && !t.kind ? html`<span class="tag good">${icon("check")}Solved</span>` : ""}${goneTag(t)}${labelTags(t)}
-        ${t.username}${withForum && html` in <a href="${url("forum", t.forum_id, t.forum_title)}">${t.forum_title}</a>`}, ${when(t.created_at)}</p></div>
-    <p class="num">${!!t.voting && html`<span><b>${fmt(t.vote_count)}</b> ${counted(t.vote_count, "vote", "votes")}</span> `}<span><b>${fmt(t.reply_count)}</b> ${t.kind ? counted(t.reply_count, "comment", "comments") : counted(t.reply_count, "reply", "replies")}</span> <span class="seen"><b>${fmt(t.view_count)}</b> ${counted(t.view_count, "view", "views")}</span></p>
-    <p class="last">${avatar({ id: t.last_user_id, username: t.last_username, avatar_at: t.last_avatar_at }, "s")}<a href="/post/${t.last_post_id}">${when(t.last_post_at)}</a><span>${t.last_username}</span></p></li>`;
+        ${withForum && html`<a class="in ${hue(t.forum_id)}" href="${url("forum", t.forum_id, t.forum_title)}">${symbol(t.forum_icon || "chat")}${t.forum_title}</a>`}<span>${t.reply_count > 0 ? html`${t.last_username} replied <a href="/post/${t.last_post_id}">${when(t.last_post_at)}</a>` : html`${t.username}, ${when(t.created_at)}`}</span></p></div>
+    <p class="num">${!!t.voting && html`<span>${icon("votes")}<b>${fmt(t.vote_count)}</b> <span class="sr">${counted(t.vote_count, "vote", "votes")}</span></span> `}<span>${icon("replies")}<b>${fmt(t.reply_count)}</b> <span class="sr">${t.kind ? counted(t.reply_count, "comment", "comments") : counted(t.reply_count, "reply", "replies")}</span></span>${t.reply_count > 0 && avatar({ id: t.last_user_id, username: t.last_username, avatar_at: t.last_avatar_at }, "s")}</p></li>`;
 }
 export const topicRows = (list: Row[], empty: string, withForum = false, choose = false) =>
   list.length ? html`<ul class="topics panel">${list.map((t) => topicRow(t, withForum, choose))}</ul>` : html`<p class="empty panel">${empty}</p>`;

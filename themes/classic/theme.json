@@ -3,9 +3,10 @@
   "name": "Classic",
   "description": "A coloured header, and members beside their posts, as forums have always had it.",
   "author": "Denofy",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "layout": "top",
   "header": "color",
+  "posts": "column",
   "corners": 8,
   "light": { "bg": "#eef1f0", "panel": "#ffffff", "sunk": "#f5f7f6", "ink": "#17201d", "soft": "#55625d", "line": "#d9dfdc", "accent": "#17634a", "wash": "#e3efe9", "btn": "#17634a", "btnink": "#ffffff", "mark": "#ffc53d", "tally": "#985800", "bad": "#a8261c", "badwash": "#fbe9e7", "bar": "#174a38" },
   "dark": { "bg": "#121615", "panel": "#1a1f1e", "sunk": "#151918", "ink": "#e4e9e7", "soft": "#9daaa5", "line": "#2b3331", "accent": "#7fd0b0", "wash": "#1d3029", "btn": "#7fd0b0", "btnink": "#0d1a15", "mark": "#ffc53d", "tally": "#ffc53d", "bad": "#ff9c90", "badwash": "#3a1f1c", "bar": "#174a38" }

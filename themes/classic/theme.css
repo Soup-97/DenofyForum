@@ -1,17 +1,9 @@
 /* Forums as rows of a table. */
 .forums { display: block; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
 .forums > li { border: 0; border-radius: 0; background: none; box-shadow: none; } .forums > li + li { border-top: 1px solid var(--line); }
-@media (min-width: 901px) { .forums > li { grid-template-columns: 44px minmax(0, 1fr) 92px 220px; align-items: center; } .forums > li > .num, .forums > li > .recent { grid-column: auto; margin: 0; padding: 0; } .forums > li > .num { display: grid; gap: 0; } .forums > li > .what { min-height: 0; } }
-/* Members stand in a column beside their posts. */
-@media (min-width: 701px) {
-  .post { grid-template-columns: 170px minmax(0, 1fr); column-gap: 0; padding: 0; }
-  .post > header { display: block; padding: 18px 12px; text-align: center; background: var(--sunk); border-right: 1px solid var(--line); border-radius: var(--radius) 0 0 var(--radius); font-size: .875rem; }
-  .post > header > .av { grid-row: auto; width: 60px; height: 60px; font-size: 1.2rem; }
-  .post > header > div { margin-top: 8px; display: grid; justify-items: center; gap: 3px; min-height: 0; padding: 0; }
-  .post > .content { grid-column: 2; padding: 12px 20px 10px; }
-  .post .meta { position: static; margin-bottom: 10px; }
-  .post .meta .nr { margin-left: auto; }
-}
+/* Topics and posts in boxes, on a grey page. */
+main ul.topics.panel, main .flow .post.post { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); } main ul.topics.panel > li { padding-inline: 16px; }
+main .flow .post.post { margin-bottom: 12px; } main .flow .post.post.solved { border-color: var(--accent); }
 .panel, .post, .btn { box-shadow: none; }
 .main a { border-radius: 0; }
 .main a[aria-current] { background: none; box-shadow: inset 0 -4px 0 var(--mark); }

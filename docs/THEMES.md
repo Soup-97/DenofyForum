@@ -2,7 +2,7 @@
 
 A theme sets the look of the whole forum: colours, fonts, corners, layout and CSS. It contains no programs and can't load anything from other sites.
 
-Four come with Denofy: Modern (the default), Classic, Night and Paper. Under Admin, Themes you choose one, or try it out first, which only you see. If you allow it there, members can choose their own.
+Five come with Denofy: Modern (the default), Classic, Night, Paper and Arcade. Under Admin, Themes you choose one, or try it out first, which only you see. If you allow it there, members can choose their own.
 
 Small changes don't need a theme. Under Admin, Style you change colours, fonts, corners, logo and icon, and add your own CSS. “Download my style as a theme” makes one file of it for other forums.
 
@@ -25,6 +25,7 @@ themes/my-theme/
   "version": "1.0.0",
   "layout": "side",
   "header": "plain",
+  "posts": "flow",
   "scheme": "both",
   "corners": 12,
   "font": "",
@@ -41,6 +42,7 @@ To share it, press “Download” in the gallery. That makes a single file, with
 | `denofy` | Version of this format, currently `1` |
 | `layout` | `side`: menu and forums at the side. `top`: menu in the header |
 | `header` | `plain`: like the panels. `color`: in the colour `bar`, with white text |
+| `posts` | Who wrote a post. `flow`: above the text. `column`: in a column beside it, with a large picture and the rank |
 | `scheme` | `both`, or only `light` or `dark` |
 | `corners` | Radius in pixels, 0 to 32 |
 | `font`, `fontHeads` | `standard`, `system`, `classic`, `wide`, `book` or `round`, or empty for the default. Nothing is loaded, the fonts come from the device |

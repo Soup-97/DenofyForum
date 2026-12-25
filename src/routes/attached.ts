@@ -148,7 +148,7 @@ get("/picture/:id/:key", (c) => {
       <div class="row"><a class="btn quiet" href="${back}">${icon("left")}${p.id === t.first_post_id ? tr("Whole album") : tr("Back to the post")}</a><a class="btn quiet" href="${files.href(f)}">Full size</a></div></div>
     <figure class="viewer" data-viewer><img src="${files.href(f)}" alt="${f.note || tr`Picture ${i + 1} of ${list.length}`}" width="${f.width}" height="${f.height}">
       ${i > 0 && html`<a class="prev" rel="prev" href="${at(i - 1)}" aria-label="Previous picture">${icon("left")}</a>`}${i < list.length - 1 && html`<a class="next" rel="next" href="${at(i + 1)}" aria-label="Next picture">${icon("right")}</a>`}</figure>
-    ${list.length > 1 && html`<nav class="strip" aria-label="${tr("Pictures")}">${list.map((x, n) => html`<a href="${at(n)}"${n === i && raw(' aria-current="page"')}><img src="${X.smallHref(x)}" alt="${x.note || tr`Picture ${n + 1} of ${list.length}`}" loading="lazy"></a>`)}</nav>`}` }));
+    ${list.length > 1 && html`<nav class="film" aria-label="${tr("Pictures")}">${list.map((x, n) => html`<a href="${at(n)}"${n === i && raw(' aria-current="page"')}><img src="${X.smallHref(x)}" alt="${x.note || tr`Picture ${n + 1} of ${list.length}`}" loading="lazy"></a>`)}</nav>`}` }));
 });
 
 /* ---------- Versions ---------- */

@@ -74,7 +74,7 @@ export function asset(name: string): string {
 
 /* ---------- The style sheet ---------- */
 
-export type Look = Pick<Settings, "accent" | "colorBar" | "colorAccent" | "font" | "fontHeads" | "corners" | "header" | "menu">;
+export type Look = Pick<Settings, "accent" | "colorBar" | "colorAccent" | "font" | "fontHeads" | "corners" | "header" | "menu" | "posts">;
 /** Bar and accent of the choices offered. */
 const SEEDS: Record<string, [bar: string, accent: string]> = { green: ["#174a38", "#17634a"], blue: ["#1d3a66", "#23539c"], red: ["#6b1f33", "#8f2743"], slate: ["#2c3440", "#3a4a60"], violet: ["#3d2a6b", "#6442b8"], orange: ["#6e3210", "#a8480c"] };
 const paletteFor = (s: Look, t: Theme) => {
@@ -85,6 +85,9 @@ const headerOf = (s: Look, t: Theme) => s.header === "color" || s.header === "pl
 
 /** Menu at the top or at the side. */
 export const layoutOf = (t: Theme, s: Pick<Look, "menu"> = settings()): Theme["layout"] => s.menu === "top" || s.menu === "side" ? s.menu : t.layout;
+
+/** Who wrote a post: above the text, or in a column of its own. */
+export const postsOf = (t: Theme, s: Pick<Look, "posts"> = settings()): Theme["posts"] => s.posts === "flow" || s.posts === "column" ? s.posts : t.posts;
 
 /** The theme as CSS. */
 export function themeCss(t: Theme): string {
@@ -145,7 +148,7 @@ export const accents = () => ({ "": "As the theme has them", ...ACCENTS, own: "Y
 export function lookAsTheme(): Theme {
   const s = settings(), t = theme(s.theme), p = paletteFor(s, t);
   const corners = s.corners !== "" && Object.hasOwn(CORNERS, s.corners) ? Number(s.corners) : t.corners, own = (chosen: string, other: string) => chosen && chosen !== "own" ? chosen : other;
-  return { ...t, name: s.name.slice(0, 40), description: "", author: "", version: "", layout: layoutOf(t, s), header: headerOf(s, t), corners, font: own(s.font, t.font), fontHeads: own(s.fontHeads, t.fontHeads),
+  return { ...t, name: s.name.slice(0, 40), description: "", author: "", version: "", layout: layoutOf(t, s), header: headerOf(s, t), posts: postsOf(t, s), corners, font: own(s.font, t.font), fontHeads: own(s.fontHeads, t.fontHeads),
     light: { ...t.light, ...(p ? { bar: p.bar, accent: p.day, btn: p.day, btnink: "#ffffff", wash: p.washDay } : {}) }, dark: { ...t.dark, ...(p ? { bar: p.bar, accent: p.night, btn: p.night, btnink: "#0d1a15", wash: p.washNight } : {}) },
     css: [t.css, s.css].filter(Boolean).join("\n") };
 }
