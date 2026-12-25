@@ -3,7 +3,8 @@ import { Access } from "./access.ts";
 import { isBanned } from "./auth.ts";
 import { config } from "./config.ts";
 import { db, type Row } from "./db.ts";
-import { filesRefused } from "./posting.ts";
+import { needsFiles } from "./areas.ts";
+import { attachedProblem, filesRefused } from "./posting.ts";
 import { createTopic, type TopicExtras } from "./forum.ts";
 import { DAY } from "./util.ts";
 
@@ -28,7 +29,7 @@ export const cleanUp = (now = Date.now()) => db.run("DELETE FROM drafts WHERE up
 
 /* ---------- Scheduled topics ---------- */
 
-export type Extras = Pick<TopicExtras, "labelIds" | "poll" | "summary" | "values">;
+export type Extras = Pick<TopicExtras, "labelIds" | "poll" | "summary" | "values" | "attached">;
 export function schedule(userId: number, forumId: number, title: string, body: string, x: Extras, at: number) {
   db.run("INSERT INTO scheduled (user_id, forum_id, title, body, extras, publish_at) VALUES (?, ?, ?, ?, ?, ?)", userId, forumId, title, body, JSON.stringify(x), at);
 }
@@ -38,7 +39,7 @@ export const oneScheduled = (userId: number, id: number) => db.get("SELECT * FRO
 /** Older entries know only one label. */
 export function extrasOf(s: Row): Extras {
   const x = JSON.parse(s.extras);
-  return { labelIds: x.labelIds ?? (x.labelId ? [x.labelId] : []), poll: x.poll, summary: x.summary, values: x.values };
+  return { labelIds: x.labelIds ?? (x.labelId ? [x.labelId] : []), poll: x.poll, summary: x.summary, values: x.values, attached: x.attached };
 }
 
 /** Publishes one topic now. Rights count at this moment, not when it was written. */
@@ -49,8 +50,8 @@ export function publish(s: Row): number {
     db.run("UPDATE scheduled SET error = 'You no longer have the rights to publish this.' WHERE id = ?", s.id);
     return 0;
   }
-  const x = extrasOf(s);
-  if ((x.poll && !a.fine("poll", s.forum_id)) || filesRefused(a, s.body, s.forum_id)) {
+  const x = extrasOf(s), kind: string = a.nodes.get(s.forum_id)?.kind ?? "";
+  if ((x.poll && !a.fine("poll", s.forum_id)) || filesRefused(a, s.body, s.forum_id) || (needsFiles(kind) && !!attachedProblem(a, s.forum_id, kind, x.attached ?? {}))) {
     db.run("UPDATE scheduled SET error = 'Polls or files are no longer allowed for you there. Open the topic and take them out.' WHERE id = ?", s.id);
     return 0;
   }

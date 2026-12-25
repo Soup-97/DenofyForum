@@ -116,6 +116,9 @@ export const LINE: Record<string, (who: string, title: string) => string> = {
   reply: (who, title) => tr`${who} replied in ${title}`, reaction: (who, title) => tr`${who} reacted to your post in ${title}`, solution: (who, title) => tr`${who} marked your reply as the solution in ${title}`,
 };
 
+/** One notification in words. A reply that brings a new version says so. */
+export const lineOf = (n: Row): string => n.version ? tr`${n.username} published version ${n.version} of ${n.title}` : LINE[n.type](n.username, n.title);
+
 function unsubscribeLink(u: Row): string {
   let token: string = u.mail_token;
   if (!token) {
@@ -151,7 +154,7 @@ export function queueDigests(now = Date.now()) {
     const items = [
       ...alerts.map((a) => [a.text, link(a.link)]),
       ...messages.map((m) => [tr`${m.username} sent you a message: ${m.title}`, link(`/messages/${m.id}`)]),
-      ...notices.map((n) => [LINE[n.type](n.username, n.title), link(`/post/${n.post_id}`)]),
+      ...notices.map((n) => [lineOf(n), link(`/post/${n.post_id}`)]),
     ];
     if (!items.length) return;
     const unsubscribe = unsubscribeLink(u);

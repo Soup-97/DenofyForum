@@ -6,11 +6,12 @@ import { db, type Row } from "../db.ts";
 import * as A from "../areas.ts";
 import { logAction, render } from "../forum.ts";
 import { symbol } from "../icons.ts";
-import { pictureOf, plain, shorten } from "../seo.ts";
+import { plain, shorten } from "../seo.ts";
 import { fmt, plural, shortDate, url } from "../util.ts";
 import { avatar, field, goneTag, icon, labelTags, problem, select, tally, userLink, when } from "../views/layout.ts";
 import { seesProfile } from "../who.ts";
 import { adminPage, forumOf } from "./admin.ts";
+import { albums, downloads, pictureFor } from "./attached.ts";
 
 /** At 220 words a minute. */
 export const readingTime = (markup: string) => { const n = Math.max(1, Math.round(plain(markup).split(" ").length / 220)); return tr`${plural(n, "minute", "minutes")} to read`; };
@@ -38,7 +39,7 @@ const tags = (t: Row) => html`${t.pinned ? html`<span class="tag">${icon("pin")}
 /** Articles, blog entries, or entries of a database with their picture. */
 export function cards(list: Row[], area?: Row, first = false): Raw {
   const fields = area?.kind === "data" ? A.fieldsOf(area.id).filter((f) => f.listed) : [], values = fields.length ? A.valuesOf(list.map((t) => t.id)) : new Map<number, A.Values>();
-  const shown = list.map((t) => { const markup: string = db.value("SELECT html FROM posts WHERE id = ?", t.first_post_id) ?? ""; return { t, markup, picture: pictureOf(markup) }; }), some = shown.some((x) => x.picture);
+  const shown = list.map((t) => { const markup: string = db.value("SELECT html FROM posts WHERE id = ?", t.first_post_id) ?? ""; return { t, markup, picture: pictureFor(t.first_post_id, markup) }; }), some = shown.some((x) => x.picture);
   return html`<ul class="cards${first ? " lead" : ""}">${shown.map(({ t, markup, picture }) => {
     const v = values.get(t.id) ?? {};
     return html`<li class="panel${t.new_count > 0 ? " fresh" : ""}${t.deleted_at ? " gone" : ""}">${picture && html`<div class="pic"><img src="${picture}" alt="" loading="lazy"></div>`}${!picture && some && html`<div class="pic none c${t.id % 5}" aria-hidden="true">${symbol(area?.icon || "book")}</div>`}
@@ -54,7 +55,7 @@ function table(list: Row[], fields: A.DataField[], voting: boolean): Raw {
     <td>${userLink(t.user_id, t.username)}</td>${voting && html`<td class="right">${fmt(t.vote_count)}</td>`}<td class="right">${fmt(t.reply_count)}</td></tr>`)}</tbody></table></div>`;
 }
 /** The list of an area, without anything around it. */
-export const areaList = (n: Row, list: Row[], fields: A.DataField[], first: boolean): Raw => n.kind === "data" && n.display !== "cards" ? table(list, fields, !!n.voting) : cards(list, n, first && n.kind !== "data");
+export const areaList = (n: Row, list: Row[], fields: A.DataField[], first: boolean): Raw => n.kind === "gallery" ? albums(list, n) : n.kind === "downloads" ? downloads(list, n) : n.kind === "data" && n.display !== "cards" ? table(list, fields, !!n.voting) : cards(list, n, first && n.kind !== "data");
 
 export const filterOf = (c: Ctx, fields: A.DataField[]): A.Filter => ({ q: c.q("f").trim().slice(0, 100), by: Number(c.q("by")) || 0, sort: c.q("sort").slice(0, 12), is: Object.fromEntries(fields.map((f) => [f.id, c.q(`d${f.id}`)]).filter(([, v]) => v)) });
 /** Search, choices and order of a database. */
@@ -91,6 +92,7 @@ export function around(c: Ctx, t: Row, kind: string): Raw {
 export interface Extras { summary?: string; values?: A.Values }
 /** What an area asks for besides title and text. */
 export function extraFields(n: Row, x: Extras): Raw {
+  if (n.kind === "gallery") return html``;
   if (n.kind !== "data") return n.kind ? html`<div class="field"><label for="f-summary">Summary <small class="opt">(optional)</small></label><textarea id="f-summary" name="summary" rows="2" maxlength="${A.MAX_SUMMARY}" aria-describedby="h-summary">${"\n"}${x.summary ?? ""}</textarea><small id="h-summary">Shown in lists and above the text. Without it, lists show how the text begins. The first picture in the text becomes the picture of the article.</small></div>` : html``;
   return html`<input type="hidden" name="extras" value="1">${A.fieldsOf(n.id).map((f) => {
     const name = `d${f.id}`, v = x.values?.[f.id] ?? "", must = f.must ? raw(" required") : "", label = html`${f.title}${!f.must && html` <small class="opt">(optional)</small>`}`;

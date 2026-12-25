@@ -1,6 +1,7 @@
 /** Administration of feeds whose entries become topics. */
 import { tr } from "../i18n.ts";
 import { get, post, notFound, type Ctx, type Form } from "../http.ts";
+import { needsFiles } from "../areas.ts";
 import { nameKey } from "../auth.ts";
 import { html, raw, type Raw } from "../html.ts";
 import { db, type Row } from "../db.ts";
@@ -26,7 +27,7 @@ get("/admin/feeds", (c) => {
 
 type Draft = { id?: number; url: string; forum_id: number; name: string; prefix: string; minutes: number; active: boolean; whole: boolean; first: number };
 function formPage(c: Ctx, v: Draft, error = "", seen?: Feed): Raw {
-  const forums = [...c.access.nodes.values()].filter((n) => n.type === "forum" && n.kind !== "data").map((n): [string, string] => [String(n.id), n.title]), check = (name: string, on: boolean, label: string) => html`<label class="check"><input type="checkbox" name="${name}"${on && raw(" checked")}> ${label}</label>`;
+  const forums = [...c.access.nodes.values()].filter((n) => n.type === "forum" && n.kind !== "data" && !needsFiles(n.kind)).map((n): [string, string] => [String(n.id), n.title]), check = (name: string, on: boolean, label: string) => html`<label class="check"><input type="checkbox" name="${name}"${on && raw(" checked")}> ${label}</label>`;
   return adminPage(c, tr("Feeds"), html`<p><a href="/admin/feeds">All feeds</a></p><h2>${v.id ? tr("Change feed") : tr("Add a feed")}</h2>${problem(error)}
     ${seen && html`<section class="note points"><p><b>${seen.title || tr("Feed without a name")}</b> ${tr`has ${plural(seen.entries.length, "entry", "entries")}. The newest:`}</p><ul>${seen.entries.slice(0, 5).map((e) => html`<li>${e.link ? html`<a href="${e.link}" target="_blank" rel="noopener noreferrer">${e.title}</a>` : e.title}</li>`)}</ul></section>`}
     <form method="post" action="${v.id ? `/admin/feeds/${v.id}` : "/admin/feeds/new"}" class="panel form">

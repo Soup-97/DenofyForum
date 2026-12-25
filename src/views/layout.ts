@@ -203,14 +203,14 @@ export const select = (label: string, name: string, options: [string | number, s
     html`<option value="${v}"${String(v) === String(value) && raw(" selected")}>${l}</option>`)}</select></div>`;
 
 /** Text editor. `draft` is the key under which the browser keeps the draft. */
-export const editor = (value = "", draft = "", label = "Text", name = "body", mentions = true) => html`<div class="editor" data-editor="${mentions ? "mentions" : ""}">
+export const editor = (value = "", draft = "", label = "Text", name = "body", mentions = true, must = true) => html`<div class="editor" data-editor="${mentions ? "mentions" : ""}">
   <div class="tools" hidden>
     ${[["bold", tr("Bold")], ["italic", tr("Italic")], ["strike", tr("Strike through")], ["heading", tr("Heading")], ["link", tr("Link")], ["quote", tr("Quote")], ["code", tr("Code")], ["list", tr("List")], ["numbers", tr("Numbered list")], ["table", tr("Table")], ["spoiler", tr("Spoiler")]]
       .map(([k, t]) => html`<button type="button" data-md="${k}" title="${t}" aria-label="${t}">${icon(k)}</button>`)}
     <button type="button" data-emoji aria-expanded="false" title="Emoji" aria-label="Emoji">${icon("smile")}</button><button type="button" data-file title="Add images or files" aria-label="Add images or files" hidden>${icon("file")}</button>
     <button type="button" class="end" data-preview aria-pressed="false">Preview</button><button type="button" class="end" data-rich hidden></button></div>
   <label class="sr" for="f-${name}">${tr(label)}</label>
-  <textarea id="f-${name}" name="${name}" rows="8" required${draft && html` data-draft="${draft}"`}>${"\n"}${value}</textarea>
+  <textarea id="f-${name}" name="${name}" rows="${must ? 8 : 4}"${must && raw(" required")}${draft && html` data-draft="${draft}"`}>${"\n"}${value}</textarea>
   <div class="preview prose" hidden></div>
   <p class="hint" data-status role="status"></p>
   <small>You can use Markdown.${mentions && tr(" Mention someone with @name.")}</small></div>`;

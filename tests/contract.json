@@ -62,7 +62,11 @@
     "labels": "array",
     "answers": "array",
     "summary": "string",
-    "fields": "object"
+    "fields": "object",
+    "files": "array",
+    "captions": "array",
+    "version": "string",
+    "link": "string"
    }
   },
   "PATCH /topics/:id": {
@@ -76,7 +80,11 @@
     "forum": "integer",
     "reveal": "boolean",
     "summary": "string",
-    "fields": "object"
+    "fields": "object",
+    "files": "array",
+    "captions": "array",
+    "version": "string",
+    "link": "string"
    }
   },
   "DELETE /topics/:id": {
@@ -110,8 +118,26 @@
    "scope": "write",
    "query": {},
    "body": {
-    "text": "string, required"
+    "text": "string, required",
+    "stars": "integer"
    }
+  },
+  "POST /topics/:id/versions": {
+   "scope": "write",
+   "query": {},
+   "body": {
+    "version": "string, required",
+    "text": "string, required",
+    "files": "array",
+    "link": "string"
+   }
+  },
+  "POST /files": {
+   "scope": "write",
+   "query": {
+    "name": "string"
+   },
+   "body": {}
   },
   "GET /posts/:id": {
    "scope": "",

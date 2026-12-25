@@ -1,5 +1,7 @@
 /** How the forum looks to other programs: for the API and for webhooks. */
 import type { Access } from "./access.ts";
+import { itemsOf, ratingOf, starsOf, versionOf, versionsOf } from "./attached.ts";
+import * as files from "./files.ts";
 import { fieldsOf, optionsOf, valuesOf } from "./areas.ts";
 import { db, type Row } from "./db.ts";
 import { labelsOf } from "./forum.ts";
@@ -22,17 +24,26 @@ function entryFields(t: Row) {
   const v = valuesOf([t.id]).get(t.id);
   return v ? fieldsOf(t.forum_id).filter((f) => v[f.id]).map((f) => ({ id: f.id, name: f.title, value: v[f.id] })) : [];
 }
+const filesJson = (postId: number) => itemsOf(postId).map((f) => ({ key: f.key, name: f.name, caption: f.note, size: f.size, downloads: f.downloads, url: absolute(files.href(f)) }));
+/** Only where a topic has any: pictures of an album, versions and rating of a download. */
+function shelf(t: Row) {
+  const versions = versionsOf(t.id);
+  if (!versions.length) { const pictures = t.first_post_id ? filesJson(t.first_post_id) : []; return pictures.length ? { pictures } : {}; }
+  const r = ratingOf(t.id);
+  return { versions: versions.map((v) => ({ name: v.name, post_id: v.post_id, created_at: iso(v.created_at), downloads: v.downloads, link: v.link || null, files: filesJson(v.post_id) })), rating: { average: Math.round(r.average * 100) / 100, count: r.count }, support_topic_id: t.support_topic_id };
+}
 export const topicJson = (t: Row) => ({
   id: t.id, forum_id: t.forum_id, title: t.title, summary: t.summary, fields: entryFields(t), author: person(t.user_id, t.username), created_at: iso(t.created_at), first_post_id: t.first_post_id,
   last_post: { id: t.last_post_id, author: person(t.last_user_id, t.last_username), created_at: iso(t.last_post_at) },
   replies: t.reply_count, views: t.view_count, votes: t.vote_count, pinned: !!t.pinned, locked: !!t.locked || !!t.comments_off, solution_id: t.solution_id,
-  labels: labelsOf(t.id).map((l) => ({ id: l.id, name: l.name })), state: state(t), url: absolute(url("topic", t.id, t.title)),
+  labels: labelsOf(t.id).map((l) => ({ id: l.id, name: l.name })), state: state(t), ...shelf(t), url: absolute(url("topic", t.id, t.title)),
 });
 export function postJson(p: Row, userId = 0) {
   const reactions = db.all("SELECT type, COUNT(*) n, MAX(user_id = ?) mine FROM reactions WHERE post_id = ? GROUP BY type", userId, p.id);
+  const version = versionOf(p.id), stars = starsOf(p.id), list = filesJson(p.id);
   return {
     id: p.id, topic_id: p.topic_id, author: person(p.user_id, p.username), text: p.body, html: p.html, created_at: iso(p.created_at), edited_at: iso(p.edited_at),
-    reactions: Object.fromEntries(reactions.map((r) => [r.type, r.n])), my_reaction: reactions.find((r) => r.mine)?.type ?? null, votes: p.vote_count, my_vote: !!db.get("SELECT 1 FROM post_votes WHERE post_id = ? AND user_id = ?", p.id, userId), state: state(p), url: absolute(`/post/${p.id}`),
+    reactions: Object.fromEntries(reactions.map((r) => [r.type, r.n])), my_reaction: reactions.find((r) => r.mine)?.type ?? null, votes: p.vote_count, my_vote: !!db.get("SELECT 1 FROM post_votes WHERE post_id = ? AND user_id = ?", p.id, userId), state: state(p), ...(version ? { version: version.name } : {}), ...(stars ? { stars } : {}), ...(list.length ? { files: list } : {}), url: absolute(`/post/${p.id}`),
   };
 }
 /** Without `a`, what guests may see. */

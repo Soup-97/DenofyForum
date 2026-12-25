@@ -7,8 +7,8 @@ export const GUEST = 1, MEMBER = 2, MODERATOR = 3, ADMIN = 4;
 export type Right = "view" | "topic" | "reply" | "moderate";
 export type Rights = Record<Right, boolean>;
 /** Finer rights, on top of those above. Without an entry in fine_rights the main group has them, and further groups say nothing. */
-export type Fine = "edit" | "delete" | "attach" | "poll" | "vote" | "react" | "message";
-export const FINE: Record<Fine, string> = { edit: "Edit own posts", delete: "Delete own posts", attach: "Attach files", poll: "Create polls", vote: "Vote in polls, for topics and for answers", react: "React to posts", message: "Start private messages" };
+export type Fine = "edit" | "delete" | "attach" | "poll" | "vote" | "react" | "message" | "download";
+export const FINE: Record<Fine, string> = { edit: "Edit own posts", delete: "Delete own posts", attach: "Attach files", poll: "Create polls", vote: "Vote in polls, for topics and for answers", react: "React to posts", message: "Start private messages", download: "Download files of versions" };
 export const isFine = (s: string): s is Fine => Object.hasOwn(FINE, s);
 
 /** Why something is allowed or not, see explain.ts for the words. */
@@ -116,8 +116,9 @@ export class Access {
 
   /** The same for the finer rights. Without a forum it asks what counts where nothing else is set. */
   decideFine(right: Fine, nodeId = 0): Decision {
-    if (!this.user) return no({ code: "guest" });
-    if (!this.allows("write")) return no({ code: "key" });
+    // Reading, not writing: guests may do it unless an area says otherwise
+    if (!this.user && right !== "download") return no({ code: "guest" });
+    if (right !== "download" && !this.allows("write")) return no({ code: "key" });
     if (this.group.is_admin) return { yes: true, reasons: [{ code: "admin" }] };
     const reasons = this.groups.map((group, i): Reason => {
       const { value, from } = this.fineValue(group, right, nodeId);

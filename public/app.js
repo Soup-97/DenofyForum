@@ -198,6 +198,83 @@ async function drafts(area, status) {
   } catch { show(mine); }
 }
 
+/* Albums and downloads: pictures and files with captions, in an order of one's own */
+async function smallCopy(file) {
+  const side = 640, img = await createImageBitmap(file), scale = side / Math.max(img.width, img.height);
+  if (scale >= 1 || file.type === "image/gif") return null;
+  const canvas = Object.assign(document.createElement("canvas"), { width: Math.max(1, Math.round(img.width * scale)), height: Math.max(1, Math.round(img.height * scale)) }), pen = canvas.getContext("2d");
+  pen.imageSmoothingQuality = "high"; pen.drawImage(img, 0, 0, canvas.width, canvas.height);
+  const as = (type) => new Promise((ok) => canvas.toBlob(ok, type, 0.82));
+  let blob = await as("image/webp");
+  if (blob?.type !== "image/webp") { pen.globalCompositeOperation = "destination-over"; pen.fillStyle = "#fff"; pen.fillRect(0, 0, canvas.width, canvas.height); blob = await as("image/jpeg"); } // no WebP in this browser, and JPEG can't be transparent
+  return blob;
+}
+for (const box of $$("[data-attach]")) {
+  const list = box.querySelector("ul"), drop = box.querySelector(".drop"), status = box.querySelector("[data-status]"), pictures = box.dataset.attach === "pictures", max = Number(box.dataset.max), limit = Number(document.body.dataset.upload);
+  const button = (text, sign, act) => { const b = Object.assign(document.createElement("button"), { type: "button", className: "act", textContent: sign, title: text }); b.setAttribute("aria-label", text); b.addEventListener("click", act); return b; };
+  const arm = (li) => {
+    const row = Object.assign(document.createElement("div"), { className: "moves" });
+    const move = (way) => (e) => { const to = way < 0 ? li.previousElementSibling : li.nextElementSibling; if (!to) return; if (way < 0) to.before(li); else to.after(li); e.currentTarget.focus(); };
+    row.append(button(tr("Move forward"), "↑", move(-1)), button(tr("Move back"), "↓", move(1)), button(tr("Take out"), "✕", () => { const next = li.nextElementSibling ?? li.previousElementSibling; li.remove(); (next?.querySelector("button") ?? drop?.querySelector("button"))?.focus(); }));
+    li.querySelector(".check")?.remove(); li.append(row);
+    li.draggable = true;
+    li.addEventListener("dragstart", (e) => { if (e.target !== li) return; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", ""); box.moving = li; li.classList.add("drag"); });
+    li.addEventListener("dragend", () => { box.moving = undefined; li.classList.remove("drag"); });
+    li.addEventListener("dragover", (e) => { const from = box.moving; if (!from || from === li) return; e.preventDefault(); if (from.compareDocumentPosition(li) & Node.DOCUMENT_POSITION_FOLLOWING) li.after(from); else li.before(from); });
+    for (const input of li.querySelectorAll("input")) { input.addEventListener("focus", () => { li.draggable = false; }); input.addEventListener("blur", () => { li.draggable = true; }); } // text can be selected with the mouse
+  };
+  for (const li of list.children) arm(li);
+  if (!drop || !limit) continue;
+  drop.hidden = false;
+  let busy = 0;
+  const send = async (file, query) => {
+    const r = await fetch(`/files?${new URLSearchParams(query)}`, { method: "POST", body: file, headers: { Accept: "application/json", "Content-Type": "application/octet-stream" } }), answer = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(answer.error || tr("The upload failed."));
+    return answer;
+  };
+  const row = (f, src) => {
+    const li = document.createElement("li"), text = document.createElement("div"), key = Object.assign(document.createElement("input"), { type: "hidden", name: "item", value: f.key });
+    li.append(src ? Object.assign(document.createElement("img"), { src, alt: "" }) : Object.assign(document.createElement("span"), { className: "kind", textContent: f.name.split(".").pop().slice(0, 5) }), text);
+    text.append(Object.assign(document.createElement("b"), { textContent: f.name }), key);
+    if (pictures) { const note = Object.assign(document.createElement("input"), { name: `note-${f.key}`, maxLength: 200, placeholder: tr("Caption (optional)") }); note.setAttribute("aria-label", tr("Caption of {0}", f.name)); text.append(note); }
+    list.append(li); arm(li);
+  };
+  const add = async (chosen) => {
+    let failed = "", done = 0;
+    busy++;
+    for (const [i, original] of [...chosen].entries()) {
+      if (list.children.length >= max) { failed = tr("{0} are enough. The others were left out.", max); break; }
+      status.textContent = tr("Uploading {0} ({1} of {2})…", original.name || tr("image"), i + 1, chosen.length);
+      try {
+        if (pictures && !original.type.startsWith("image/")) throw new Error(tr("“{0}” is not a picture.", original.name));
+        const file = pictures ? await smaller(original) : original;
+        if (file.size > limit * 1048576) throw new Error(tr("“{0}” is larger than {1} MB.", file.name, limit));
+        const f = await send(file, { name: file.name || "image.png" });
+        let src = f.image ? f.href : "";
+        if (f.image) try { const small = await smallCopy(file); if (small) src = (await send(small, { name: "small.webp", small: f.key })).href; } catch { /* the big one does it, too */ }
+        row(f, src); done++;
+      } catch (e) { failed = e instanceof TypeError ? tr("The upload failed. Check your connection.") : e.message; }
+    }
+    busy--;
+    status.textContent = failed || tr("Added: {0}", done);
+  };
+  drop.querySelector("[data-add]").addEventListener("click", () => {
+    const pick = Object.assign(document.createElement("input"), { type: "file", multiple: true, ...(pictures ? { accept: "image/*" } : {}) });
+    pick.addEventListener("change", () => add(pick.files)); pick.click();
+  });
+  box.addEventListener("dragover", (e) => { if (!box.moving && e.dataTransfer.types.includes("Files")) { e.preventDefault(); box.classList.add("over"); } });
+  for (const stop of ["dragleave", "drop"]) box.addEventListener(stop, () => box.classList.remove("over"));
+  box.addEventListener("drop", (e) => { if (e.dataTransfer.files.length) { e.preventDefault(); add([...e.dataTransfer.files]); } });
+  box.closest("form").addEventListener("submit", (e) => { if (busy) { e.preventDefault(); status.textContent = tr("Files are still being uploaded. One moment, please."); status.scrollIntoView({ block: "center" }); } });
+}
+
+/* One picture of an album: the arrow keys turn the page */
+if (document.querySelector("[data-viewer]")) document.addEventListener("keydown", (e) => {
+  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.target.closest("input, textarea, select")) return;
+  const to = { ArrowLeft: "prev", ArrowRight: "next" }[e.key];
+  if (to) document.querySelector(`[data-viewer] a[rel="${to}"]`)?.click();
+});
+
 for (const ed of $$("[data-editor]")) {
   const area = ed.querySelector("textarea");
   const preview = ed.querySelector(".preview");
