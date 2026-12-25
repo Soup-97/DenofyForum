@@ -16,6 +16,8 @@ The first two numbers name the version. The last one is for repairs. Until 1.0 i
 - **Articles:** areas for texts of the editors, with summary, picture, reading time and comments
 - **Blogs:** members write under their own name, decide about comments below their entries, and have a page with everything they wrote
 - **Databases:** entries with fields of your own, as a table or cards, to sort, search and narrow down
+- **Gallery:** albums with captions in the order you like, and a page for every picture
+- **Downloads:** files or links with versions, notes about what is new, ratings, and on request a topic for questions in a forum. You decide whether guests may download
 - **Own pages** put together from blocks: text, banner, latest topics or articles, links, forums, numbers. One of them can be the first page of the site
 - All of these use the groups, permissions, reactions, search, moderation, feeds, API and data export of the forum. Nothing appears until you create it
 
