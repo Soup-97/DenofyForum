@@ -1,6 +1,6 @@
 import { db, type Row } from "./db.ts";
 
-export const ACCENTS: Record<string, string> = { green: "Bottle green", blue: "Ink blue", red: "Wine red", slate: "Slate", violet: "Violet", orange: "Burnt orange" };
+export const ACCENTS: Record<string, string> = { green: "Green", blue: "Ink blue", red: "Wine red", slate: "Slate", violet: "Violet", orange: "Burnt orange" };
 const defaults = {
   name: "Denofy",
   tagline: "A forum for everything that should outlast a chat.",

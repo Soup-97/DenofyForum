@@ -22,7 +22,9 @@ NODE_LINE=latest-v24.x
 # What a forum consists of. tools/release.ts packs the same.
 FILES="package.json LICENSE CHANGELOG.md Dockerfile compose.yaml .dockerignore install.sh uninstall.sh docs/INSTALL.md docs/BACKUPS.md src public extensions languages themes server"
 # What Denofy brings along. Anything else in these folders is yours and moves to the folder "own".
-BUNDLED="extensions/copy-code extensions/info-box extensions/word-filter languages/de.json themes/arcade themes/classic themes/modern themes/night themes/paper"
+BUNDLED="extensions/copy-code extensions/info-box extensions/word-filter languages/de.json themes/modern"
+# What earlier versions brought along. It is not yours and isn't kept either.
+FORMER="themes/arcade themes/classic themes/night themes/paper"
 
 say() { printf '%s\n' "$*"; }
 step() { printf '\n==> %s\n' "$*"; }
@@ -252,7 +254,7 @@ copy_own() { # copy_own <from>: extensions, themes and languages that don't come
   for f in "$1"/extensions/* "$1"/themes/* "$1"/languages/*; do
     name=${f#"$1"/}
     [ -e "$f" ] || continue
-    case " $BUNDLED " in *" $name "*) continue ;; esac
+    case " $BUNDLED $FORMER " in *" $name "*) continue ;; esac
     [ ! -e "$own/$name" ] || continue
     say "Yours: $name goes to $own, where updates leave it alone."
     cp -R "$f" "$own/$name"

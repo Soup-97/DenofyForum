@@ -10,6 +10,7 @@ import { logError } from "./errors.ts";
 import type { Undo } from "./hooks.ts";
 import { tr } from "./i18n.ts";
 import { folderOf, foldersIn } from "./own-folder.ts";
+import { ACCENTS } from "./settings.ts";
 
 export const THEME_FORMAT = 1;
 export const DEFAULT_THEME = "modern";
@@ -26,6 +27,8 @@ export interface Theme {
   posts: "flow" | "column";
   scheme: "both" | "light" | "dark";
   light: Colors; dark: Colors;
+  /** The same theme in other colours, under a name from ACCENTS. What a variant leaves out stays as it is. */
+  variants: Record<string, Pick<Theme, "light" | "dark">>;
   font: string; fontHeads: string; corners: number;
   css: string;
 }
@@ -53,8 +56,8 @@ export function parseTheme(x: unknown): Theme {
   if (!isObject(x) || typeof x.name !== "string" || !x.name.trim()) throw new Error("This is not a theme.");
   if (x.denofy !== THEME_FORMAT) throw new Error("This theme was made for another version of Denofy.");
   const text = (k: string, max: number) => typeof x[k] === "string" ? (x[k] as string).replace(/\p{Cc}+/gu, " ").trim().slice(0, max) : "";
-  const colors = (k: "light" | "dark"): Colors => {
-    const all = isObject(x[k]) ? x[k] : {};
+  const colors = (k: "light" | "dark", from = x): Colors => {
+    const all = isObject(from[k]) ? from[k] : {};
     return Object.fromEntries(COLORS.filter((n) => all[n] !== undefined).map((n) => {
       if (typeof all[n] !== "string" || !/^#[0-9a-f]{6}$/i.test(all[n])) throw new Error(tr`The colour “${n}” must look like #1a2b3c.`);
       return [n, all[n].toLowerCase()];
@@ -67,14 +70,14 @@ export function parseTheme(x: unknown): Theme {
   return {
     name: text("name", 40), description: text("description", 200), author: text("author", 80), version: text("version", 20),
     layout: x.layout === "top" ? "top" : "side", header: x.header === "color" ? "color" : "plain", posts: x.posts === "column" ? "column" : "flow", scheme: x.scheme === "light" || x.scheme === "dark" ? x.scheme : "both",
-    light: colors("light"), dark: colors("dark"), font: text("font", 20), fontHeads: text("fontHeads", 20),
+    light: colors("light"), dark: colors("dark"), variants: Object.fromEntries(Object.entries(isObject(x.variants) ? x.variants : {}).flatMap(([k, v]) => Object.hasOwn(ACCENTS, k) && isObject(v) ? [[k, { light: colors("light", v), dark: colors("dark", v) }]] : [])), font: text("font", 20), fontHeads: text("fontHeads", 20),
     corners: Number.isInteger(x.corners) && (x.corners as number) >= 0 && (x.corners as number) <= 32 ? x.corners as number : 12, css,
   };
 }
 /** As a file to share. */
 export const themeFile = (t: Theme) => JSON.stringify({ denofy: THEME_FORMAT, ...t }, null, 2) + "\n";
 
-const FALLBACK = parseTheme({ denofy: THEME_FORMAT, name: "Modern" });
+const FALLBACK = parseTheme({ denofy: THEME_FORMAT, name: "Standard" });
 const all = new Map<string, { theme: Theme; source: Source }>();
 export const themeErrors = new Map<string, string>();
 

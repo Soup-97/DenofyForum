@@ -8,8 +8,9 @@ The first two numbers name the version. The last one is for repairs. Until 1.0 i
 
 **New**
 
-- **A new look** for the forum and the administration: white and calm, clear type, and a colour for every forum. The forums and ways to look at topics are at the left, topics and posts stand without boxes, and what you can do with a topic is beside it. The theme Modern is now version 2
-- **Who wrote a post** stands above the text, or in a column beside it with a large picture: **Admin → Style**. The theme Classic has the column. Themes can say so with `posts`
+- **A new look**, as classic forums have it, but up to date: a header in colour with the menu below, forums and topics as tables with replies, views and last post, and members with picture, rank and numbers in a column beside their posts. Long topics link to their last pages right in the list, and a green dot shows who is online. It fits phones, tablets and wide screens
+- **One theme, in blue and green**, each light and dark. **Admin → Themes** changes the colour with one click. Themes can bring colours of their own with `variants`
+- **Who wrote a post** stands in a column beside the text, or above it: **Admin → Style**. Themes can say so with `posts`
 - **A new icon** for forums that haven't uploaded their own
 - **Administration:** it opens with an overview of members, posts, what waits for you and all its parts. The settings moved to their own page, with the name of each at the left
 - **Managing members:** the list filters by group and status and sorts; every member has a page with group, name, login, two-factor login and ban in one place; administrators can add a member

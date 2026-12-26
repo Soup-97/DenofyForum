@@ -139,12 +139,13 @@ test("Start: those that are needed come first, and one that took the server down
 
 test("Themes that come with Denofy are complete and easy to read", () => {
   const all = T.themes().filter((x) => x.source === "folder");
-  assert.deepEqual(all.map((x) => x.id), ["modern", "arcade", "classic", "night", "paper"]);
+  assert.deepEqual(all.map((x) => x.id), ["modern"]);
+  assert.deepEqual(Object.keys(T.theme("modern").variants), ["green"]);
   for (const { id, theme } of all) {
     assert.deepEqual(S.weakSpots(theme), [], id); assert.ok(theme.description && theme.version, id);
     assert.ok(!theme.font || S.FONTS[theme.font], id);
     for (const accent of Object.keys(S.accents())) {
-      const c = S.lookCss({ ...settings(), accent }, theme).match(/--accent: light-dark\((#\w+), (#\w+)\)/);
+      const c = S.lookCss({ ...settings(), accent }, theme).match(/--accent: light-dark\((#\w+), (#\w+)\)/); assert.ok(c || !accent, accent);
       if (c && theme.scheme !== "dark") assert.ok(S.contrast(c[1], theme.light.panel!) >= 4.5 && S.contrast(c[1], theme.light.bg!) >= 4.5, `${id} ${accent}`);
       if (c) assert.ok(S.contrast(c[2], theme.dark.panel!) >= 4.5 && S.contrast(c[2], theme.dark.bg!) >= 4.5, `${id} ${accent} dark`);
     }
@@ -160,41 +161,63 @@ test("A theme can't smuggle in anything", () => {
   assert.deepEqual([t.light, t.corners, t.layout], [{ bg: "#abcdef" }, 12, "side"]);
 });
 
+const up = (b: Browser, x: unknown) => b.send("POST", "/admin/themes/upload", Buffer.from(typeof x === "string" ? x : JSON.stringify(x)), { accept: "application/json" });
+test("The colours a theme brings along are chosen with one click", async () => {
+  const use = (variant?: string) => admin.post("/admin/themes/modern", { do: "use", ...(variant && { variant }) }), used = async () => /<h3[^>]*>([^<]+) <span class="tag good">/.exec((await admin.get("/admin/themes")).text)?.[1];
+  assert.equal(await used(), "Standard");
+  assert.equal((await anna.post("/admin/themes/modern", { do: "use", variant: "green" })).status, 403);
+  assert.equal((await use("violet")).status, 404); assert.equal((await use("constructor")).status, 404);
+  await use("green"); assert.equal(settings().accent, "green"); assert.equal(await used(), "Standard: Green");
+  const v = T.theme("modern").variants.green, last = (n: string, s: string) => [...s.matchAll(new RegExp(`--${n}: ([^;]+);`, "g"))].at(-1)![1], s = await css(guest);
+  assert.equal(last("btn", s), `light-dark(${v.light.btn}, ${v.dark.btn})`); assert.equal(last("bg", s), `light-dark(${v.light.bg}, ${v.dark.bg})`); assert.equal(last("bar", s), `light-dark(${v.light.bar}, ${v.dark.bar})`);
+  assert.match((await guest.get("/")).text, new RegExp(`name="theme-color" content="${v.light.bar}"`));
+  assert.deepEqual([S.lookAsTheme().light.btn, S.lookAsTheme().variants], [v.light.btn, {}], "shared as a theme of its own");
+  await use(); assert.equal(settings().accent, ""); assert.equal(await used(), "Standard");
+  saveSettings({ accent: "red" }); await use(); assert.equal(settings().accent, "red", "other colours stay"); saveSettings({ accent: "" });
+  assert.throws(() => T.parseTheme({ denofy: 1, name: "X", variants: { green: { light: { bg: "red;}" } } } })); assert.deepEqual(T.parseTheme({ denofy: 1, name: "X", variants: { nothing: {}, green: 1 } }).variants, {});
+});
+
+test("A forum whose theme is gone gets the standard one", async () => {
+  saveSettings({ theme: "arcade" });
+  assert.match((await guest.get("/")).text, /data-layout="top"[\s\S]*style\.css\?theme=modern|style\.css\?theme=modern[\s\S]*data-layout="top"/); assert.match((await admin.get("/admin/themes")).text, /<h3[^>]*>Standard <span class="tag good">/);
+  saveSettings({ theme: "modern" });
+});
+
 test("Choosing, trying out, uploading and deleting themes", async () => {
-  assert.match((await guest.get("/")).text, /data-layout="top" data-posts="flow"/); assert.doesNotMatch(await css(guest), /--top: var\(--bar\)/);
-  assert.equal((await anna.get("/admin/themes")).status, 403); assert.equal((await anna.post("/admin/themes/classic", { do: "use" })).status, 403);
-  await admin.post("/admin/themes/night", { do: "try" });
+  assert.match((await guest.get("/")).text, /data-layout="top" data-posts="column"/); assert.match(await css(guest), /--top: var\(--bar\)/);
+  await up(admin, { denofy: 1, name: "Night", layout: "side", header: "plain", scheme: "dark" }); await up(admin, { denofy: 1, name: "Classic", layout: "top", header: "color", posts: "column" });
+  assert.equal((await anna.get("/admin/themes")).status, 403); assert.equal((await anna.post("/admin/themes/own-classic", { do: "use" })).status, 403);
+  await admin.post("/admin/themes/own-night", { do: "try" });
   assert.match((await admin.get("/")).text, /data-layout="side"[\s\S]*trying out the theme/); assert.match((await guest.get("/")).text, /data-layout="top"/);
-  anna.jar.set("try", "night"); assert.match((await anna.get("/")).text, /data-layout="top"/); anna.jar.delete("try");
-  await admin.post("/admin/themes/night", { do: "use" });
+  anna.jar.set("try", "own-night"); assert.match((await anna.get("/")).text, /data-layout="top"/); anna.jar.delete("try");
+  await admin.post("/admin/themes/own-night", { do: "use" });
   assert.match((await guest.get("/")).text, /data-layout="side"[\s\S]*class="side"/); assert.doesNotMatch((await admin.get("/")).text, /trying out/); assert.doesNotMatch(await css(guest), /--top: var\(--bar\)/);
-  await admin.post("/admin/themes/classic", { do: "use" }); assert.match(await css(guest), /--top: var\(--bar\)/); assert.match((await guest.get("/")).text, /data-posts="column"/);
+  await admin.post("/admin/themes/own-classic", { do: "use" }); assert.match(await css(guest), /--top: var\(--bar\)/); assert.match((await guest.get("/")).text, /data-posts="column"/);
   assert.equal((await admin.post("/admin/themes/nothing", { do: "use" })).status, 404);
 
-  const up = (b: Browser, x: unknown) => b.send("POST", "/admin/themes/upload", Buffer.from(typeof x === "string" ? x : JSON.stringify(x)), { accept: "application/json" });
   const mine = { denofy: 1, name: "Sea & <Sky>", light: { ink: "#999999", panel: "#ffffff" }, css: ".x { color: red }" };
   assert.equal((await up(anna, mine)).status, 403); assert.equal((await up(admin, "{")).status, 422); assert.equal((await up(admin, { denofy: 1 })).status, 422);
   const id = JSON.parse((await up(admin, mine)).text).id;
   const gallery = (await admin.get("/admin/themes")).text;
   assert.equal(id, "own-sea-sky"); assert.match(gallery, /Sea &amp; &lt;Sky&gt;/); assert.match(gallery, /Hard to read in/);
-  await up(admin, mine); assert.equal(db.value("SELECT COUNT(*) FROM themes"), 1);
+  await up(admin, mine); assert.equal(db.value("SELECT COUNT(*) FROM themes"), 3);
   const shared = await admin.get(`/admin/themes/${id}/file`);
   assert.match(shared.headers["content-disposition"], /own-sea-sky\.theme\.json/); assert.equal(T.parseTheme(JSON.parse(shared.text)).css, mine.css);
   await admin.post(`/admin/themes/${id}`, { do: "use" }); assert.match(await css(guest), /--ink: #999999[\s\S]*\.x \{ color: red \}/);
   assert.equal((await admin.post(`/admin/themes/${id}`, { do: "delete" })).status, 404, "not while it is in use");
   await admin.post("/admin/themes/modern", { do: "use" });
   assert.equal((await admin.post(`/admin/themes/${id}`, { do: "delete" })).status, 303); assert.equal(T.hasTheme(id), false);
-  assert.equal((await admin.post("/admin/themes/classic", { do: "delete" })).status, 404, "themes from the folder stay");
+  assert.equal((await admin.post("/admin/themes/own-classic", { do: "use" })).status, 303); assert.equal((await admin.post("/admin/themes/modern", { do: "delete" })).status, 404, "themes from the folder stay"); await admin.post("/admin/themes/modern", { do: "use" });
 });
 
 test("Members choose their own theme if they may", async () => {
-  await anna.post("/account", { theme: "auto", skin: "paper" });
+  await anna.post("/account", { theme: "auto", skin: "own-night" });
   assert.equal(db.value("SELECT skin FROM users WHERE id = ?", uid("Anna")), "");
   await admin.post("/admin/themes", { choice: "on" });
   assert.match((await anna.get("/account")).text, /name="skin"/);
   await anna.post("/account", { theme: "auto", skin: "nothing" }); assert.equal(db.value("SELECT skin FROM users WHERE id = ?", uid("Anna")), "");
-  await anna.post("/account", { theme: "auto", skin: "paper" });
-  assert.match((await anna.get("/")).text, /style\.css\?theme=paper/); assert.match((await guest.get("/")).text, /style\.css\?theme=modern/);
+  await anna.post("/account", { theme: "auto", skin: "own-night" });
+  assert.match((await anna.get("/")).text, /style\.css\?theme=own-night/); assert.match((await guest.get("/")).text, /style\.css\?theme=modern/);
   await admin.post("/admin/themes", {}); assert.match((await anna.get("/")).text, /style\.css\?theme=modern/);
 });
 
@@ -219,7 +242,7 @@ test("Style editor: colours, fonts, own CSS, logo", async () => {
   const place = async () => /<body data-layout="(\w+)"/.exec((await guest.get("/")).text)?.[1], usual = await place(), other = usual === "side" ? "top" : "side";
   await admin.post("/admin/style", { menu: other }); assert.equal(await place(), other, "the menu goes where the administrator wants it");
   await admin.post("/admin/style", { menu: "nonsense" }); assert.equal(await place(), usual);
-  await admin.post("/admin/style", { posts: "column" }); assert.match((await guest.get("/")).text, /data-posts="column"/, "so does the author of a post");
+  await admin.post("/admin/style", { posts: "column" }); assert.match((await guest.get("/")).text, /data-posts="column"/, "so does the author of a post"); await admin.post("/admin/style", { posts: "flow" }); assert.match((await guest.get("/")).text, /data-posts="flow"/);
   await admin.post("/admin/style", {}); await admin.post("/admin/style/css", { css: "" });
 });
 
@@ -255,7 +278,7 @@ test("First page: picture, news, own menu entries, colours of groups", async () 
 
 test("Safe mode starts without extensions, themes and own CSS", () => {
   const code = `const { loadExtensions, listExtensions, setEnabled } = await import(${JSON.stringify(API)}); const { saveSettings } = await import(${JSON.stringify(new URL("../src/settings.ts", import.meta.url).href)}); const { styleSheet } = await import(${JSON.stringify(new URL("../src/style.ts", import.meta.url).href)});
-    saveSettings({ extensions: '["full"]', css: "x{}", theme: "night" }); await loadExtensions(); console.log(JSON.stringify([listExtensions().some((x) => x.running), styleSheet(), (await setEnabled("full", true)).slice(0, 13), await setEnabled("full", false), listExtensions().some((x) => x.enabled)]));`;
+    saveSettings({ extensions: '["full"]', css: "x{}", theme: "modern" }); await loadExtensions(); console.log(JSON.stringify([listExtensions().some((x) => x.running), styleSheet(), (await setEnabled("full", true)).slice(0, 13), await setEnabled("full", false), listExtensions().some((x) => x.enabled)]));`;
   const file = join(mkdtempSync(join(tmpdir(), "denofy-safe-")), "safe.mjs");
   writeFileSync(file, code);
   const out = execFileSync(process.execPath, ["--disable-warning=ExperimentalWarning", file], { env: { ...process.env, SAFE_MODE: "1", FORUM_DB: ":memory:" }, encoding: "utf8" });

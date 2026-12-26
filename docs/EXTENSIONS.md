@@ -103,7 +103,7 @@ The types `Extension`, `Api`, `Ctx`, `Events`, `Slots` and `Setting` help your e
 | Place | Where | Data |
 | --- | --- | --- |
 | `page.top`, `page.bottom` | Above and below the content of every page | |
-| `side` | Below the forums at the side | |
+| `side` | Below the forums at the side. With the menu at the top, beside the forums on the first page | |
 | `menu` | In the member's own menu | |
 | `footer` | Among the links at the bottom | |
 | `home.top`, `home.aside`, `home.bottom` | First page | |

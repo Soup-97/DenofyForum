@@ -2,7 +2,7 @@
 
 A theme sets the look of the whole forum: colours, fonts, corners, layout and CSS. It contains no programs and can't load anything from other sites.
 
-Five come with Denofy: Modern (the default), Classic, Night, Paper and Arcade. Under Admin, Themes you choose one, or try it out first, which only you see. If you allow it there, members can choose their own.
+One comes with Denofy: Standard, in blue and in green, both light and dark. It is in the folder `themes/modern/`. Under Admin, Themes you choose its colour with one click and add other themes. You can try those out first, which only you see. If you allow it there, members can choose their own.
 
 Small changes don't need a theme. Under Admin, Style you change colours, fonts, corners, logo and icon, and add your own CSS. “Download my style as a theme” makes one file of it for other forums.
 
@@ -49,7 +49,7 @@ To share it, press “Download” in the gallery. That makes a single file, with
 
 ## Colours
 
-Every colour is written as `#rrggbb`. What you leave out comes from Modern.
+Every colour is written as `#rrggbb`. What you leave out comes from Standard.
 
 | Name | Use | Has to be readable on |
 | --- | --- | --- |
@@ -69,6 +69,18 @@ Every colour is written as `#rrggbb`. What you leave out comes from Modern.
 
 For uploaded themes, the gallery says where text would be hard to read, measured with the 4.5:1 of WCAG 2.2 AA.
 
+### Variants
+
+A theme can bring the same look in other colours. Each shows up under Admin, Themes with a button of its own, and under Admin, Style in the list of colours. A variant names only what is different:
+
+```json
+"variants": {
+  "green": { "light": { "accent": "#17694a", "btn": "#1a7550" }, "dark": { "accent": "#86d8b0", "btn": "#1c7a54" } }
+}
+```
+
+The names are those of the colours under Admin, Style: `green`, `blue`, `red`, `slate`, `violet` and `orange`. For colours without a variant, Denofy works out header, links and buttons itself.
+
 ## CSS
 
 In CSS, the colours are called `var(--bg)`, `var(--panel)` and so on, and fit light and dark by themselves. There are also:
@@ -79,6 +91,8 @@ In CSS, the colours are called `var(--bg)`, `var(--panel)` and so on, and fit li
 | `--edge` | Borders of fields |
 | `--radius`, `--small` | Corners of boxes, and of buttons and fields |
 | `--shadow`, `--lift` | Shadows of boxes and menus |
+| `--cap` | Strips above forums, topics and boxes |
+| `--stuck` | Height of the header that stays while scrolling |
 | `--font`, `--heads` | Fonts for text and headings |
 
 These names stay as long as `denofy` is 1. The names of classes can change with updates, so prefer the variables where you can.

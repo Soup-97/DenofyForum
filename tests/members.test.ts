@@ -215,6 +215,8 @@ test("Profile details are only there for the chosen people, on every way in", as
 test("Being online is only visible to the chosen people", async () => {
   await b.Dora.get("/"); db.run("UPDATE users SET last_seen_at = ? WHERE id = ?", Date.now(), id.Dora);
   const online = async (who: Browser) => /class="[^"]*online[\s\S]*?Dora/.test((await who.get("/")).text);
+  const topic = Number(/\/topic\/(\d+)/.exec((await b.Dora.post("/new-topic", { forum: String(db.value("SELECT id FROM nodes WHERE type = 'forum' AND private_topics = 0 AND parent_id IS NULL LIMIT 1")), title: "Who is there", body: "Text" })).location)?.[1]);
+  const dot = async (who: Browser) => /class="here"/.test((await who.get(`/topic/${topic}`)).text);
   const seen = async (who: Browser) => /last seen/i.test((await who.get(`/member/${id.Dora}/card`)).text) || /last seen/i.test((await who.get(`/member/${id.Dora}`)).text);
   assert.ok(await online(b.Ben), "the list is there at all");
   for (const [choice, may] of [["all", ["guest", "Ben", "Anna", "Mod"]], ["members", ["Ben", "Anna", "Mod"]], ["follow", ["Anna", "Mod"]], ["nobody", ["Mod"]]] as [string, string[]][]) {
@@ -223,6 +225,7 @@ test("Being online is only visible to the chosen people", async () => {
       const who = n === "guest" ? guest : b[n];
       assert.equal(await seen(who), may.includes(n), `last seen, ${choice} for ${n}`);
       if (await online(who)) assert.ok(may.includes(n), `online, ${choice} for ${n}`);
+      assert.equal(await dot(who), may.includes(n), `dot beside a post, ${choice} for ${n}`);
     }
   }
   await see("Dora", {});

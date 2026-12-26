@@ -4,7 +4,7 @@ Denofy aims for [WCAG 2.2](https://www.w3.org/TR/WCAG22/), level AA. This page s
 
 ## Checked in December 2026
 
-A script of our own opened 42 pages in the browser: 14 as a guest, 28 as an administrator. Each was shown 1280, 800 and 320 pixels wide, in light and dark, with all four themes. That makes 1008 views. The last run found nothing in these areas, except where noted:
+A script of our own opened 42 pages in the browser: 14 as a guest, 28 as an administrator. Each was shown 1280, 800 and 320 pixels wide, in light and dark, with the four themes of that time. That makes 1008 views. The last run found nothing in these areas, except where noted:
 
 | What | Criterion |
 | --- | --- |
@@ -21,6 +21,8 @@ By hand, with the keyboard, on a topic page, also before the new design: the lin
 
 By design: everything works without JavaScript, passwords and login codes can be pasted (3.3.8), notices and errors are announced (4.1.3), nothing moves on its own.
 
+After the new look for 1.1, the tool [axe](https://github.com/dequelabs/axe-core) checked 53 pages, 1280 and 320 pixels wide, in light and dark, in blue and in green. It left one thing: under Moderation, the wide table of the team can be scrolled sideways on phones, but doesn't always get the focus. The walk with the Tab key was not repeated.
+
 ## Found and fixed
 
 - The yellow focus frame was hardly visible on light pages
@@ -34,7 +36,6 @@ By design: everything works without JavaScript, passwords and login codes can be
 - Themes and CSS by others. For uploaded themes, the gallery warns about colours that are hard to read
 - With a screen reader such as VoiceOver or NVDA
 - With people who depend on assistive technology
-- With an established testing tool such as axe
 - Voice control, increased text spacing, Windows contrast themes
 - The editor that shows the finished text works with the keyboard alone, and Tab leaves it except in tables and lists. We haven't tried it with a screen reader. **Markdown** above it switches to an ordinary text field
 - Content: members write their own posts. Pictures need a description, which the editor asks for but can't enforce

@@ -16,7 +16,7 @@ Fast, calm and complete. One process, one SQLite file, no dependencies, no build
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/forum-dark.webp">
-  <img src="docs/images/forum.webp" alt="First page of the forum: forums at the left, the latest topics in the middle, the community at the right">
+  <img src="docs/images/forum.webp" alt="First page of the forum: menu at the top, forums as tables with their latest posts, the community at the right">
 </picture>
 
 ## Why Denofy
@@ -33,7 +33,7 @@ Fast, calm and complete. One process, one SQLite file, no dependencies, no build
 
 | | |
 | --- | --- |
-| ![A solved question with its answers](docs/images/topic.webp) **Topics** with solutions, reactions and quotes. The numbers and everyone taking part are at the side | ![Albums with large pictures](docs/images/gallery.webp) **Gallery** with albums. Place, time and camera are removed from photos |
+| ![A solved question with its answers](docs/images/topic.webp) **Topics** with solutions, reactions and quotes. Members stand beside their posts, with picture, rank and numbers | ![Albums with large pictures](docs/images/gallery.webp) **Gallery** with albums. Place, time and camera are removed from photos |
 | ![Overview of the administration](docs/images/admin.webp) **Administration** that tells you what waits for you, with a search across all settings | ![A download with version and rating](docs/images/download.webp) **Downloads** with versions, notes about what is new, and ratings |
 | ![A start page with articles](docs/images/home.webp) **Your own start page,** put together from blocks | ![Three pages on a phone](docs/images/phone.webp) **On the phone** it feels like an app, and can be installed like one |
 
