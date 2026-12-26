@@ -98,7 +98,7 @@ These promises apply to every release and settle arguments about new features.
 - [x] Webhooks
 - [x] Passkeys
 - [x] Log in with other accounts (OpenID Connect), Denofy as a login for other sites
-- [x] Import from phpBB, MyBB, Flarum, Discourse and XenForo, with working old links and passwords where possible
+- [x] Import from other forum software, with working old links and passwords where possible
 - [x] Command line for administration
 
 ## 0.8 Looks and languages
@@ -131,19 +131,19 @@ These promises apply to every release and settle arguments about new features.
 
 ## After 1.0: more than a forum
 
-Built-in areas, as people know them from Invision Community. Each can be switched off, uses the same groups, rights, reactions, search, moderation and data export as the forum, and appears only where it is wanted. In this order:
+Built-in areas beside the forum. Each can be switched off, uses the same groups, rights, reactions, search, moderation and data export as the forum, and appears only where it is wanted. In this order:
 
 - **1.1 Articles and pages** (built, waiting for 1.0): editorial articles, blogs of members, own pages put together from blocks, simple databases with own fields
-- **1.2 Comfort and control** (proposed, see below): what people miss when they come from XenForo or WoltLab
+- **1.2 Comfort and control** (proposed, see below): what people miss when they come from other forum software
 - **1.3 Gallery and downloads** (built, waiting for 1.0): albums; files with versions, change notes, ratings and support topic
 - **1.4 Paid memberships:** groups for money through a payment provider, with invoices and cancelling. Needs legal advice first
 
 ### 1.2 in detail
 
-We worked through a demo of XenForo 2.3 and of WoltLab Suite 6.2 as administrator, XenForo also as an ordinary member. This is what they have and we don't, the most useful first.
+What administrators and members are used to from elsewhere and Denofy did not have yet, the most useful first.
 
 **Writing**
-- [x] An editor that shows the finished text. Typing `**bold**` or `- list` formats at once, as in WoltLab. Posts stay Markdown, the plain field stays for everyone who prefers it or has no JavaScript
+- [x] An editor that shows the finished text. Typing `**bold**` or `- list` formats at once. Posts stay Markdown, the plain field stays for everyone who prefers it or has no JavaScript
 - [x] Suggestions while typing `@name` and `:emoji:`
 
 **Administration**
@@ -177,7 +177,7 @@ We worked through a demo of XenForo 2.3 and of WoltLab Suite 6.2 as administrato
 - [x] Updates from the administration, signed, with a backup and a way back
 - [ ] The first signed release. The owner of the project has to make the key, see [docs/RELEASING.md](docs/RELEASING.md)
 
-**Not planned:** making disliked members' pages slow or broken on purpose (XenForo's "discouragement"). It contradicts what we promise: whoever is restricted learns why.
+**Not planned:** making disliked members' pages slow or broken on purpose. It contradicts what we promise: whoever is restricted learns why.
 
 ## Later, or as an extension
 
@@ -185,30 +185,17 @@ Chat, shop for goods, advertising, federation (ActivityPub), reply by email, aut
 
 ## Research
 
-As of December 2026. "Documented" means we read it on a public page of the product. Not every page was read, so a feature missing here may still exist.
+As of December 2026.
 
 | What we learned | Source | Leads to |
 | --- | --- | --- |
 | Rules for two-factor login: require it for the team, single-use recovery codes, ask again before sensitive changes, tell people about changes | [OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html) | 0.2 |
-| Warnings with points and expiry, bans at set thresholds | [WoltLab manual](https://manual.woltlab.com/en/warnings/) | 0.2 |
 | Hosting services in the EU need contact points, a way to report illegal content, and must give reasons for removals. The exemption for small companies does not cover these articles. We read an unofficial copy of the text, and this is not legal advice | [DSA Art. 16](https://www.eu-digital-services-act.com/Digital_Services_Act_Article_16.html), [Art. 17](https://www.eu-digital-services-act.com/Digital_Services_Act_Article_17.html), [Art. 19](https://www.eu-digital-services-act.com/Digital_Services_Act_Article_19.html) | 0.2, 0.3 |
-| Automated accounts get past captchas and email confirmation, then add links later | [Discourse Meta](https://meta.discourse.org/t/strategies-for-filtering-spam-ai-user-accounts/356631) | 0.2, 0.5 |
-| AI crawlers can overload a forum | [XenForo community](https://xenforo.com/community/threads/ai-crawlers-causing-xf_session_activity-table-to-reach-limit.232895/latest) | 0.3 |
 | Structured data for discussions: author, date and text are required | [Google](https://developers.google.com/search/docs/appearance/structured-data/discussion-forum) | 0.3 |
 | Minimum size for buttons, visible focus, login without memory tests | [W3C](https://www.w3.org/WAI/standards-guidelines/wcag/new-in-22/) | 0.3 |
-| Maintenance and safe modes, installing as an app, colours and own CSS | [Flarum](https://docs.flarum.org/admin/) | 0.3, 0.8 |
-| Drafts, link previews, spoilers, wiki posts, split and merge, notification levels, badges | [Discourse features](https://www.discourse.org/features), [user guide](https://meta.discourse.org/t/discourse-new-user-guide/96331) | 0.4 to 0.6 |
-| Trust levels and what they unlock | [Discourse blog](https://blog.discourse.org/2018/06/understanding-discourse-trust-levels/) | 0.5 |
-| Trophies, ranks, profile fields, feeds, privacy-friendly embeds | [WoltLab features](https://www.woltlab.com/en/features/) | 0.3 to 0.6 |
-| Members miss page numbers, orientation and the browser's search where topics scroll endlessly. Others like it, so this is a decision, not a proof | [Discourse Meta](https://meta.discourse.org/t/infinite-scrolling-is-a-total-pain/225532), [Hacker News](https://news.ycombinator.com/item?id=14248405) | promises |
+| Members miss page numbers, orientation and the browser's search where topics scroll endlessly. Others like it, so this is a decision, not a proof | [Hacker News](https://news.ycombinator.com/item?id=14248405) | promises |
 | People stay with forums because answers can be found from outside and stay available | [Hacker News](https://news.ycombinator.com/item?id=28549739&p=2) | promises, 0.3 |
 | Many read without writing: they have what they need, first want to learn the customs, or fear being wrong | [Study by Preece and others, 2004](https://www.dhi.ac.uk/san/waysofbeing/data/communities-murphy-preece-2004b.pdf) | 0.6 |
 | Volunteer moderators give up because of conflicts in the team and lack of time | [University of Michigan](https://news.umich.edu/online-content-moderators-likely-to-experience-burnout-u-m-study-suggests/) | 0.5 |
-| Assigning topics to people in the team, points and quests, sub-communities | [Invision Community](https://invisioncommunity.com/news/) (through search results only) | 0.5, 0.6 |
-| Sign-up questions, removing spammers in one step, reserved names, blocked address ranges and email domains | [MyBB manual](https://docs.mybb.com/1.8/administration/spam/) | 0.2, 0.5 |
-| Forms and hints when starting a topic | [WoltLab](https://manual.woltlab.com/en/thread-forms/), [XenForo](https://docs.xenforo.com/manual/forums/threads) | 0.4 |
-| Automatic promotion into groups; API keys with rights per area | [XenForo groups](https://docs.xenforo.com/manual/access-privileges/groups-permissions), [XenForo API](https://docs.xenforo.com/api) | 0.6, 0.7 |
-| REST API, live updates, federation | [NodeBB](https://docs.nodebb.org/) | 0.6, 0.7, later |
-| Moving a forum is hard: images, groups and old links get lost | [Discourse Meta](https://meta.discourse.org/t/migrate-from-another-forum-to-discourse/16616) | 0.7 |
 
-phpbb.com, xenforo.com and invisioncommunity.com reject automated requests, so their product pages are not covered. For XenForo we used the public manual. Most statements about what members want come from discussions, not representative surveys. The older table is in [docs/COMPARISON.md](docs/COMPARISON.md).
+Most statements about what members want come from discussions, not representative surveys.
