@@ -206,7 +206,7 @@ test("Badges, ranks and profile fields", async () => {
   assert.deepEqual(await seen(b.Ben), [true, true, false, true]);
   assert.deepEqual(await seen(b.Mod), [true, true, true, true]);
   assert.deepEqual(await seen(b.Anna), [true, true, true, true]);
-  assert.match((await guest.get(`/topic/${start("Anna", "Fields beside posts")}`)).text, /Level: Pro/);
+  assert.match((await guest.get(`/topic/${start("Anna", "Fields beside posts")}`)).text, /<dt>Level<\/dt><dd>Pro<\/dd>/);
   // A field that becomes a link later must not turn old text into a dangerous one
   C.setValue(uid("Anna"), id("Workshop"), "javascript:alert(1)");
   db.run("UPDATE profile_fields SET kind = 'link' WHERE title = 'Workshop'");

@@ -1,14 +1,5 @@
-/* Blocks on a tinted page, with a fine shadow. */
+/* A fine shadow under the blocks. */
 :root { --shadow: 0 1px 2px light-dark(#141a3a12, #0003); }
-.panel, .post { border-color: light-dark(color-mix(in srgb, var(--line) 75%, transparent), var(--line)); }
-@media (min-width: 1100px) {
-  [data-layout="side"] .top { background: var(--top); }
-  [data-layout="side"] .side { background: var(--panel); }
-}
-.side a[aria-current] { background: var(--wash); color: var(--accent); }
-.plainhero { padding: 38px 36px; background: radial-gradient(circle at 88% -30%, #ffffff24, #fff0 55%), linear-gradient(115deg, var(--btn), color-mix(in oklab, var(--btn) 72%, #8b2be2)); color: var(--btnink); --focus: currentColor; box-shadow: var(--shadow); }
-.plainhero :is(p, .prose, .prose a) { color: inherit; } .plainhero .btn { background: var(--btnink); color: var(--btn); }
 .btn:not(.quiet, .danger, .light) { box-shadow: 0 1px 2px #0002; }
 @media (prefers-reduced-motion: no-preference) { .cards li { transition: transform .15s, box-shadow .15s; } .cards li:hover { transform: translateY(-2px); } }
 .cards li:hover { box-shadow: 0 2px 4px light-dark(#141a3a12, #0004), 0 14px 32px light-dark(#141a3a1c, #0006); }
-@media (max-width: 700px) { .plainhero { padding: 26px 22px; } }

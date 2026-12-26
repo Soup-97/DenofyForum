@@ -22,20 +22,17 @@ import { crumbs, postOr404, topicOr404 } from "./forums.ts";
 
 /* ---------- Lists ---------- */
 
-const LISTS = [["/new", "New"], ["/unanswered", "Unanswered"], ["/highlights", "Highlights"]];
-export const listTabs = (c: Ctx) => html`<nav class="tabs" aria-label="Lists of topics">${LISTS.map(([h, l]) => html`<a href="${h}"${c.path === h && raw(' aria-current="page"')}>${tr(l)}</a>`)}</nav>`;
-
 get("/unanswered", (c) => {
   const where = `${F.wantedTopics(c.access)} AND ${FORUMS_ONLY} AND t.reply_count = 0 AND t.locked = 0 AND t.solution_id IS NULL`;
   const total: number = db.value(`SELECT COUNT(*) FROM topics t WHERE ${where}`);
   const list = F.topicList(c.access, where, "t.id DESC", config.topicsPerPage, (c.page - 1) * config.topicsPerPage);
-  return c.html(layout(c, { title: tr("Unanswered topics"), body: html`<h1>Unanswered topics</h1>${listTabs(c)}<p>Nobody has replied here yet. Maybe you can help.</p>
+  return c.html(layout(c, { title: tr("Unanswered topics"), body: html`<h1>Unanswered topics</h1><p>Nobody has replied here yet. Maybe you can help.</p>
     <h2 class="sr">Topics</h2>${topicRows(list, tr("Every topic has a reply."), true)}${pager(c, c.page, Math.ceil(total / config.topicsPerPage))}` }));
 });
 const SPANS: [number, string][] = [[7, "This week"], [30, "This month"], [365, "This year"]];
 get("/highlights", (c) => {
   const days = SPANS.find(([d]) => String(d) === c.q("days"))?.[0] ?? 7;
-  return c.html(layout(c, { title: tr("Highlights"), body: html`<h1>Highlights</h1>${listTabs(c)}
+  return c.html(layout(c, { title: tr("Highlights"), body: html`<h1>Highlights</h1>
     <nav class="labels" aria-label="Period">${SPANS.map(([d, l]) => html`<a href="?days=${d}"${d === days && raw(' aria-current="true"')}><span class="tag">${tr(l)}</span></a>`)}</nav>
     <h2 class="sr">Topics</h2>${topicRows(F.highlights(c.access, days, 20), tr("It was quiet. Nothing stood out in this period."), true)}
     <p class="hint">Sorted by how many different people wrote or reacted. Views and the number of posts don't count.</p>` }));

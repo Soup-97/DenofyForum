@@ -272,3 +272,17 @@ test("Served pages: security headers, 404, 405", async () => {
   assert.equal((await guest.get("/static/..%2fpackage.json")).status, 404);
   assert.equal((await guest.post("/members")).status, 405);
 });
+
+test("Lists of topics: ways to look at them, columns and the last pages of long topics", async () => {
+  const sub = (t: string) => /<nav class="sub"[\s\S]*?<\/nav>/.exec(t)?.[0] ?? "", names = (t: string) => [...sub(t).matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(names((await guest.get("/")).text), ["/", "/new", "/unanswered", "/highlights"]);
+  assert.deepEqual(names((await anna.get(`/forum/${open}`)).text), ["/", "/new", "/unanswered", "/highlights", "/following", "/bookmarks", "/drafts"]);
+  assert.match(sub((await anna.get("/bookmarks")).text), /href="\/bookmarks" aria-current="page"/);
+  for (const path of ["/members", "/account", "/messages"]) assert.equal(sub((await anna.get(path)).text), "", path);
+  const t = await newTopic(admin, open, "A long one"), row = async () => new RegExp(`<li class="topic(?:(?!</li>)[\\s\\S])*?/topic/${t}(?:(?!</li>)[\\s\\S])*`).exec((await guest.get(`/forum/${open}`)).text)![0];
+  assert.doesNotMatch(await row(), /class="jumps"/);
+  db.run("UPDATE topics SET reply_count = 119, view_count = 1234 WHERE id = ?", t);
+  const long = await row(); assert.match(long, /1,234<\/b> <span class="sr">views/);
+  assert.deepEqual([...long.matchAll(/\?page=(\d+)" aria-label="Page \1"/g)].map((m) => Number(m[1])), [2, 3, Math.ceil(120 / 20)]);
+  db.run("UPDATE topics SET reply_count = 0 WHERE id = ?", t);
+});

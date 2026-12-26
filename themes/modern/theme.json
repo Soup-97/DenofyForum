@@ -1,12 +1,19 @@
 {
   "denofy": 1,
-  "name": "Modern",
-  "description": "Lots of air, clear type and a colour for every forum.",
+  "name": "Standard",
+  "description": "A classic forum with clear lines, up to date: forums and topics as tables, members beside their posts.",
   "author": "Denofy",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "layout": "top",
-  "header": "plain",
-  "corners": 14,
-  "light": { "bg": "#ffffff", "panel": "#ffffff", "sunk": "#f5f6f8", "ink": "#14151a", "soft": "#5d6270", "line": "#e6e8ed", "accent": "#2b50e0", "wash": "#eef2ff", "btn": "#2f58f0", "btnink": "#ffffff", "mark": "#ffe27a", "tally": "#2b50e0", "bad": "#b3202c", "badwash": "#fdeef0", "bar": "#1b2a6b" },
-  "dark": { "bg": "#0f1014", "panel": "#16181e", "sunk": "#1b1d24", "ink": "#eff0f4", "soft": "#a1a6b4", "line": "#272a33", "accent": "#a3b6ff", "wash": "#1d2542", "btn": "#4467f5", "btnink": "#ffffff", "mark": "#ffe27a", "tally": "#a3b6ff", "bad": "#ff9aa2", "badwash": "#371b20", "bar": "#151b33" }
+  "header": "color",
+  "posts": "column",
+  "corners": 10,
+  "light": { "bg": "#eef1f6", "panel": "#ffffff", "sunk": "#f6f8fb", "ink": "#171b24", "soft": "#586074", "line": "#dbe0ea", "accent": "#2450c8", "wash": "#e9effd", "btn": "#2b5ae0", "btnink": "#ffffff", "mark": "#ffe27a", "tally": "#2450c8", "bad": "#b3202c", "badwash": "#fdeef0", "bar": "#1b2b52" },
+  "dark": { "bg": "#0f1217", "panel": "#171b22", "sunk": "#1c212a", "ink": "#e9ecf2", "soft": "#a0a8b8", "line": "#2a303c", "accent": "#9db6ff", "wash": "#1d2742", "btn": "#4467f5", "btnink": "#ffffff", "mark": "#ffe27a", "tally": "#9db6ff", "bad": "#ff9aa2", "badwash": "#371b20", "bar": "#131b30" },
+  "variants": {
+    "green": {
+      "light": { "bg": "#eef3f0", "sunk": "#f5f9f7", "ink": "#16201b", "soft": "#55635c", "line": "#d8e2dc", "accent": "#17694a", "wash": "#e4f2ea", "btn": "#1a7550", "tally": "#17694a", "bar": "#12392b" },
+      "dark": { "bg": "#0e1311", "panel": "#161c19", "sunk": "#1b2320", "ink": "#e8edea", "soft": "#9fada6", "line": "#29332e", "accent": "#86d8b0", "wash": "#1a3328", "btn": "#1c7a54", "tally": "#86d8b0", "bar": "#0f2a20" }
+    }
+  }
 }

@@ -77,7 +77,10 @@ export function asset(name: string): string {
 export type Look = Pick<Settings, "accent" | "colorBar" | "colorAccent" | "font" | "fontHeads" | "corners" | "header" | "menu" | "posts">;
 /** Bar and accent of the choices offered. */
 const SEEDS: Record<string, [bar: string, accent: string]> = { green: ["#174a38", "#17634a"], blue: ["#1d3a66", "#23539c"], red: ["#6b1f33", "#8f2743"], slate: ["#2c3440", "#3a4a60"], violet: ["#3d2a6b", "#6442b8"], orange: ["#6e3210", "#a8480c"] };
+/** The theme in the colours that were chosen, if it brings them along. */
+export const dressed = (t: Theme, accent = settings().accent): Theme => { const v = Object.hasOwn(t.variants, accent) && t.variants[accent]; return v ? { ...t, light: { ...t.light, ...v.light }, dark: { ...t.dark, ...v.dark } } : t; };
 const paletteFor = (s: Look, t: Theme) => {
+  if (Object.hasOwn(t.variants, s.accent)) return;
   const seed = s.accent === "own" ? [isColor(s.colorBar) ? s.colorBar : "#174a38", isColor(s.colorAccent) ? s.colorAccent : "#17634a"] : SEEDS[s.accent];
   return seed && palette(seed[0], seed[1], t);
 };
@@ -89,19 +92,22 @@ export const layoutOf = (t: Theme, s: Pick<Look, "menu"> = settings()): Theme["l
 /** Who wrote a post: above the text, or in a column of its own. */
 export const postsOf = (t: Theme, s: Pick<Look, "posts"> = settings()): Theme["posts"] => s.posts === "flow" || s.posts === "column" ? s.posts : t.posts;
 
-/** The theme as CSS. */
-export function themeCss(t: Theme): string {
-  let css = "";
+const colorsCss = (t: Pick<Theme, "light" | "dark">) => {
   const pair = (n: keyof Colors) => { const a = t.light[n] ?? t.dark[n], b = t.dark[n] ?? a; return a === b ? a : `light-dark(${a}, ${b})`; };
   const colors = COLORS.filter((n) => t.light[n] || t.dark[n]).map((n) => `--${n}: ${pair(n)};`);
-  if (colors.length) css += `:root { ${colors.join(" ")} }\n`;
+  return colors.length ? `:root { ${colors.join(" ")} }\n` : "";
+};
+/** The theme as CSS. */
+export function themeCss(t: Theme): string {
+  let css = colorsCss(t);
   if (t.scheme !== "both") css += `:root:root { color-scheme: ${t.scheme}; }\n`;
   return css + t.css;
 }
 /** What the administrators changed about a theme. */
 export function lookCss(s: Look, t: Theme): string {
   let css = "";
-  const p = paletteFor(s, t);
+  const p = paletteFor(s, t), v = dressed(t, s.accent);
+  if (v !== t) css += ":root" + colorsCss(v);
   if (p) css += `:root:root { --bar: ${p.bar}; --accent: light-dark(${p.day}, ${p.night}); --btn: light-dark(${p.day}, ${p.night}); --btnink: light-dark(#ffffff, #0d1a15); --wash: light-dark(${p.washDay}, ${p.washNight}); }\n`;
   if (headerOf(s, t) === "color") css += `:root:root { --top: var(--bar); --topink: #fff; }\n`;
   const font = asset("font"), body = FONTS[s.font || t.font]?.[1], heads = FONTS[s.fontHeads || t.fontHeads]?.[1];
@@ -128,13 +134,13 @@ export function styleLink(id: string, own = true): string {
 }
 /** Colour of the header, for the frame around the app on phones. */
 export function barColor(id = settings().theme) {
-  const s = settings(), t = theme(id);
+  const s = settings(), t = dressed(theme(id));
   return headerOf(s, t) === "color" ? paletteFor(s, t)?.bar ?? t.light.bar ?? t.dark.bar ?? "#174a38" : t.scheme === "dark" ? t.dark.panel ?? DARK.panel : t.light.panel ?? LIGHT.panel;
 }
 /** Text on this theme that is hard to read. For whoever makes or uploads one. */
 export function weakSpots(t: Theme): string[] {
   const pairs: [keyof Colors, keyof Colors][] = [["ink", "bg"], ["ink", "panel"], ["ink", "sunk"], ["ink", "wash"], ["soft", "bg"], ["soft", "panel"], ["soft", "sunk"], ["accent", "bg"], ["accent", "panel"], ["accent", "wash"], ["btnink", "btn"], ["tally", "panel"], ["bad", "panel"], ["bad", "badwash"]];
-  const out: string[] = [], base = theme(DEFAULT_THEME);
+  const out: string[] = Object.keys(t.variants).flatMap((k) => weakSpots({ ...dressed(t, k), variants: {} }).map((x) => `${k}: ${x}`)), base = theme(DEFAULT_THEME);
   for (const scheme of ["light", "dark"] as const) {
     if (t.scheme !== "both" && t.scheme !== scheme) continue;
     const c = { ...base[scheme], ...t[scheme] };
@@ -146,9 +152,9 @@ export const accents = () => ({ "": "As the theme has them", ...ACCENTS, own: "Y
 
 /** The theme in use together with everything that was changed about it, as a theme of its own. */
 export function lookAsTheme(): Theme {
-  const s = settings(), t = theme(s.theme), p = paletteFor(s, t);
+  const s = settings(), t = dressed(theme(s.theme)), p = paletteFor(s, t);
   const corners = s.corners !== "" && Object.hasOwn(CORNERS, s.corners) ? Number(s.corners) : t.corners, own = (chosen: string, other: string) => chosen && chosen !== "own" ? chosen : other;
-  return { ...t, name: s.name.slice(0, 40), description: "", author: "", version: "", layout: layoutOf(t, s), header: headerOf(s, t), posts: postsOf(t, s), corners, font: own(s.font, t.font), fontHeads: own(s.fontHeads, t.fontHeads),
+  return { ...t, variants: {}, name: s.name.slice(0, 40), description: "", author: "", version: "", layout: layoutOf(t, s), header: headerOf(s, t), posts: postsOf(t, s), corners, font: own(s.font, t.font), fontHeads: own(s.fontHeads, t.fontHeads),
     light: { ...t.light, ...(p ? { bar: p.bar, accent: p.day, btn: p.day, btnink: "#ffffff", wash: p.washDay } : {}) }, dark: { ...t.dark, ...(p ? { bar: p.bar, accent: p.night, btn: p.night, btnink: "#0d1a15", wash: p.washNight } : {}) },
     css: [t.css, s.css].filter(Boolean).join("\n") };
 }

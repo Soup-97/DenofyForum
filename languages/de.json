@@ -220,7 +220,6 @@
   "Addresses from this email provider aren't accepted here. Use another one.": "Adressen dieses E-Mail-Anbieters werden hier nicht angenommen. Nimm eine andere.",
   "Replies to {0}": "Antworten auf {0}",
   "Forums": "Foren",
-  "Bottle green": "Flaschengrün",
   "Ink blue": "Tintenblau",
   "Wine red": "Weinrot",
   "Slate": "Schiefer",
@@ -1650,7 +1649,6 @@
   "This theme was made for another version of Denofy.": "Dieses Theme wurde für eine andere Version von Denofy gemacht.",
   "The colour “{0}” must look like #1a2b3c.": "Die Farbe „{0}“ muss aussehen wie #1a2b3c.",
   "Themes can't load anything from other sites.": "Themes können nichts von anderen Seiten laden.",
-  "Modern": "Modern",
   "Theme": "Theme",
   "The forum's theme": "Theme des Forums",
   "Themes": "Themes",
@@ -1730,11 +1728,6 @@
   "Use it for the forum": "Für das Forum verwenden",
   "Stop trying": "Beenden",
   "The forum runs in safe mode, without extensions, themes and own CSS. Restart it without SAFE_MODE to leave.": "Das Forum läuft im abgesicherten Modus, ohne Erweiterungen, Themes und eigenes CSS. Starte es ohne SAFE_MODE neu, um ihn zu verlassen.",
-  "A coloured header, and members beside their posts, as forums have always had it.": "Eine farbige Kopfzeile und die Mitglieder neben ihren Beiträgen, wie Foren es immer hatten.",
-  "Night": "Nacht",
-  "Always dark, with deep blue and a bright accent.": "Immer dunkel, mit tiefem Blau und heller Akzentfarbe.",
-  "Paper": "Papier",
-  "Book letters on warm white, for forums with long texts.": "Buchschrift auf warmem Weiß, für Foren mit langen Texten.",
   "Install as an app": "Als App installieren",
   "It was made for version {0} of the extension interface, this forum has version {1}.": "Sie wurde für Version {0} der Erweiterungsschnittstelle gemacht, dieses Forum hat Version {1}.",
   "It needs these extensions first: {0}.": "Sie braucht zuerst diese Erweiterungen: {0}.",
@@ -1770,8 +1763,6 @@
   "Heading": "Überschrift",
   "Text below": "Text darunter",
   "Show news from this forum as tiles": "Neuigkeiten aus diesem Forum als Kacheln zeigen",
-  "Arcade": "Arcade",
-  "Floating cards on a coloured sky, for gaming and other lively communities.": "Schwebende Karten vor farbigem Himmel, für Gaming und andere lebhafte Communitys.",
   "More than {0} results. Add words or filters to narrow them down.": "Mehr als {0} Treffer. Grenze sie mit weiteren Wörtern oder Filtern ein.",
   "Conversation": "Gespräch",
   "Greeting": "Begrüßung",
@@ -2957,8 +2948,14 @@
   "Author of a post": "Verfasser eines Beitrags",
   "Above the text": "Über dem Text",
   "In a column of their own, with picture and rank": "In einer eigenen Spalte, mit Bild und Rang",
-  "Topics and forums": "Themen und Foren",
-  "{0} replied <1>{1}</1>": "{0} antwortete <1>{1}</1>",
-  "Lots of air, clear type and a colour for every forum.": "Viel Luft, klare Schrift und eine Farbe für jedes Forum."
+  "More to discover": "Mehr entdecken",
+  "Subforums": "Unterforen",
+  "Page {0}": "Seite {0}",
+  "Topic": "Thema",
+  "A classic forum with clear lines, up to date: forums and topics as tables, members beside their posts.": "Ein klassisches Forum mit klaren Linien, zeitgemäß: Foren und Themen als Tabellen, die Mitglieder neben ihren Beiträgen.",
+  "views": {
+   "one": "Aufruf",
+   "other": "Aufrufe"
+  }
  }
 }
