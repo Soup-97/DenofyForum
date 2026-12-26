@@ -63,7 +63,7 @@ sudo sh DenofyForum/install.sh
 
 The installer asks a few questions and shows what it will do before it does it. For Docker, add `--docker`. [docs/INSTALL.md](docs/INSTALL.md) explains both, and how to do it by hand. Everything you can set is in [docs/SETTINGS.md](docs/SETTINGS.md), including [email](docs/SETTINGS.md#email).
 
-**Moving from another forum?** Denofy imports phpBB, MyBB, Flarum, Discourse and XenForo, with passwords and old links. See [docs/IMPORT.md](docs/IMPORT.md).
+**Moving from another forum?** Denofy brings members, topics, posts and files along, with passwords and old links. See [docs/IMPORT.md](docs/IMPORT.md) for what can be imported.
 
 ## What it can do
 
@@ -127,7 +127,7 @@ The installer asks a few questions and shows what it will do before it does it. 
 - Checked against WCAG 2.2 AA by ourselves, see [docs/ACCESSIBILITY.md](docs/ACCESSIBILITY.md)
 </details>
 
-How it compares with Flarum, WoltLab, XenForo and Invision Community is in [docs/COMPARISON.md](docs/COMPARISON.md), how fast it is in [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
+How fast it is, measured with one million posts, is in [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 
 ## Commands
 
